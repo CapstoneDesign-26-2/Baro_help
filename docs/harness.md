@@ -2,7 +2,7 @@
 
 ## 적용 상태
 
-Claude Code와 Codex 공통 규칙·스킬·Stop 훅을 **Baro_help 루트**에 배치했다. 참조용 `ai_template/`은 독립 클론으로 보존하며 루트 Git에서 제외한다. 수정한 템플릿을 무조건 동기화하지 않고 현재 루트가 프로젝트 하네스의 원본이다.
+Claude Code와 Codex 공통 규칙·스킬·Stop 훅을 **Baro_help 루트**에 배치했다. 현재 루트가 프로젝트 하네스의 원본이다.
 
 Git과 Node.js 18+가 필요하다. 에이전트가 커밋 대상·메시지를 제안한 뒤 사용자가 그 제안을 명시적으로 승인한 경우에만 커밋한다. 스킬 호출이나 무응답은 승인이 아니다.
 
@@ -33,7 +33,7 @@ node .agents/hooks/inspect-codex-hooks.mjs
 ## 실제 세션 활성화
 
 1. 프로젝트 루트 `/Users/hadan2/orca/Baro_help`에서 Claude Code/Codex 세션을 새로 열거나 다시 시작한다. 기존 세션의 설정 자동 재로딩을 전제하지 않는다.
-2. Codex `/hooks`에서 **이 루트의 `.codex/hooks.json` → Stop** 정의와 호출하는 `.agents/hooks/` 코드를 검토하고 신뢰한다. 현재 읽기전용 확인에서는 `enabled: true`, `trustStatus: untrusted`, 설정 오류 없음이었다. 프로젝트 trusted만으로 개별 훅이 승인되지는 않는다.
+2. Codex `/hooks`에서 **이 루트의 `.codex/hooks.json` → Stop** 정의와 호출하는 `.agents/hooks/` 코드를 검토하고 신뢰한다. 신뢰 상태는 위 조회 명령으로 확인한다. 프로젝트 trusted만으로 개별 훅이 승인되지는 않는다.
 3. Claude Code는 프로젝트 설정 신뢰 절차 후 `/hooks`에서 `.claude/settings.json`의 Stop 항목을 확인한다. 두 호스트의 승인 절차가 동일하다고 전제하지 않는다.
 4. 임의 커밋 없이 제목만 있는 커밋 제안을 요청해 형식 보완 피드백이 발생하는지 확인한다. 이어 파일별 본문을 포함한 제안이 종료 가능한지 확인한다.
 5. `.agents/.cache/finish-check.events.jsonl`의 해당 세션 `Stop` 이벤트와 `commit-format` 판정을 확인한다. 직접 테스트 로그를 호스트 로그로 기록하지 않는다.
