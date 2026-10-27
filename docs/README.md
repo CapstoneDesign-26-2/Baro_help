@@ -3,7 +3,12 @@
 | 목적 | 문서 |
 |---|---|
 | 개요·확정/미확정 범위 | [개요](projects/baro-help/guide/overview.md) |
+| 지원 후보·자동 수행 경계·MVP 결정 항목 | [서비스 범위](projects/baro-help/guide/scope.md) |
+| 접근성·OCR·모델·안내의 역할과 미결정 기술 | [기술 방향](projects/baro-help/guide/technical-direction.md) |
+| 앱별 실험 관찰·프로토타입·재검증 한계 | [기술 타당성 관찰](projects/baro-help/reference/feasibility.md) |
 | 개발 하네스 실행·활성화 | [하네스](harness.md) |
 | 코드 탐색·문서 갱신 매핑 | [코드맵](projects/baro-help/code/baro-help.code.md) |
 | 소유권·연관·검증 경계 | [엣지맵](projects/baro-help/code/baro-help.edges.md) |
 | 검증 명령·한계 | [검증 지침](projects/baro-help/verification/verification.md) |
+
+프로젝트 맥락은 개요 → 서비스 범위 → 기술 방향 순서로 읽고, 판단 근거가 필요할 때 기술 타당성 관찰을 확인한다. 제품 문서는 2026-10-16 발표 자료를 정리한 초기 초안이며, 검토 후보·실험 관찰·미결정을 구분한다.

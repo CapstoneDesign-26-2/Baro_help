@@ -4,6 +4,8 @@
 > Codex는 이 파일을 직접 읽고, Claude Code는 `.claude/CLAUDE.md`의 import를 통해 같은 내용을 읽는다.
 > 항상 필요한 규칙만 두고 **150줄 이하**로 유지한다. 긴 설명·예시·반복 절차는 문서나 skill로 분리한다.
 
+Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 앱 사용 보조를 목표로 한다. 제품 맥락은 아래 개요에서 시작하며, 검토 후보를 확정 요구사항이나 구현 완료로 해석하지 않는다.
+
 ## 공통 행동 규칙
 
 - **한국어로 설명** — 별도 지시가 없으면 한국어로 답한다. 문서·skill·hook 메시지도 같은 언어를 쓴다.
@@ -34,6 +36,9 @@
 |---|---|
 | 전체 문서 지도 | `docs/README.md` |
 | 프로젝트 개요·목적 | `docs/projects/baro-help/guide/overview.md` |
+| 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
+| 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
+| 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |
 | 코드 변경 후 검증 | `docs/projects/baro-help/verification/verification.md` |
