@@ -1,0 +1,4 @@
+interface:
+  display_name: "계획"
+  short_description: "코드를 쓰기 전에 착수 계획을 고정한다."
+  default_prompt: "$plan으로 의도·연관 엣지·수용기준을 docs/plan에 고정한 뒤 구현한다."

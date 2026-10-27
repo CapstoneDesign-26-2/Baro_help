@@ -1,0 +1,19 @@
+{
+  "inspectedAt": "2026-10-27T04:41:43.091Z",
+  "entries": [
+    {
+      "cwd": "/Users/hadan2/orca/Baro_help",
+      "errors": [],
+      "warnings": [],
+      "hooks": [
+        {
+          "sourcePath": "/Users/hadan2/orca/Baro_help/.codex/hooks.json",
+          "event": "stop",
+          "enabled": true,
+          "trustStatus": "untrusted",
+          "currentHash": "sha256:8e579fad26cc5860632174c59d1f78c064d17ebc2157be049f2d1b57f3a9df4b"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# finish-check Stop hook의 루프 방지용 스탬프 캐시. 버전관리 대상 아님.
+.cache/

@@ -1,0 +1,2 @@
+# 로컬 전용 설정. 공유 설정은 settings.json에 둔다.
+settings.local.json

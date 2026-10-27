@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push:*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const cp = require('node:child_process'); const root = cp.execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim(); const child = cp.spawnSync(process.execPath, [require('node:path').join(root, '.agents/hooks/finish-check.mjs')], {stdio: 'inherit'}); if (child.error) throw child.error; process.exit(child.status ?? 1);\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "작업 종료 전 문서 동기화·커밋 제안 리마인드. 원본 스크립트는 .agents/hooks/finish-check.mjs 하나다.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const cp = require('node:child_process'); const root = cp.execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim(); const child = cp.spawnSync(process.execPath, [require('node:path').join(root, '.agents/hooks/finish-check.mjs')], {stdio: 'inherit'}); if (child.error) throw child.error; process.exit(child.status ?? 1);\"",
+            "timeout": 30,
+            "statusMessage": "완료 절차 확인 중"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+[
+  {
+    "case": "clean",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  },
+  {
+    "case": "code_only",
+    "exit": 0,
+    "docs_reminder": true,
+    "commit_reminder": true,
+    "stderr": []
+  },
+  {
+    "case": "same_change_repeat",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  },
+  {
+    "case": "another_session_same_change",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  },
+  {
+    "case": "code_plus_unrelated_readme",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": true,
+    "stderr": []
+  },
+  {
+    "case": "codex_relative_command_from_subdirectory",
+    "exit": 1,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": [
+      "node:internal/modules/cjs/loader:1573",
+      "  throw err;",
+      "  ^"
+    ]
+  },
+  {
+    "case": "absolute_script_from_subdirectory",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  },
+  {
+    "case": "index_version_one_status_MM",
+    "exit": 0,
+    "docs_reminder": true,
+    "commit_reminder": true,
+    "stderr": []
+  },
+  {
+    "case": "index_version_two_same_status_and_worktree",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  },
+  {
+    "case": "code_renamed_to_markdown",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": true,
+    "stderr": []
+  },
+  {
+    "case": "active_stop_guard",
+    "exit": 0,
+    "docs_reminder": false,
+    "commit_reminder": false,
+    "stderr": []
+  }
+]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "리뷰"
+  short_description: "커밋 전에 이번 변경을 스스로 점검한다."
+  default_prompt: "$review로 prepare-commit 전에 회귀·범위·소유권을 자기 점검한다."

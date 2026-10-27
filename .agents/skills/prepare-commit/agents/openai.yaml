@@ -1,0 +1,4 @@
+interface:
+  display_name: "커밋 준비"
+  short_description: "커밋 메시지를 제안하고 사용자 승인 후에만 커밋한다."
+  default_prompt: "$prepare-commit으로 이번 작업분의 커밋 메시지만 제안한다."
