@@ -41,6 +41,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
 | 공통 모델 평가·FunctionGemma 실행 | `benchmarks/korail/README.md`, `experiments/functiongemma/README.md` |
 | 갤럭시 계측·감독형 코레일톡 테스트 | `docs/projects/baro-help/guide/device-evaluation.md`, `experiments/functiongemma/device/README.md` |
+| FunctionGemma 튜닝·학습 전후 비교 | `docs/projects/baro-help/guide/functiongemma-tuning.md`, `experiments/functiongemma/training/README.md` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |
 | 코드 변경 후 검증 | `docs/projects/baro-help/verification/verification.md` |

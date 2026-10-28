@@ -1,0 +1,9 @@
+# CPU torch는 먼저 공식 CPU wheel index에서 별도 가상환경에 설치한다.
+# 직접 확인한 버전. 전체 전이 의존성은 실행 폴더의 environment.txt에 보존한다.
+-r ../../benchmarks/korail/requirements.txt
+torch==2.14.1+cpu
+transformers==4.57.6
+peft==0.18.1
+safetensors==0.8.0
+sentencepiece==0.2.2
+gguf==0.19.0

@@ -34,6 +34,8 @@ $env:PYTHONUTF8='1'
 
 `smoke`는 영어 취소 요청·영어 도구 설명으로 함수 호출 경로를 검사한다. 한국어 성능으로 집계하지 않는다. `suite`는 기존 합성 개발 사례 10개를 독립적으로 평가한다. 정답·범주는 모델 입력에서 제외한다. 입력 최대 2,048토큰·출력 256토큰·greedy·seed 42·프롬프트 캐시 비활성이다. 런타임 문맥은 4,096토큰이며 자동 입력 잘림은 오류로 처리한다.
 
+튜닝 비교를 위한 `start --model-name <파일명.gguf>`는 기기 실험 폴더의 모델을 선택한다. `suite --cases <파일> --partition holdout`으로 별도 보류 데이터를 사용할 수 있다. 실제 서버 model_path의 파일 hash와 사례 분모를 기록한다. 준비 상태와 비교 절차는 [training 안내](../training/README.md)를 따른다.
+
 `metadata.json`에 기기·앱 버전·실제 모델/실행기 hash·런타임 props·참조 설정을 기록한다. `contract.json`은 해당 실행에 사용한 계약이다. `prediction-*.json`에는 원문·판정·CPU/RSS 샘플·전후 PSS/발열이 있고 `summary.json`은 집계다. 요청 실패도 분모에 남긴다. summary가 없는 실행은 완료된 시험으로 세지 않는다.
 
 ## 실제 코레일톡 감독형 조작

@@ -53,15 +53,17 @@ def http(path, payload=None, timeout=120):
         return json.load(response)
 
 
-def launch(adb, output, timeout=60):
+def launch(adb, output, timeout=60, model_name="model.gguf"):
     """서버 기동부터 health 응답까지 측정한다. 순수 모델 로딩 시간과 구분한다."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+\.gguf", model_name):
+        raise ValueError("기기 실험 폴더 안의 GGUF 파일명만 지정할 수 있습니다")
     existing = adb.shell("ps", "-A", "-o", "NAME").splitlines()
     if "llama-server" in existing:
         raise RuntimeError("이미 실행 중인 서버가 있습니다. 중복 기동하지 않습니다")
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     adb.run("forward", "tcp:18080", "tcp:18080")
-    command = (f"cd {REMOTE} && LD_LIBRARY_PATH=. exec ./llama-server -m model.gguf "
+    command = (f"cd {REMOTE} && LD_LIBRARY_PATH=. exec ./llama-server -m {model_name} "
                "--host 127.0.0.1 --port 18080 -c 4096 -t 4 -ngl 0 --parallel 1 --jinja --special --log-disable")
     started = time.perf_counter()
     with (output / "server.log").open("wb") as log:

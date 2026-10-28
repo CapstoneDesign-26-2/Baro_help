@@ -43,6 +43,19 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 
 위 `device/` 경로는 `experiments/functiongemma/` 기준이다. 실기기 기본 모델 판단과 감독형 역 선택·조회 화면을 확인했다. 열차 카드 자동 해석·예약·결제 직전 흐름은 미구현/미검증이다.
 
+## FunctionGemma 1차 튜닝 준비
+
+| 기능 | 경로·심볼 (`experiments/functiongemma/` 기준) |
+|---|---|
+| 분할된 합성 데이터 생성·검증 | `training/data.py`: `generate`, `make_case`, `load_rows` |
+| 응답 전용 LoRA 학습·저장 | `training/train.py`: `encode_case`, `completion_loss`, `run` |
+| 로컬 원본/학습 모델 보류 평가 | `training/evaluate.py`: `evaluate` |
+| 같은 실기기 조건의 전후 비교 | `training/compare.py`: `load_run`, `metrics`, `compare` |
+| 고정 학습 설정·의존성 | `configs/tuning-v1.json`, `requirements-train.txt` |
+| 데이터 분리·손실·adapter 갱신 검사 | `tests/test_tuning.py` |
+
+실제 원본 접근은 HTTP 401로 실패했다. 현재는 준비·임의 소형 모델 Unit 검사까지이며 FunctionGemma 학습·변환·학습 후 비교 결과는 없다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
+
 ## 코드 → 문서 역방향 매핑
 
 | 변경 경로 | 갱신 문서 |
@@ -54,5 +67,6 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 | `benchmarks/korail/` 계약·채점·사례 | 공통 평가 README, 엣지맵, 검증 지침 |
 | `experiments/functiongemma/` 파서·추론·CLI·설정 | 실험 README, 이 코드맵, 엣지맵, 검증 지침 |
 | `experiments/functiongemma/device/`, `configs/device.json`, `tests/test_device.py` | 실기기 실행 안내, `guide/device-evaluation.md`, 이 코드맵, 엣지맵, 검증 지침 |
+| `experiments/functiongemma/training/`, `configs/tuning-v1.json`, `requirements-train.txt`, `tests/test_tuning.py` | 학습 실행 안내, `guide/functiongemma-tuning.md`, 이 코드맵, 엣지맵, 검증 지침 |
 | 평가 구현 범위 변경 | `guide/overview.md`, `reference/functiongemma-evaluation.md` |
 | 제품 코드 신규 도입 | 개요·이 코드맵·엣지맵·검증 지침에 실제 계약/심볼 추가 |

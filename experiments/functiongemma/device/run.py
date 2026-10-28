@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 from pathlib import Path
 import statistics
 import sys
@@ -10,6 +11,7 @@ import sys
 from benchmarks.korail.scoring.evaluator import load_suite, make_request, score_calls, validate_calls
 from experiments.functiongemma.device.runtime import Adb, infer, http, launch
 from experiments.functiongemma.device.korail import execute
+from experiments.functiongemma.training.data import load_rows
 
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "benchmarks/korail/contracts/tools.json"
@@ -32,7 +34,7 @@ def dump(path, value):
 
 
 def run_case(adb, case, contract):
-    row = {"id": case["id"], "schema_valid": False, "tool_correct": False,
+    row = {"id": case["id"], "category": case.get("category", "unspecified"), "schema_valid": False, "tool_correct": False,
            "exact_match": False, "status": "runtime_error", "calls": None,
            "operator_intervention": False, "autonomous_task_success": False}
     try:
@@ -56,8 +58,11 @@ def main(argv=None):
     smoke.add_argument("--output", type=Path)
     start = sub.add_parser("start")
     start.add_argument("--output", type=Path, required=True)
+    start.add_argument("--model-name", default="model.gguf")
     suite = sub.add_parser("suite")
     suite.add_argument("--output", type=Path)
+    suite.add_argument("--cases", type=Path)
+    suite.add_argument("--partition", choices=["validation", "holdout"], default="holdout")
     step = sub.add_parser("step")
     step.add_argument("--request", type=Path, required=True)
     step.add_argument("--recipe", type=Path)
@@ -75,7 +80,7 @@ def main(argv=None):
         print(json.dumps({"device": adb.metadata(), "runtime": http("/health")}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "start":
-        print(json.dumps(launch(adb, args.output), ensure_ascii=False, indent=2))
+        print(json.dumps(launch(adb, args.output, model_name=args.model_name), ensure_ascii=False, indent=2))
         return 0
     if args.command == "stop":
         pids = adb.shell("pidof", "llama-server").split()
@@ -113,8 +118,13 @@ def main(argv=None):
     output = args.output or ROOT / "artifacts/functiongemma/device-runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     output.mkdir(parents=True, exist_ok=False)
     adb.run("forward", "tcp:18080", "tcp:18080")
-    metadata = {"device": adb.metadata(), "runtime": http("/props"),
-                "model_sha256": adb.shell("sha256sum", "/data/local/tmp/baro-eval/model.gguf").split()[0],
+    runtime_props = http("/props")
+    model_match = re.fullmatch(r"(?:/data/local/tmp/baro-eval/)?([A-Za-z0-9_-]+\.gguf)", runtime_props.get("model_path", ""))
+    if not model_match:
+        raise ValueError("실제 서버의 모델 경로를 실험 폴더에서 확인할 수 없습니다")
+    model_name = model_match[1]
+    metadata = {"device": adb.metadata(), "runtime": runtime_props, "model_filename": model_name,
+                "model_sha256": adb.shell("sha256sum", "/data/local/tmp/baro-eval/" + model_name).split()[0],
                 "binary_sha256": adb.shell("sha256sum", "/data/local/tmp/baro-eval/llama-server").split()[0],
                 "reference_config": json.loads((ROOT / "experiments/functiongemma/configs/device.json").read_text(encoding="utf-8")),
                 "inference_location": "Android CPU native llama-server", "model_performance_evidence": True,
@@ -125,7 +135,11 @@ def main(argv=None):
     # runtime props에는 사용자 화면이나 계정 정보가 없다.
     dump(output / "metadata.json", metadata)
     if args.command == "suite":
-        contract, cases = load_suite(CONTRACT, ROOT / "benchmarks/korail/cases/dev.jsonl")
+        if args.cases:
+            contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+            cases = load_rows(args.cases, args.partition)
+        else:
+            contract, cases = load_suite(CONTRACT, ROOT / "benchmarks/korail/cases/dev.jsonl")
     elif args.command == "smoke":
         contract = {"schema_version": "korail-v0.1", "tools": [{"type": "function", "function": {
             "name": "cancel_task", "description": "Cancel the current task.",
@@ -143,9 +157,10 @@ def main(argv=None):
         cases = [case]
     rows = []
     case_bytes = (args.request.read_bytes() if args.command == "step" else
-                  (ROOT / "benchmarks/korail/cases/dev.jsonl").read_bytes() if args.command == "suite" else
+                  (args.cases or ROOT / "benchmarks/korail/cases/dev.jsonl").read_bytes() if args.command == "suite" else
                   json.dumps(cases, ensure_ascii=False, sort_keys=True).encode("utf-8"))
     metadata["cases_sha256"] = hashlib.sha256(case_bytes).hexdigest()
+    metadata["case_count"] = len(cases)
     metadata["contract_sha256"] = hashlib.sha256(json.dumps(contract, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
     dump(output / "metadata.json", metadata)
     dump(output / "contract.json", contract)
