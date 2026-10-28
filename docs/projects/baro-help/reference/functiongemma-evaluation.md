@@ -4,6 +4,8 @@
 
 이번 작업에서는 공식 문서·공개 코드·노트북·논문과 로컬 개발 도구를 조사했다. 모델 다운로드·추론·추가 학습·Android 빌드·기기 설치·코레일톡 조작은 수행하지 않았다. 사례의 성능 수치를 우리 측정값으로 사용하지 않는다.
 
+기기 연결 전 기초 구현으로 공통 계약·개발용 10개 사례·채점기와 FunctionGemma 파서·Python 실행 경로를 추가했다. mock replay는 고정 출력으로 파이프라인만 점검하며 실제 모델 성능이 아니다. 실행 방법은 [실험 README](../../../../experiments/functiongemma/README.md)를 따른다.
+
 ## 1. 결론과 평가 질문
 
 FunctionGemma는 우선 **한국어 요청과 현재 조건을 읽어 정의된 함수·인자를 생성하는 작은 모델**로 평가하는 것이 적절하다. 코레일톡의 모든 화면을 보고 처음부터 끝까지 스스로 조작하는 범용 에이전트라고 가정하지 않는다.
@@ -237,19 +239,20 @@ adb shell dumpsys battery
 
 ## 11. 팀 공통 실험 산출물 제안
 
-아래 구조는 향후 구현 제안이며 현재 폴더·평가기는 생성하지 않았다.
+아래는 목표 구조다. 현재 공통 계약·합성 개발 사례·채점·FunctionGemma Python 및 mock replay까지만 구현했다. 최종 평가셋·학습·Android 구현과 실측은 아직 없다.
 
 ```text
 benchmarks/korail/
-  tools.json                 # 세 모델의 공통 의미 계약
+  contracts/tools.json       # 세 모델의 공통 의미 계약
   cases/                     # 기준 시간·상태·입력·정답·split
   fixtures/                  # 개인정보를 제거한 화면 상태·조회 결과
-  adapters/                  # 모델별 템플릿·런타임·출력 정규화
-  evaluator/                 # 함수·인자·시나리오 판정
+  scoring/                   # 모델과 독립적인 함수·인자 판정
 experiments/functiongemma/
   README.md                  # 실행 방법과 실험 ID
-  configs/                   # checkpoint·prompt·quantization·backend
-  results/                   # 원시 응답·측정값·집계
+  configs/                   # 체크포인트·추론 설정
+  python/                    # 모델별 프롬프트·파서·실행
+  fixtures/                  # mock 고정 원시 응답
+artifacts/functiongemma/runs/ # Git 제외 원시 응답·집계
 ```
 
 큰 모델 파일·토큰·실계정 정보는 Git에 넣지 않고 revision/hash와 다운로드 방법을 기록한다. 아직 모델 실행기나 실제 평가 명령이 없으므로 기존 검증 문서에 통과 명령을 발명해 추가하지 않는다.
@@ -265,7 +268,7 @@ experiments/functiongemma/
 5. 실패가 템플릿/파서 문제인지 언어·도구 이해 문제인지 분류한 뒤 학습 여부 결정.
 6. 학습/변환 후 같은 독립 평가를 탭에서 수행하고, 마지막에 코레일 접근성 실행기를 연결.
 
-실제 추론·학습·기기 설치는 이 문서 검토 후 별도 구현 작업이다.
+실제 모델 추론 경로는 작성했지만 모델 실행은 아직 하지 않았다. 추가 학습·Android 기기 설치·코레일톡 실행은 후속 작업이다.
 
 ## 출처
 

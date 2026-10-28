@@ -1,0 +1,153 @@
+{
+  "schema_version": "korail-v0.1",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "update_trip_conditions",
+        "description": "사용자가 지정하거나 수정한 조건만 전달한다. 명시되지 않은 값은 생성하지 않는다.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "departure": {
+              "type": "string",
+              "minLength": 1,
+              "description": "출발역. 요청에 명시되거나 이미 확인된 값을 사용한다."
+            },
+            "arrival": {
+              "type": "string",
+              "minLength": 1,
+              "description": "도착역."
+            },
+            "date": {
+              "type": "string",
+              "format": "date",
+              "description": "Asia/Seoul 기준 YYYY-MM-DD."
+            },
+            "after_time": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "description": "출발 시각 하한 HH:MM."
+            },
+            "adults": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "seniors": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ask_user",
+        "description": "조회 조건이 부족하거나 모호하면 필요한 항목을 질문한다.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "departure",
+                  "arrival",
+                  "date",
+                  "after_time",
+                  "adults",
+                  "seniors"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_trains",
+        "description": "확인된 필수 조건이 모였을 때 조회를 요청한다. 실제 API가 아닌 실험 인터페이스다.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "select_train",
+        "description": "제공된 후보의 ID를 선택한다. 현재 fixture 전용이다.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "train_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "입력 후보에 있는 ID."
+            }
+          },
+          "required": [
+            "train_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "cancel_task",
+        "description": "작업을 중단한다.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "handoff_to_user",
+        "description": "지원 불가하거나 화면을 판단하지 못하면 사용자에게 넘긴다.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "enum": [
+                "unsupported_action",
+                "unknown_screen",
+                "authentication_required"
+              ]
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

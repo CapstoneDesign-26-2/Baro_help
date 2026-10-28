@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "split",
+    "category",
+    "clock",
+    "state",
+    "user",
+    "allowed_tools",
+    "expected"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "split": {
+      "const": "dev"
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "description": "개발용 범주"
+    },
+    "clock": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "state": {
+      "type": "object"
+    },
+    "user": {
+      "type": "string",
+      "minLength": 1,
+      "description": "원문"
+    },
+    "allowed_tools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "expected": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "arguments"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "함수"
+            },
+            "arguments": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  }
+}

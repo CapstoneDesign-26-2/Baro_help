@@ -1,0 +1,9 @@
+# 로컬 실행 산출물과 다운로드 모델
+/artifacts/
+.venv*/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+!.env.example

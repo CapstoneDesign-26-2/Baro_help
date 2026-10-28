@@ -39,6 +39,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
 | 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
 | 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
+| 공통 모델 평가·FunctionGemma 실행 | `benchmarks/korail/README.md`, `experiments/functiongemma/README.md` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |
 | 코드 변경 후 검증 | `docs/projects/baro-help/verification/verification.md` |

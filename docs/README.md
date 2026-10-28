@@ -7,6 +7,7 @@
 | 접근성·OCR·모델·안내의 역할과 미결정 기술 | [기술 방향](projects/baro-help/guide/technical-direction.md) |
 | 앱별 실험 관찰·프로토타입·재검증 한계 | [기술 타당성 관찰](projects/baro-help/reference/feasibility.md) |
 | FunctionGemma 담당 실험·실행 환경·공개 사례 | [FunctionGemma 평가 계획](projects/baro-help/reference/functiongemma-evaluation.md) |
+| 기기 연결 전 mock·Python 기준선 실행 | [FunctionGemma 실행 안내](../experiments/functiongemma/README.md) |
 | 개발 하네스 실행·활성화 | [하네스](harness.md) |
 | 코드 탐색·문서 갱신 매핑 | [코드맵](projects/baro-help/code/baro-help.code.md) |
 | 소유권·연관·검증 경계 | [엣지맵](projects/baro-help/code/baro-help.edges.md) |

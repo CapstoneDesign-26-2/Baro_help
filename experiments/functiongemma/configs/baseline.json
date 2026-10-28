@@ -1,0 +1,10 @@
+{
+  "model_id": "google/functiongemma-270m-it",
+  "revision": "main",
+  "device": "cpu",
+  "max_input_tokens": 2048,
+  "max_new_tokens": 256,
+  "timeout_seconds": 30,
+  "seed": 42,
+  "do_sample": false
+}
