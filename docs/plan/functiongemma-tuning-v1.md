@@ -19,9 +19,9 @@
 ## 수용기준 (verification에서 지목)
 
 - [x] Unit: `.venv-functiongemma-train\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -q` 36개 통과. 분할·재현·정답 유출 방지·응답 마스킹·임의 소형 Gemma의 LoRA 갱신·비교 분모·기존 회귀 포함. 신규 학습 계층 명령을 검증 지침에 추가했다.
-- [ ] Integration: 고정된 원본 revision과 1회 학습 설정·데이터 hash·패키지 버전·학습 시간을 기록하고 adapter/merged 산출물을 저장한다. 권한/설치 실패를 학습 완료로 표시하지 않는다.
-- [ ] 평가: 학습 전후 동일한 보류 데이터에서 원문·함수/인자 전체 일치·형식 오류·범주별 변경을 비교한다. 기존 dev 10건은 회귀 점검으로 분리한다.
-- [ ] 실기기: 같은 ARM64 실행기·CPU 4스레드·Q8_0·프롬프트·토큰 제한·캐시 조건을 유지하고, 실제 파일 hash와 실행 순서를 기록한다. 변환 전후 차이와 튜닝 효과를 구분한다.
+- [x] Integration: 고정된 원본 revision과 1회 학습 설정·데이터 hash·패키지 버전·학습 시간을 기록하고 adapter/merged 산출물을 저장한다. 권한/설치 실패를 학습 완료로 표시하지 않는다. `train-01` training_completed=true, 640.2초.
+- [x] 평가: 학습 전후 동일한 보류 데이터에서 원문·함수/인자 전체 일치·형식 오류·범주별 변경을 비교한다. 기존 dev 10건은 회귀 점검으로 분리한다. PC holdout 0/40 → 15/40. dev 10건 회귀는 미실행.
+- [ ] 실기기: 같은 ARM64 실행기·CPU 4스레드·Q8_0·프롬프트·토큰 제한·캐시 조건을 유지하고, 실제 파일 hash와 실행 순서를 기록한다. 변환 전후 차이와 튜닝 효과를 구분한다. route/search 실앱 시험은 1차와 가중치만 다른 조건으로 수행. holdout suite·compare.py 비교는 미실행.
 - [ ] App(E2E): 제품 APK 검증 명령 미정의. 이번 튜닝 실험은 함수 판단을 평가하며 예약·결제 직전 성공으로 기록하지 않는다.
 - [ ] review → update-docs → prepare-commit, 종료 전 git status 확인. 사용자 승인 전 커밋하지 않는다. 이전 push 요청을 이번 변경의 push 승인으로 재사용하지 않는다.
 
@@ -39,4 +39,5 @@
 - 실제 갤럭시 SM-X520 ADB 연결은 유지되어 있다. 기존 실행 결과와 사용자가 루트에 둔 `2026-10-28.md`는 수정하지 않는다.
 - 첫 학습은 소규모 파일럿이다. 합성 보류 성능을 고령층 실제 발화 성능이나 최종 독립 평가로 해석하지 않는다.
 - 준비 결과: 별도 환경 설치·pip check·데이터 160/20/40 생성 완료. 실제 train 진입은 tokenizer 원본 다운로드의 401에서 중단되어 training_completed=false다. 모델 adapter/merged·변환·학습 후 비교는 생성하지 않았다. 기존 기본 GGUF의 start/smoke/stop 회귀 1/1만 확인했다.
+- 2026-10-29 실행 결과: 사용자 로컬 로그인 후 학습·PC 평가·탭 route/search 시험 완료. [보고서](../reports/2026-10-29.md) 참조.
 - review 결과: 기존 공통 계약·원문·초기 결과를 보존했고 보류 데이터를 학습 선택에 쓰지 않는 경로를 확인했다. 실제 FunctionGemma 템플릿·전체 학습·변환·후속 실기기 비교는 인증 해결 전 미검증으로 남긴다.

@@ -4,7 +4,7 @@
 
 후속 갱신(2026-10-28): 아래 본문은 당시 조사 기록이다. 이후 Windows 데스크톱과 SM-X520에서 FunctionGemma Q8_0 + Android 네이티브 llama.cpp CPU 4스레드 평가·계측을 실행했다. 감독형 코레일톡 역 선택·조회 화면까지 확인했고, 사용자가 요청한 예약·결제 직전 흐름은 아직 미검증이다. LiteRT-LM·학습·변환·Android 제품 APK를 구현했다고 해석하지 않는다. 현재 실행은 [실기기 안내](../../../../experiments/functiongemma/device/README.md), 실측은 [2026-10-28 보고서](../../../reports/2026-10-28.md)를 따른다.
 
-튜닝 준비 갱신: 합성 train 160/validation 20/holdout 40과 LoRA 학습·보류 평가·비교 코드를 작성했다. 공식 원본 접근이 401로 실패해 실제 FunctionGemma 학습은 아직 하지 못했다. [현재 준비·인증 상태](../guide/functiongemma-tuning.md)를 당시 조사·계획과 구분한다.
+튜닝 준비 갱신: 합성 train 160/validation 20/holdout 40과 LoRA 학습·보류 평가·비교 코드를 작성했다. 2026-10-29 로컬 로그인 후 1회 학습과 PC·탭 비교를 실행했다. [현재 튜닝 상태](../guide/functiongemma-tuning.md)를 당시 조사·계획과 구분한다.
 
 이번 작업에서는 공식 문서·공개 코드·노트북·논문과 로컬 개발 도구를 조사했다. 모델 다운로드·추론·추가 학습·Android 빌드·기기 설치·코레일톡 조작은 수행하지 않았다. 사례의 성능 수치를 우리 측정값으로 사용하지 않는다.
 

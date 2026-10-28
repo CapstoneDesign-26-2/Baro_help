@@ -54,7 +54,7 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 | 고정 학습 설정·의존성 | `configs/tuning-v1.json`, `requirements-train.txt` |
 | 데이터 분리·손실·adapter 갱신 검사 | `tests/test_tuning.py` |
 
-실제 원본 접근은 HTTP 401로 실패했다. 현재는 준비·임의 소형 모델 Unit 검사까지이며 FunctionGemma 학습·변환·학습 후 비교 결과는 없다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
+2026-10-29 실제 학습·PC 보류 평가·탭 route/search 시험을 실행했다(산출물은 Git 제외). 탭용 GGUF는 1차 GGUF에 학습 텐서만 교체한 파일이며 교체 절차는 코드가 아닌 training 안내에 기록했다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
 
 ## 코드 → 문서 역방향 매핑
 

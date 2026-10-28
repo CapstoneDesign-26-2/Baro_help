@@ -1,8 +1,8 @@
 # FunctionGemma 평가
 
-Python 기준선·고정 mock replay와 갤럭시 내부 네이티브 추론·계측·감독형 코레일톡 조작 경로가 있다. 실기기 실행은 [device 안내](device/README.md)를 따른다. 현재 실앱 검증은 역 선택·조회 결과 화면까지이며, 예약·결제 직전은 미검증이다. Android 제품 APK·모델 변환 구현은 없고 실제 추가 학습은 아직 수행하지 않았다. 공통 도구 계약과 평가 사례는 `benchmarks/korail/`에 있어 다른 모델에서도 재사용할 수 있다.
+Python 기준선·고정 mock replay와 갤럭시 내부 네이티브 추론·계측·감독형 코레일톡 조작 경로가 있다. 실기기 실행은 [device 안내](device/README.md)를 따른다. 현재 실앱 검증은 역 선택·조회 결과 화면까지이며, 예약·결제 직전은 미검증이다. Android 제품 APK·모델 변환 코드는 없다. 공통 도구 계약과 평가 사례는 `benchmarks/korail/`에 있어 다른 모델에서도 재사용할 수 있다.
 
-1차 LoRA 학습·보류 평가·전후 비교의 준비 코드는 [training 안내](training/README.md)에 있다. 원본 모델 접근이 401로 실패하여 실제 FunctionGemma 학습·변환·학습 후 평가는 아직 수행하지 않았다.
+1차 LoRA 학습·보류 평가·전후 비교의 준비 코드는 [training 안내](training/README.md)에 있다. 2026-10-29 실제 학습·PC 보류 평가·탭 route/search 시험을 실행했다. 결과는 [2026-10-29 보고서](../../docs/reports/2026-10-29.md)에 있다.
 
 ## 모델 없이 실행
 
