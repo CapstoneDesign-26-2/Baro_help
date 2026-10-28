@@ -1,0 +1,12 @@
+{
+  "note": "SM-X520 가로 화면, 코레일+ 7.1.0에서 서울·부산이 이미 선택된 홈을 시작 상태로 사용한다. 날짜·인원은 변경하지 않으며 예약하지 않는다.",
+  "call": {"name": "update_trip_conditions", "arguments": {"departure": "서울", "arrival": "부산"}},
+  "pre_expect": [{"content-desc": "출발역 서울 선택됨"}, {"content-desc": "도착역 부산 선택됨"}],
+  "steps": [
+    {"selector": {"content-desc": "출발역 서울 선택됨"}, "expect": {"text": "출발역 선택"}},
+    {"selector": {"content-desc": "서울 "}, "expect": {"content-desc": "출발역 서울 선택됨"}, "scroll": true},
+    {"selector": {"content-desc": "도착역 부산 선택됨"}, "expect": {"text": "도착역 선택"}},
+    {"selector": {"content-desc": "부산 "}, "expect": {"content-desc": "도착역 부산 선택됨"}, "scroll": true}
+  ],
+  "final_expect": [{"content-desc": "출발역 서울 선택됨"}, {"content-desc": "도착역 부산 선택됨"}]
+}

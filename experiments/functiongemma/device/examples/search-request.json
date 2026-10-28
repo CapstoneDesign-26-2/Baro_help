@@ -1,0 +1,7 @@
+{
+  "id": "device-search-smoke",
+  "clock": "2026-10-28T20:00:00+09:00",
+  "state": {"phase": "ready", "conditions": {"departure": "서울", "arrival": "부산", "date": "2026-11-03", "after_time": "09:00", "adults": 1}},
+  "user": "확인한 조건으로 열차 조회해줘.",
+  "expected": [[{"name": "search_trains", "arguments": {}}]]
+}

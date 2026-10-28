@@ -9,10 +9,13 @@
 | 보조 | `node --check .agents/hooks/finish-check.mjs` 및 `git diff --check` | 종료 코드 0 |
 | 호스트 발견 | `node .agents/hooks/inspect-codex-hooks.mjs` | 루트 Stop 정의가 발견되고 errors 없음. 신뢰 여부는 별도로 보고 |
 | 실제 호스트 E2E | 수동 | /hooks에서 정의 검토·신뢰 후 불완전한 제안에 형식 피드백, 올바른 제안 종료, 이벤트 기록 확인 |
+| 실기기 계측/실행기 Unit | Windows: `$env:PYTHONUTF8='1'` 후 `.venv-functiongemma\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -v` | 기존 평가 회귀와 CPU·발열 파싱, 결제 차단, 요소 모호함·예약 조건 검사 통과 |
+| Android 추론 Integration | `python -m experiments.functiongemma.device.run --serial <실제-serial> smoke` 및 `suite` | 실제 기기 내부 추론·원문·오류를 기록. suite의 정답률 자체를 프로그램 통과 기준으로 강제하지 않음 |
+| 코레일톡 감독형 App(E2E) | device README의 `step`/`operator` | 실제 역 선택·조회 화면과 개입 기록 확인. 결제 직전 전체 흐름은 미검증 |
 
-Python 환경 생성·의존성 설치는 실험 README를 따른다. 이번 작업 검증에는 프로젝트 외부 임시 venv를 사용했다. 실제 모델 추론은 선택 의존성과 모델이 필요하며 아직 미검증이다. Android 제품 Unit/Integration/App(E2E) 명령은 미정의다. PC 평가 및 하네스 테스트를 실기기 동작 검증으로 기록하지 않는다.
+Python 환경 생성·의존성 설치는 실험 README를 따른다. 초기 PC 작업 검증에는 프로젝트 외부 임시 venv를 사용했다. PC Transformers 추론은 아직 미검증이다. 2026-10-28 Windows Python 3.14.0 가상환경에서 회귀 검사를 실행하고, SM-X520 Android 16에서 네이티브 추론·계측과 감독형 역 선택·조회 화면을 확인했다. 상세 조건은 당일 보고서를 따른다. 제품 APK의 Unit/Integration/App(E2E) 명령은 미정의다. 네이티브 평가를 제품 APK 검증이나 전체 예약 성공으로 기록하지 않는다.
 
 - 실행하지 않은 계층은 사유와 함께 미검증으로 남긴다.
 - 직접 JSON을 전달한 검사와 실제 Claude/Codex Stop 이벤트를 구분한다.
-- Windows/Linux 및 실제 기기 앱 동작은 현재 미검증이다.
+- Linux 경로는 미검증이다. Windows 테스트는 subprocess까지 UTF-8을 적용하도록 PYTHONUTF8 환경 변수를 사용한다.
 - 테스트는 임시 Git 저장소만 사용하며 실저장소를 커밋하지 않는다.

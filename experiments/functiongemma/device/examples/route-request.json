@@ -1,0 +1,7 @@
+{
+  "id": "device-route-smoke",
+  "clock": "2026-10-28T20:00:00+09:00",
+  "state": {"phase": "collecting", "conditions": {}},
+  "user": "출발역은 서울, 도착역은 부산으로 설정해줘.",
+  "expected": [[{"name": "update_trip_conditions", "arguments": {"departure": "서울", "arrival": "부산"}}]]
+}

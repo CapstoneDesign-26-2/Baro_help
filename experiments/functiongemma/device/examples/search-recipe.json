@@ -1,0 +1,16 @@
+{
+  "note": "공개 개발 예시의 조회만 수행한다. 결과 카드의 내용·좌석 상태를 검증하지 않는다. 날짜가 지난 후에는 사용하지 않는다.",
+  "call": {"name": "search_trains", "arguments": {}},
+  "pre_expect": [
+    {"content-desc": "출발역 서울 선택됨"},
+    {"content-desc": "도착역 부산 선택됨"},
+    {"content-desc": "가는날, 2026년 11월 3일 (화) 9시 이후, 버튼"},
+    {"content-desc": "인원, 어른 1명, 버튼"}
+  ],
+  "steps": [{"selector": {"text": "열차 조회"}, "expect": {"content-desc": "서울 출발 부산 도착 "}}],
+  "final_expect": [
+    {"content-desc": "서울 출발 부산 도착 "},
+    {"text": "2026년 11월 3일 (화) 09:00시 이후"},
+    {"content-desc": "일반실 운임 특 ∙ 우등실 운임+요금"}
+  ]
+}

@@ -1,6 +1,6 @@
 # Baro Help 코드맵
 
-Android 제품 코드는 아직 없다. 현재 개발 하네스와 기기 연결 전 모델 평가 코드가 있다.
+Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤럭시 내부 네이티브 추론·감독형 앱 조작 평가 코드가 있다.
 
 ## 개발 하네스
 
@@ -27,7 +27,21 @@ Android 제품 코드는 아직 없다. 현재 개발 하네스와 기기 연결
 | 개발 입력·고정 응답·설정 | `benchmarks/korail/cases/dev.jsonl`, `experiments/functiongemma/fixtures/mock-predictions.json`, `configs/baseline.json` |
 | 파서·채점·CLI 회귀 검사 | `experiments/functiongemma/tests/test_foundation.py` |
 
-현재는 상태를 제공받아 다음 동작 하나를 평가한다. Android 실행·학습·모델 성능 측정 결과는 아직 없다.
+현재는 상태를 제공받아 다음 동작 하나를 평가한다. PC Transformers 실측·학습은 아직 없다.
+
+## 갤럭시 네이티브 평가와 감독형 조작
+
+| 기능 | 경로·심볼 |
+|---|---|
+| 고정 런타임·모델 조건 | `experiments/functiongemma/configs/device.json` |
+| Windows NDK 빌드·전송 | `experiments/functiongemma/device/setup-device.ps1` |
+| ADB·탭 내부 추론·계측 | `device/runtime.py`: `Adb`, `launch`, `infer`, `Monitor`, `pss`, `thermal` |
+| CLI·개입 분리·실기기 계약 확장 | `device/run.py`: `main`, `run_case`, `device_contract` |
+| 실제 UI 실행·전후 조건 검사 | `device/korail.py`: `snapshot`, `tap`, `execute` |
+| 관찰 기반 조회 예시 | `device/examples/*-request.json`, `*-recipe.json` |
+| 계측 파싱·조작 경계 검사 | `experiments/functiongemma/tests/test_device.py` |
+
+위 `device/` 경로는 `experiments/functiongemma/` 기준이다. 실기기 기본 모델 판단과 감독형 역 선택·조회 화면을 확인했다. 열차 카드 자동 해석·예약·결제 직전 흐름은 미구현/미검증이다.
 
 ## 코드 → 문서 역방향 매핑
 
@@ -39,5 +53,6 @@ Android 제품 코드는 아직 없다. 현재 개발 하네스와 기기 연결
 | 하네스 테스트 | 검증 지침 |
 | `benchmarks/korail/` 계약·채점·사례 | 공통 평가 README, 엣지맵, 검증 지침 |
 | `experiments/functiongemma/` 파서·추론·CLI·설정 | 실험 README, 이 코드맵, 엣지맵, 검증 지침 |
+| `experiments/functiongemma/device/`, `configs/device.json`, `tests/test_device.py` | 실기기 실행 안내, `guide/device-evaluation.md`, 이 코드맵, 엣지맵, 검증 지침 |
 | 평가 구현 범위 변경 | `guide/overview.md`, `reference/functiongemma-evaluation.md` |
 | 제품 코드 신규 도입 | 개요·이 코드맵·엣지맵·검증 지침에 실제 계약/심볼 추가 |
