@@ -37,7 +37,7 @@ Baro Help는 고령층의 스마트폰 앱 사용을 돕는 서비스다. 지원
 - 처리 방식과 선택 근거: [기술 방향](technical-direction.md)
 - 앱별 실험 관찰과 한계: [기술 타당성 관찰](../reference/feasibility.md)
 - 실기기 평가 범위와 계측 정의: [갤럭시 실기기 평가](device-evaluation.md)
-- 학습 데이터 분리와 1차 튜닝 결과: [FunctionGemma 1차 튜닝](functiongemma-tuning.md)
+- 학습 데이터 분리와 1·2차 튜닝 결과: [FunctionGemma 튜닝](functiongemma-tuning.md)
 
 ## 근거와 갱신 기준
 

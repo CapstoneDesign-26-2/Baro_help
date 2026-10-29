@@ -43,18 +43,19 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 
 위 `device/` 경로는 `experiments/functiongemma/` 기준이다. 실기기 기본 모델 판단과 감독형 역 선택·조회 화면을 확인했다. 열차 카드 자동 해석·예약·결제 직전 흐름은 미구현/미검증이다.
 
-## FunctionGemma 1차 튜닝 준비
+## FunctionGemma 튜닝
 
 | 기능 | 경로·심볼 (`experiments/functiongemma/` 기준) |
 |---|---|
-| 분할된 합성 데이터 생성·검증 | `training/data.py`: `generate`, `make_case`, `load_rows` |
+| 분할된 합성 데이터 생성·검증 | `training/data.py`: `generate`, `make_case`, `make_case_v2`, `excluded_sentences`, `load_rows` (`--version v1/v2/v2b`) |
 | 응답 전용 LoRA 학습·저장 | `training/train.py`: `encode_case`, `completion_loss`, `run` |
 | 로컬 원본/학습 모델 보류 평가 | `training/evaluate.py`: `evaluate` |
 | 같은 실기기 조건의 전후 비교 | `training/compare.py`: `load_run`, `metrics`, `compare` |
+| 기준 GGUF 메타데이터 유지·학습 텐서 교체 | `training/gguf.py`: `replace_tensors` |
 | 고정 학습 설정·의존성 | `configs/tuning-v1.json`, `requirements-train.txt` |
 | 데이터 분리·손실·adapter 갱신 검사 | `tests/test_tuning.py` |
 
-2026-10-29 실제 학습·PC 보류 평가·탭 route/search 시험을 실행했다(산출물은 Git 제외). 탭용 GGUF는 1차 GGUF에 학습 텐서만 교체한 파일이며 교체 절차는 코드가 아닌 training 안내에 기록했다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
+2026-10-29 1·2차 학습·PC 평가·탭 시험을 실행했다(산출물은 Git 제외). 탭용 GGUF는 원본 GGUF에 학습 텐서(`attn_q`/`attn_v`)만 교체한 파일이며 `training/gguf.py`가 메타데이터 불변을 검사한다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
 
 ## 코드 → 문서 역방향 매핑
 

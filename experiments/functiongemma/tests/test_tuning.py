@@ -38,6 +38,26 @@ class TuningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_rows(root / 'holdout.jsonl', 'train')
 
+    def test_v2_excludes_development_sentences_and_keeps_station_holdout(self):
+        from experiments.functiongemma.training.data import HOLDOUT_STATIONS_V2, excluded_sentences
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'v2'
+            manifest = generate(root, 'v2')
+            self.assertEqual([manifest['partitions'][p]['count'] for p in ('train', 'validation', 'holdout')], [528, 66, 88])
+            rows = {p: load_rows(root / f'{p}.jsonl', p) for p in ('train', 'validation', 'holdout')}
+            forbidden, _ = excluded_sentences(rows['train'][0]['allowed_tools'])
+            for partition_rows in rows.values():
+                self.assertFalse({r['user'] for r in partition_rows} & forbidden)
+            text = json.dumps(rows['train'] + rows['validation'], ensure_ascii=False)
+            self.assertFalse(any(station in text for station in HOLDOUT_STATIONS_V2))
+            self.assertNotIn('광주송정로', text)
+            self.assertEqual(generate(Path(temp) / 'again', 'v2'), manifest)
+            # v2b는 학습 데이터만 보강한다. 검증·최종 시험 데이터는 v2와 같아야 한다.
+            extended = generate(Path(temp) / 'v2b', 'v2b')
+            for partition in ('validation', 'holdout'):
+                self.assertEqual(extended['partitions'][partition], manifest['partitions'][partition])
+            self.assertEqual(extended['partitions']['train']['count'], 624)
+
     def test_generation_is_reproducible_and_does_not_overwrite(self):
         with tempfile.TemporaryDirectory() as temp:
             a, b = Path(temp) / 'a', Path(temp) / 'b'

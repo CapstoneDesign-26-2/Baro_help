@@ -1,6 +1,6 @@
-# FunctionGemma 1차 LoRA 준비·평가
+# FunctionGemma LoRA 학습·평가
 
-2026-10-29 사용자 로컬 로그인 후 `train-01` 학습, PC 보류 평가, 탭의 코레일톡 route/search 시험을 실행했다. 결과는 [2026-10-29 보고서](../../../docs/reports/2026-10-29.md)에 있다. 탭 holdout suite 비교는 아직 실행하지 않았다. 기존 Q8_0 실측을 학습 후 결과로 재사용하지 않는다.
+2026-10-29 사용자 로컬 로그인 후 1차 `train-01`과 2차 후보(`tuning-v2/train-a`, `train-b`, seed 재학습)를 학습하고 PC·탭에서 평가했다. 최종 시험(v2 holdout 88건) 탭 결과는 원본 2/88, 1차 31/88, 2차 65/88이다. 결과는 [2026-10-29 보고서](../../../docs/reports/2026-10-29.md)에 있다. 기존 Q8_0 실측을 학습 후 결과로 재사용하지 않는다.
 
 ## 환경과 로그인
 
@@ -76,6 +76,30 @@ PC용 llama-quantize가 없어 고정 커밋의 `artifacts/device-eval/llama.cpp
 
 비교기는 사례·도구·실행기 hash·기기·양자화·템플릿·생성 기본 조건과 분모가 다르면 중지한다. 가중치 출처와 converter가 같은지는 별도 변환 기록으로도 확인해야 한다. raw 응답·오류 유형·범주별 정확도·생성 길이·시간·샘플 메모리/CPU를 비교한다.
 
+## 2차 데이터와 GGUF 교체
+
+2차 튜닝은 학습 설정(`configs/tuning-v1.json`)을 그대로 두고 데이터만 바꿨다.
+
+```powershell
+$env:PYTHONUTF8='1'
+.venv-functiongemma-train\Scripts\python.exe -m experiments.functiongemma.training.data --version v2 --output artifacts/functiongemma/tuning-v2/data
+.venv-functiongemma-train\Scripts\python.exe -m experiments.functiongemma.training.data --version v2b --output artifacts/functiongemma/tuning-v2/data-v2b
+```
+
+- v2: 11개 범주(출발·도착만 설정하는 `route` 추가), 범주별 학습 문장 틀 12·검증 3·보류 4개, 학습 528·검증 66·보류 88건. 보류 전용 역 6개는 학습·검증에 나오지 않는다.
+- v1 검증·보류 문장과 문장 틀, dev 10건, 탭 예시 요청 문장을 생성 시 제외하고 manifest의 `excluded_sources`에 hash를 남긴다.
+- v2b: v2의 학습 데이터만 보강했다(전체 조건·날짜·인원 문장 틀 추가, 정보 부족·조회 각 96건). 학습 624건이며 검증·보류는 v2와 바이트 단위로 같다. 보강은 개발 평가 실패를 보고 정했으므로 개발 평가 점수는 낙관적이다.
+- v2 holdout은 최종 시험용이다. 후보를 고른 뒤 한 번만 평가한다.
+
+탭용 GGUF는 같은 converter로 merged를 변환한 뒤 원본 GGUF에 학습 텐서만 교체한다. 교체 대상 외 텐서가 다르거나 메타데이터가 바뀌면 중지하고, `<output>.manifest.json`에 hash를 남긴다.
+
+```powershell
+.venv-functiongemma-train\Scripts\python.exe artifacts/device-eval/llama.cpp/convert_hf_to_gguf.py artifacts/functiongemma/tuning-v2/train-b/merged --outtype q8_0 --outfile artifacts/functiongemma/tuning-v2/gguf/b-converted.gguf
+.venv-functiongemma-train\Scripts\python.exe -m experiments.functiongemma.training.gguf --base artifacts/device-eval/functiongemma-270m-it-q8_0.gguf --converted artifacts/functiongemma/tuning-v2/gguf/b-converted.gguf --output artifacts/functiongemma/tuning-v2/gguf/tuned-v2b.gguf
+```
+
+1차 파인튜닝 모델에 같은 교체를 다시 실행하면 수동 교체 결과 `tuned-v1.gguf`(`64897fa4…`)와 같은 파일이 나온다.
+
 ## 검증
 
 ```powershell
@@ -83,4 +107,4 @@ $env:PYTHONUTF8='1'
 .venv-functiongemma-train\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -q
 ```
 
-36개 검사에서 데이터 분리·생성 재현·정답 유출 방지·응답 전용 손실·작은 임의 Gemma의 LoRA 가중치 갱신·비교 조건·기존 회귀를 확인했다. 실제 FunctionGemma 학습·PC 보류 평가·탭 route/search 시험은 2026-10-29에 실행했다. 탭 holdout suite와 compare.py 비교는 미검증이다. [공식 함수 호출 학습 포맷](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma)과 [PEFT LoRA](https://huggingface.co/docs/peft/developer_guides/lora)를 참고했다.
+37개 검사에서 데이터 분리·생성 재현·정답 유출 방지·v2 개발 문장 제외와 보류 전용 역·응답 전용 손실·작은 임의 Gemma의 LoRA 가중치 갱신·비교 조건·기존 회귀를 확인했다. 실제 학습·PC 평가·탭 route/search·탭 holdout suite·compare.py 비교는 2026-10-29에 실행했다. [공식 함수 호출 학습 포맷](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma)과 [PEFT LoRA](https://huggingface.co/docs/peft/developer_guides/lora)를 참고했다.

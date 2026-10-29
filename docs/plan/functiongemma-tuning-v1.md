@@ -21,7 +21,7 @@
 - [x] Unit: `.venv-functiongemma-train\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -q` 36개 통과. 분할·재현·정답 유출 방지·응답 마스킹·임의 소형 Gemma의 LoRA 갱신·비교 분모·기존 회귀 포함. 신규 학습 계층 명령을 검증 지침에 추가했다.
 - [x] Integration: 고정된 원본 revision과 1회 학습 설정·데이터 hash·패키지 버전·학습 시간을 기록하고 adapter/merged 산출물을 저장한다. 권한/설치 실패를 학습 완료로 표시하지 않는다. `train-01` training_completed=true, 640.2초.
 - [x] 평가: 학습 전후 동일한 보류 데이터에서 원문·함수/인자 전체 일치·형식 오류·범주별 변경을 비교한다. 기존 dev 10건은 회귀 점검으로 분리한다. PC holdout 0/40 → 15/40. 탭 dev 10건 0/10 → 1/10.
-- [ ] 실기기: 같은 ARM64 실행기·CPU 4스레드·Q8_0·프롬프트·토큰 제한·캐시 조건을 유지하고, 실제 파일 hash와 실행 순서를 기록한다. 변환 전후 차이와 튜닝 효과를 구분한다. 1차 테스트 항목(start·영어 smoke·dev 10건·route/search)을 가중치만 다른 조건으로 수행. holdout suite·compare.py 비교는 미실행.
+- [ ] 실기기: 같은 ARM64 실행기·CPU 4스레드·Q8_0·프롬프트·토큰 제한·캐시 조건을 유지하고, 실제 파일 hash와 실행 순서를 기록한다. 변환 전후 차이와 튜닝 효과를 구분한다. 1차 테스트 항목(start·영어 smoke·dev 10건·route/search)을 가중치만 다른 조건으로 수행. holdout suite·compare.py 비교는 이후 [v2 계획](functiongemma-tuning-v2.md) 1단계에서 실행(탭 0/40 → 17/40).
 - [ ] App(E2E): 제품 APK 검증 명령 미정의. 이번 튜닝 실험은 함수 판단을 평가하며 예약·결제 직전 성공으로 기록하지 않는다.
 - [ ] review → update-docs → prepare-commit, 종료 전 git status 확인. 사용자 승인 전 커밋하지 않는다. 이전 push 요청을 이번 변경의 push 승인으로 재사용하지 않는다.
 

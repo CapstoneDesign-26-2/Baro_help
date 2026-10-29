@@ -14,7 +14,7 @@
 | 코레일톡 감독형 App(E2E) | device README의 `step`/`operator` | 실제 역 선택·조회 화면과 개입 기록 확인. 결제 직전 전체 흐름은 미검증 |
 | 튜닝 준비 Unit | PYTHONUTF8=1 후 `.venv-functiongemma-train\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -q` | 36개 통과. 실제 원본 없이 임의 소형 모델에서 응답 loss와 LoRA 갱신을 확인 |
 | 학습 Integration | `training/README.md`의 train 명령 | 원본 접근 성공·training_completed=true·adapter/merged 저장 필요. 2026-10-29 `train-01` 통과 |
-| 튜닝 전후 평가 | training evaluate 및 device step/suite/compare | 동일 보류 데이터와 모델 provenance·런타임 조건에서 비교. 1차 모델 재실행의 prompt hash·원문 재현을 먼저 확인한다. PC holdout과 탭 route/search는 실행, 탭 holdout suite·compare는 미검증 |
+| 튜닝 전후 평가 | training evaluate 및 device step/suite/compare | 동일 보류 데이터와 모델 provenance·런타임 조건에서 비교. 1차 모델 재실행의 prompt hash·원문 재현을 먼저 확인한다. PC holdout, 탭 route/search, 탭 holdout suite·compare 실행. 2차 튜닝 후보 선택은 개발 평가만, 최종 시험(v2 holdout)은 1회만 |
 
 Python 환경 생성·의존성 설치는 실험 README를 따른다. 초기 PC 작업 검증에는 프로젝트 외부 임시 venv를 사용했다. PC Transformers 추론은 아직 미검증이다. 2026-10-28 Windows Python 3.14.0 가상환경에서 회귀 검사를 실행하고, SM-X520 Android 16에서 네이티브 추론·계측과 감독형 역 선택·조회 화면을 확인했다. 상세 조건은 당일 보고서를 따른다. 제품 APK의 Unit/Integration/App(E2E) 명령은 미정의다. 네이티브 평가를 제품 APK 검증이나 전체 예약 성공으로 기록하지 않는다.
 
