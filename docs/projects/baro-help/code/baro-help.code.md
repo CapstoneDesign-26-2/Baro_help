@@ -57,6 +57,17 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 
 2026-10-29 1·2차 학습·PC 평가·탭 시험을 실행했다(산출물은 Git 제외). 탭용 GGUF는 원본 GGUF에 학습 텐서(`attn_q`/`attn_v`)만 교체한 파일이며 `training/gguf.py`가 메타데이터 불변을 검사한다. device start의 `--model-name`, suite의 `--cases`/`--partition`으로 모델·보류 데이터를 지정할 수 있다.
 
+## FunctionGemma 4차 테스트
+
+| 기능 | 경로·심볼 (`experiments/functiongemma/` 기준) |
+|---|---|
+| 비교군 실행·채점·통계 | `v4/run.py`: `infer`, `build_sets`, `state_variants`, `arm_calls`, `score`, `wilson`, `mcnemar`, `evaluate` |
+| 규칙 판단·후처리 | `v4/rules.py`: `decide`, `postprocess`, `stations`, `parse_date`, `parse_time`, `parse_passengers`, `missing_fields` |
+| 입력 잡음 L1~L3 | `v4/noise.py`: `apply` |
+| 검사 | `tests/test_v4.py` |
+
+PC 실행은 탭과 같은 llama.cpp 커밋의 Windows 빌드(`artifacts/device-eval/llama.cpp/build-win/`, Git 제외)를 쓴다. 봉인 시험 세트·실행 결과는 `artifacts/functiongemma/test-v4/`(Git 제외).
+
 ## 코드 → 문서 역방향 매핑
 
 | 변경 경로 | 갱신 문서 |
@@ -69,5 +80,6 @@ Android 제품 APK는 아직 없다. 개발 하네스·PC 평가 코드와 갤�
 | `experiments/functiongemma/` 파서·추론·CLI·설정 | 실험 README, 이 코드맵, 엣지맵, 검증 지침 |
 | `experiments/functiongemma/device/`, `configs/device.json`, `tests/test_device.py` | 실기기 실행 안내, `guide/device-evaluation.md`, 이 코드맵, 엣지맵, 검증 지침 |
 | `experiments/functiongemma/training/`, `configs/tuning-v1.json`, `requirements-train.txt`, `tests/test_tuning.py` | 학습 실행 안내, `guide/functiongemma-tuning.md`, 이 코드맵, 엣지맵, 검증 지침 |
+| `experiments/functiongemma/v4/`, `tests/test_v4.py` | `guide/functiongemma-tuning.md`, 4차 계획·보고서, 이 코드맵, 엣지맵, 검증 지침 |
 | 평가 구현 범위 변경 | `guide/overview.md`, `reference/functiongemma-evaluation.md` |
 | 제품 코드 신규 도입 | 개요·이 코드맵·엣지맵·검증 지침에 실제 계약/심볼 추가 |

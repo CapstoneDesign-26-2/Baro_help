@@ -93,6 +93,19 @@ class TuningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cases_sha256'):
                 compare(Path(temp) / 'before', Path(temp) / 'after')
 
+    def test_comparison_rejects_different_case_prompts(self):
+        same = {'cases_sha256': 'a', 'contract_sha256': 'c', 'binary_sha256': 'b', 'device': 'd', 'runtime': {}}
+        with tempfile.TemporaryDirectory() as temp:
+            for name, prompt in [('before', 'p1'), ('after', 'p2')]:
+                root = Path(temp) / name
+                root.mkdir()
+                (root / 'metadata.json').write_text(json.dumps(same), encoding='utf-8')
+                (root / 'summary.json').write_text('{"total": 1}', encoding='utf-8')
+                (root / 'prediction-00.json').write_text(json.dumps({'id': 'one', 'status': 'correct', 'exact_match': True,
+                                                                     'prompt_sha256': prompt}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'prompt_sha256'):
+                compare(Path(temp) / 'before', Path(temp) / 'after')
+
     @unittest.skipUnless(importlib.util.find_spec('torch'), '별도 학습 환경에서 실행')
     def test_completion_loss_updates_only_adapters_on_tiny_random_model(self):
         import torch

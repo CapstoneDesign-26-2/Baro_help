@@ -62,6 +62,10 @@ def compare(before, after):
             raise ValueError(f"런타임 비교 조건 불일치: {key}")
     if set(br) != set(ar):
         raise ValueError("평가 사례 ID 집합 불일치")
+    # 가중치만 다른 비교이므로 사례별 실제 프롬프트도 같아야 한다.
+    mismatched = [key for key in br if br[key].get("prompt_sha256") != ar[key].get("prompt_sha256")]
+    if mismatched:
+        raise ValueError(f"사례별 prompt_sha256 불일치: {mismatched[:3]}")
     changes = [{"id": key, "before_status": br[key]["status"], "after_status": ar[key]["status"],
                 "before_raw": br[key].get("raw"), "after_raw": ar[key].get("raw")}
                for key in br if br[key].get("exact_match") != ar[key].get("exact_match")
