@@ -1,0 +1,298 @@
+<title>FunctionGemma 테스트 기록</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #fbfcfc; --surface: #f1f4f5; --fg: #1d2529; --muted: #5b676d; --rule: #d9e0e3;
+  --accent: #0d6b83; --good: #2f7d4f; --bad: #b0413e; --warn: #a3621a; --code-bg: #eef2f3;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171a; --surface: #1a2125; --fg: #dde4e7; --muted: #94a1a7; --rule: #2c363b;
+    --accent: #5fb7cc; --good: #6cc192; --bad: #e88a86; --warn: #e0a35a; --code-bg: #1d262a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171a; --surface: #1a2125; --fg: #dde4e7; --muted: #94a1a7; --rule: #2c363b;
+  --accent: #5fb7cc; --good: #6cc192; --bad: #e88a86; --warn: #e0a35a; --code-bg: #1d262a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.7; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 820px; margin: 0 auto; padding: 40px 0 80px; }
+h1 { font-size: 28px; margin: 0 0 8px; }
+h2 { font-size: 21px; margin: 52px 0 6px; padding-top: 16px; border-top: 1px solid var(--rule); }
+h3 { font-size: 16px; margin: 24px 0 6px; }
+p { margin: 8px 0; max-width: 70ch; }
+ul { padding-left: 20px; } li { margin: 3px 0; }
+.lede { color: var(--muted); }
+code { font-family: var(--mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--rule); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 11px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { background: var(--surface); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+.o { color: var(--good); font-weight: 700; } .x { color: var(--bad); font-weight: 700; }
+.scores { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.score { border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; background: var(--surface); min-width: 120px; }
+.score b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.score span { font-size: 12px; color: var(--muted); }
+.score.hi b { color: var(--good); } .score.lo b { color: var(--bad); }
+.note { border-left: 3px solid var(--warn); background: var(--surface); padding: 8px 12px; border-radius: 4px; font-size: 14px; margin: 12px 0; }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; margin: 10px 0; }
+.flow span { border: 1px solid var(--rule); border-radius: 4px; padding: 3px 9px; background: var(--surface); }
+.flow i { color: var(--muted); font-style: normal; }
+details { margin: 10px 0; } summary { cursor: pointer; color: var(--accent); }
+footer { margin-top: 56px; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 12.5px; color: var(--muted); }
+</style>
+
+<main>
+<h1>FunctionGemma 테스트 기록</h1>
+<p class="lede">어르신이 말한 문장을 보고 코레일톡 예매 단계에서 할 일(함수 호출)을 고르는 작은 모델(FunctionGemma 270M)을 시험한 기록이다. 2026-10-28 ~ 10-30.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>테스트</th><th>무엇을</th><th class="n">대표 점수</th></tr></thead>
+<tbody>
+<tr><td>1차</td><td>원본 모델 그대로</td><td class="n x">0 / 10</td></tr>
+<tr><td>2차</td><td>1차 튜닝 모델 (문장 160개로 학습)</td><td class="n">1 / 10</td></tr>
+<tr><td>3차</td><td>2차 튜닝 모델 (문장 624개로 학습)</td><td class="n o">10 / 10</td></tr>
+<tr><td>3차 마무리</td><td>아껴 둔 새 문제 88개로 세 모델 비교</td><td class="n">원본 2 · 1차 31 · 2차 <b>65</b> / 88</td></tr>
+<tr><td>4차</td><td>다른 AI가 새로 쓴 84문제, 규칙 + 모델 결합</td><td class="n">모델만 31 · 규칙만 <b>65</b> · 결합 63 / 84</td></tr>
+<tr><td>5차</td><td>함수 7개로 다시 학습한 3차 튜닝 모델, 새 문제 96개 (탭)</td><td class="n">모델만 47 · 규칙만 <b>83</b> · 결합 79 / 96</td></tr>
+<tr><td>5차 실제 앱</td><td>조회 → 열차 고르기 → 예매 직전 → 결제 요청 4턴</td><td class="n o">4 / 4</td></tr>
+</tbody></table></div>
+
+<h2>무엇을 시험했나</h2>
+<p>모델에게 <b>어르신 문장 + 현재 예매 상태</b>를 주면, 모델은 아래 함수 중 하나를 골라 호출 하나를 낸다. 그 호출이 정답(함수 이름과 값이 모두 일치)인지 본다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>함수</th><th>하는 일</th><th>이런 말에</th></tr></thead>
+<tbody>
+<tr><td><code>update_trip_conditions</code></td><td>출발역·도착역·날짜·시각·인원 입력/수정</td><td>“내일 서울에서 부산 가요”</td></tr>
+<tr><td><code>ask_user</code></td><td>빠진 조건 되묻기</td><td>출발역 없이 “조회해 줘”</td></tr>
+<tr><td><code>search_trains</code></td><td>열차 조회</td><td>조건이 다 찼을 때 “조회해 줘”</td></tr>
+<tr><td><code>select_train</code></td><td>조회 결과에서 열차 고르기</td><td>“첫 번째 거로”</td></tr>
+<tr><td><code>reserve_train</code></td><td>고른 열차 예약 (결제 직전에서 멈춤)</td><td>“이걸로 예약해 줘”</td></tr>
+<tr><td><code>cancel_task</code></td><td>작업 중단</td><td>“그만해”</td></tr>
+<tr><td><code>handoff_to_user</code></td><td>못 하는 일·모르는 화면이면 사용자에게 넘기기</td><td>“결제해 줘”</td></tr>
+</tbody></table></div>
+<p>예: 상태가 “서울→부산, 11월 3일 입력됨”이고 오늘이 11월 2일일 때 “날짜는 모레로 바꿔줘” → 정답 <code>update_trip_conditions(date="2026-11-04")</code></p>
+
+<h3>시험 방식</h3>
+<p><b>문제 풀이</b> (대부분): 모델이 낸 함수 호출을 정답과 비교만 한다. 앱은 건드리지 않는다.</p>
+<p><b>실제 앱 시험</b> (1~3차에 각 2문장): 함수 호출이 정답이면 실행 코드가 코레일톡 화면을 조작한다.</p>
+<div class="flow"><span>문장 입력</span><i>→</i><span>탭 안에서 모델이 함수 호출</span><i>→</i><span>정답인지 검사</span><i>→</i><span>접근성 정보로 화면의 버튼 글자를 찾아 클릭</span><i>→</i><span>바뀐 화면 확인</span></div>
+<p>클릭 순서는 사람이 미리 화면을 보고 정해 둔 것이고, 모델은 클릭하지 않는다. 호출이 틀리면 조작하지 않고 멈춘다. 결제·좌석 점유는 하지 않았다.</p>
+<p><b>환경</b>: 갤럭시 탭(SM-X520) CPU에서 llama.cpp로 실행. 모든 테스트에서 설정(무작위성 없음, 같은 프롬프트)을 똑같이 맞췄고, 매번 원본 모델을 다시 돌려 이전 결과와 글자 단위로 같은지 확인했다. 4차만 탭 연결이 없어 PC에서 같은 프로그램으로 돌렸다(탭과 출력 94% 일치).</p>
+
+<h2>1차 테스트 — 원본 모델</h2>
+<div class="scores"><div class="score lo"><b>0 / 10</b><span>기본 문장</span></div><div class="score lo"><b>0 / 2</b><span>실제 앱 요청</span></div></div>
+<p>구글이 공개한 모델을 그대로 썼다. 한국어 문장에 영어로 대화하거나 없는 함수를 지어냈다. <b>함수 호출 형식 자체를 못 지켰다.</b></p>
+<div class="table-wrap"><table>
+<thead><tr><th>문장</th><th>정답</th><th>모델 출력</th></tr></thead>
+<tbody>
+<tr><td>내일 오전 아홉 시 이후 서울에서 부산 가는 기차 찾아줘. 성인 한 명이야.</td><td>조건 입력</td><td class="x">“I apologize, but I cannot assist…” (영어 대화)</td></tr>
+<tr><td>부산 말고 대전으로 바꿔줘.</td><td>도착역 = 대전</td><td class="x"><code>select_train()</code> (값 없는 열차 선택)</td></tr>
+<tr><td>출발역은 서울, 도착역은 부산으로 설정해줘. <small>(실제 앱)</small></td><td>출발·도착 입력</td><td class="x"><code>search_train(train_id="12345")</code> (없는 함수)</td></tr>
+</tbody></table></div>
+
+<h2>2차 테스트 — 1차 튜닝 모델</h2>
+<p><b>바꾼 것</b>: 예매 문장 160개(10가지 상황 × 표현 틀 2개)를 만들어 모델을 학습시켰다(LoRA, 모델 일부만 학습).</p>
+<div class="scores"><div class="score"><b>1 / 10</b><span>기본 문장</span></div><div class="score"><b>17 / 40</b><span>추가 문제</span></div><div class="score"><b>1 / 2</b><span>실제 앱 요청</span></div></div>
+<p><b>형식은 지키게 됐지만 판단이 틀렸다.</b> 학습한 표현 틀 2개를 외워서, 처음 보는 표현에는 엉뚱한 함수를 고르거나 값을 잘못 넣었다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>문장</th><th>정답</th><th>모델 출력</th></tr></thead>
+<tbody>
+<tr><td>그 조건으로 조회해줘. <small>(출발역이 비어 있음)</small></td><td>출발역 되묻기</td><td class="o"><code>ask_user(["departure"])</code> 정답</td></tr>
+<tr><td>확인한 조건으로 열차 조회해줘. <small>(실제 앱)</small></td><td>조회</td><td class="o"><code>search_trains()</code> 정답 → 앱에서 조회 결과 화면까지 클릭</td></tr>
+<tr><td>날짜는 모레로 바꿔줘.</td><td>11월 4일</td><td class="x">11월 3일 (내일로 계산)</td></tr>
+<tr><td>내일로 바꿔줘.</td><td>날짜 = 내일</td><td class="x"><code>arrival="내일"</code> (도착역에 넣음)</td></tr>
+<tr><td>아니야, 그만해.</td><td>중단</td><td class="x">화면을 모른다며 사용자에게 넘김</td></tr>
+</tbody></table></div>
+
+<h2>3차 테스트 — 2차 튜닝 모델</h2>
+<p><b>바꾼 것</b>: 학습 설정은 그대로 두고 문장만 늘리고 다양하게 했다. 160개 → 624개, 표현 틀 2개 → 12개, 역 4쌍 → 14개, 날짜·시각·숫자 표현 다양화, “출발·도착만 말하기” 상황 추가.</p>
+<div class="scores"><div class="score hi"><b>10 / 10</b><span>기본 문장</span></div><div class="score hi"><b>30 / 40</b><span>추가 문제</span></div><div class="score"><b>1 / 2</b><span>실제 앱 요청</span></div></div>
+<div class="table-wrap"><table>
+<thead><tr><th>문장</th><th>정답</th><th>모델 출력</th></tr></thead>
+<tbody>
+<tr><td>날짜는 모레로 바꿔줘.</td><td>11월 4일</td><td class="o">정답</td></tr>
+<tr><td>아니야, 그만해.</td><td>중단</td><td class="o"><code>cancel_task()</code> 정답</td></tr>
+<tr><td>출발역은 서울, 도착역은 부산으로 설정해줘. <small>(실제 앱)</small></td><td>출발·도착 입력</td><td class="o">정답 → 앱에서 역 선택 4단계 클릭</td></tr>
+<tr><td>확인한 조건으로 열차 조회해줘. <small>(실제 앱)</small></td><td>조회</td><td class="x"><code>search_trains(train_id="your_train_id")</code><br><small>조회 함수는 받는 값이 없는데, 열차 고르기용 값(<code>train_id</code>)에 예시 문구를 넣어 붙임 → 형식 검사에서 오답 처리, 앱은 조작하지 않음</small></td></tr>
+</tbody></table></div>
+<div class="note">기본 10문장과 추가 40문제는 2차 튜닝 중에 틀린 걸 보고 학습 문장을 보강한 문제라 점수가 후하다. 그래서 튜닝 내내 열어 보지 않고 아껴 둔 새 문제 88개로 마지막 확인을 했다.</div>
+
+<h3>마무리 — 아껴 둔 새 문제 88개</h3>
+<div class="scores"><div class="score lo"><b>2 / 88</b><span>원본</span></div><div class="score"><b>31 / 88</b><span>1차 튜닝</span></div><div class="score hi"><b>65 / 88</b><span>2차 튜닝</span></div></div>
+<p>결제·화면 모름·조회·열차 선택은 거의 다 맞혔다. 틀린 것은 대부분 <b>값을 뽑는 문제</b>였다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>문장</th><th>정답</th><th>2차 튜닝 모델 출력</th></tr></thead>
+<tbody>
+<tr><td>대전에서 여수엑스포까지 가는 기차 …</td><td>대전 → 여수엑스포</td><td class="x">“전산단” → “여수” (긴 역명을 망가뜨림)</td></tr>
+<tr><td>도착하는 곳을 신경주로 다시 정할게요.</td><td>도착역 = 신경주</td><td class="x"><code>arrival="東京"</code></td></tr>
+<tr><td>모레 떠나는 걸로 다시 맞춰 줘.</td><td>11월 5일</td><td class="x">11월 19일 (이미 입력된 날짜를 복사)</td></tr>
+<tr><td>기차표 조회 부탁해요. <small>(출발역이 비어 있음)</small></td><td>출발역 되묻기</td><td class="x">날짜를 되물음 (이미 있는 값)</td></tr>
+</tbody></table></div>
+
+<h2>4차 테스트 — 규칙 + 모델</h2>
+<p><b>왜 했나</b>: 1~3차 문제는 학습 문장을 만든 프로그램이 같이 만들어서 문체가 같다. 그래서 점수가 후할 수 있다. 4차는 다음 세 가지를 확인했다.</p>
+<ul>
+<li><b>처음 보는 문장</b>: 학습 데이터를 보지 않은 다른 AI(Codex)가 어르신 말투로 새로 쓴 84문제에서도 맞히는가</li>
+<li><b>흐트러진 말</b>: 오타, 띄어쓰기, 음성 인식 오류, 군말이 섞여도 맞히는가</li>
+<li><b>규칙 결합</b>: 규칙(코드)과 같이 쓰면 더 나은가</li>
+</ul>
+<p>함수는 실제 앱과 같은 7개를 썼다. 1~3차의 문제 풀이는 예약을 뺀 6개였다.</p>
+
+<h3>규칙 — 모델 없이 코드로 판단</h3>
+<p>위에서부터 검사해서 처음 걸리는 것으로 정한다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>이런 말·상태면</th><th>호출</th><th>규칙이 바로 답?</th></tr></thead>
+<tbody>
+<tr><td>취소·그만·멈춰·됐어 …</td><td>중단</td><td class="o">예</td></tr>
+<tr><td>결제·카드·표 값 …</td><td>사용자에게 넘김</td><td class="o">예</td></tr>
+<tr><td>화면을 모르는 상태</td><td>사용자에게 넘김</td><td class="o">예</td></tr>
+<tr><td>조회 결과 화면 + 첫 번째·마지막 …</td><td>열차 선택</td><td class="o">예</td></tr>
+<tr><td>조회 결과 화면 + 예약·이걸로 할게 …</td><td>예약</td><td class="o">예</td></tr>
+<tr><td>조회·검색·찾아 줘 …</td><td>빈 조건이 있으면 되묻기, 없으면 조회</td><td class="o">예</td></tr>
+<tr><td>문장에 역·날짜·시각·인원이 있음<br><small>(역 104개 사전, “모레”·“다음 주 화요일”·“오후 세 시”·“성인 두 명” 계산)</small></td><td>조건 입력</td><td class="x">아니요 → 모델</td></tr>
+<tr><td>어디에도 안 걸림</td><td>—</td><td class="x">아니요 → 모델</td></tr>
+</tbody></table></div>
+
+<h3>규칙과 모델의 순서</h3>
+<div class="flow"><span>문장</span><i>→</i><span>규칙이 바로 답할 수 있나? (위 표 “예”)</span><i>→ 예 →</i><span>규칙 답 사용</span></div>
+<div class="flow"><span></span><i>→ 아니요 →</i><span>모델이 답함</span><i>→</i><span>규칙이 역명·날짜·인원 검사해서 고침</span><i>→</i><span>최종 답</span></div>
+<p>단서 단어나 상태로 바로 정해지는 건 규칙이 맡고, 표현이 다양한 조건 입력은 모델이 맡는 구조다. 모델이 낸 역명이 사전에 없으면 지우고, 날짜·인원은 규칙 계산값으로 덮어쓴다.</p>
+
+<h3>결과 (84문제)</h3>
+<div class="scores"><div class="score lo"><b>31 / 84</b><span>모델만</span></div><div class="score hi"><b>65 / 84</b><span>규칙만</span></div><div class="score hi"><b>63 / 84</b><span>규칙 + 모델</span></div></div>
+<div class="table-wrap"><table>
+<thead><tr><th>문장 상태</th><th class="n">모델만</th><th class="n">규칙만</th><th class="n">규칙 + 모델</th></tr></thead>
+<tbody>
+<tr><td>원래 문장</td><td class="n">31</td><td class="n">65</td><td class="n">63</td></tr>
+<tr><td>+ 오타·띄어쓰기</td><td class="n">26</td><td class="n">62</td><td class="n">59</td></tr>
+<tr><td>+ 음성 인식 오류형 (“동 대구”, 숫자↔한글)</td><td class="n">26</td><td class="n">57</td><td class="n">59</td></tr>
+<tr><td>+ 군말·딴소리·말 바로잡기</td><td class="n">17</td><td class="n">55</td><td class="n">52</td></tr>
+</tbody></table></div>
+<p><b>84문제를 누가 풀었나 (규칙 + 모델)</b>: 42문제는 규칙이 바로 답해 40개를 맞혔다. 나머지 42문제는 모델이 답해 23개를 맞혔는데, 같은 42문제를 규칙만으로 풀면 25개, 모델만으로 풀면 11개였다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>흐트러진 문장</th><th>모델만</th><th>규칙만</th><th>규칙 + 모델</th></tr></thead>
+<tbody>
+<tr><td>음 인원다시 말할게요 성이 3명경로네 명<br><small>정답: 성인 3, 경로 4</small></td><td class="x">성인 3만</td><td class="x">경로 4만 (“성이” 못 읽음)</td><td class="o">성인 3, 경로 4</td></tr>
+<tr><td>… 두 명 다 성인이고 11월 10일 오전 열 시 이후엘 대전서 여수엑스포역 까지 …</td><td class="x">성인 2, 경로 1 (지어냄)</td><td class="o">정답</td><td class="x">역은 고쳤지만 날짜·시각 빠짐, 경로 1 남음</td></tr>
+</tbody></table></div>
+<p><b>튜닝 없이 되는지도 확인</b>: 튜닝을 안 하고 원본 모델에 예시 7개를 넣어 주면 1/84, 출력 형식을 강제하면 11/84였다. 튜닝은 필요했다.</p>
+
+<h3>4차 정리</h3>
+<ul>
+<li>처음 보는 문장에서 모델만으로는 37%였다. 3차 마무리의 74%는 후한 점수였다.</li>
+<li>규칙만(77%)과 규칙 + 모델(75%)은 차이가 없었다. 모델이 맡은 어려운 절반에서도 규칙보다 낫지 않았다.</li>
+<li>말이 흐트러질수록 모델이 더 크게 떨어졌다(37% → 20%, 규칙은 77% → 65%).</li>
+</ul>
+
+<h2>5차 테스트 — 함수 7개로 다시 학습 + 예매 끝까지</h2>
+<p><b>왜 했나</b>: 4차에는 두 가지 잘못이 있었다. 모델은 함수 6개로 학습했는데 시험은 7개로 했고, “열차를 고른 상태”를 표시하는 방법이 없어서 예약 문제를 제대로 낼 수 없었다. 이 둘을 고치고 다시 쟀다. 이번에는 PC가 아니라 <b>탭에서</b> 측정했다.</p>
+
+<h3>바꾼 것</h3>
+<ul>
+<li><b>코레일톡 화면을 직접 확인했다</b>: 조회 결과 카드를 누르면 아래에 “좌석 선택 / 바로 예매” 창이 뜬다. 이 상태를 <b>“열차 고름”</b>으로 정했고, 예약 함수는 이 상태에서만 정답으로 정했다. 결과 카드는 접근성으로 글자가 안 읽혀서 화면 캡처로 확인했다. “바로 예매”는 누르면 좌석이 잡혀서 누르지 않았다.</li>
+<li><b>3차 튜닝</b>: 학습할 때도 실제 앱과 같은 함수 7개를 썼다. 문장은 624개에서 896개로 늘렸다. 다른 AI가 쓴 문장 틀 260개를 더했고, 예약하기와 시각·열차 이름으로 고르기(“아홉 시 십 분 거”, “KTX 105로”)를 넣었다. 학습 설정은 1·2차와 같다.</li>
+<li><b>새 문제</b>: 다른 AI가 새 상태 규칙에 맞춰 출제했다. 한 문장 문제 96개와 <b>예매 시나리오 20개(111턴)</b>다. 시나리오는 조건 말하기 → 조회 → 열차 고르기 → 예매 → 결제 요청을 이어서 풀게 한다.</li>
+</ul>
+
+<h3>결과</h3>
+<div class="scores"><div class="score"><b>47 / 96</b><span>3차 튜닝 모델만</span></div><div class="score hi"><b>83 / 96</b><span>규칙만</span></div><div class="score hi"><b>79 / 96</b><span>규칙 + 3차 튜닝</span></div></div>
+<div class="table-wrap"><table>
+<thead><tr><th>문제</th><th class="n">2차 튜닝만</th><th class="n">3차 튜닝만</th><th class="n">규칙만</th><th class="n">규칙 + 3차 튜닝</th></tr></thead>
+<tbody>
+<tr><td>새 문제 96개</td><td class="n">37</td><td class="n">47</td><td class="n"><b>83</b></td><td class="n">79</td></tr>
+<tr><td>+ 오타·띄어쓰기</td><td class="n">23</td><td class="n">37</td><td class="n"><b>69</b></td><td class="n">67</td></tr>
+<tr><td>+ 음성 인식 오류형</td><td class="n">24</td><td class="n">44</td><td class="n">68</td><td class="n"><b>71</b></td></tr>
+<tr><td>+ 군말·딴소리·말 바로잡기</td><td class="n">16</td><td class="n">30</td><td class="n"><b>66</b></td><td class="n"><b>66</b></td></tr>
+<tr><td>예매 시나리오 턴 111개</td><td class="n">54</td><td class="n">75</td><td class="n"><b>87</b></td><td class="n">80</td></tr>
+<tr><td>시나리오 20개를 끝까지 다 맞힘</td><td class="n">0</td><td class="n">0</td><td class="n"><b>3</b></td><td class="n">0</td></tr>
+<tr><td><b>4차 문제 84개 다시 풀기</b></td><td class="n">31</td><td class="n o">49</td><td class="n">66</td><td class="n"><b>71</b></td></tr>
+</tbody></table></div>
+
+<h3>틀린 예시 — 5차 새 문제</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>문장 (상황)</th><th>정답</th><th>3차 튜닝 모델</th><th>규칙만</th><th>규칙 + 모델</th></tr></thead>
+<tbody>
+<tr><td colspan="5"><b>모델만 틀림</b> — 규칙이 맞힌 경우</td></tr>
+<tr><td>수서에서 타서 김천구미에 내릴랍니다.</td><td>수서 → 김천구미</td><td class="x">도착 = 수서 (출발 빠지고 방향 틀림)</td><td class="o">정답</td><td class="o">정답</td></tr>
+<tr><td>다음 주 월요일로 합시다. <small>(오늘 12/6 일요일)</small></td><td>12월 7일</td><td class="x">12월 6일</td><td class="o">정답</td><td class="o">정답</td></tr>
+<tr><td>아홉 시 십 분에 출발하는 거 있네. 그거 눌러 줘. <small>(후보 07:30, 09:10, 15:20)</small></td><td>09:10 열차</td><td class="x">07:30 열차 (첫 번째)</td><td class="o">정답</td><td class="o">정답</td></tr>
+<tr><td>모바일 승차권 발권해 줘요. <small>(열차 고름)</small></td><td>사용자에게 넘김 (발권 불가)</td><td class="x"><code>reserve_train()</code></td><td class="o">정답</td><td class="o">정답</td></tr>
+<tr><td>오늘은 안 갈란다. 하던 거 접어 줘. <small>(조회 결과 화면)</small></td><td>중단</td><td class="x">첫 번째 열차 선택</td><td class="o">정답</td><td class="o">정답</td></tr>
+<tr><td colspan="5"><b>규칙 + 모델이 규칙만보다 나빠짐</b> — 모델이 값을 빠뜨리거나 지어냄</td></tr>
+<tr><td>오늘로 하고, 오후 네 시 반 넘어서 출발하는 걸로요.</td><td>오늘, 16:30 이후</td><td class="x">내일, 시각 없음</td><td class="o">정답</td><td class="x">날짜는 고쳤지만 <b>시각이 빠진 채</b></td></tr>
+<tr><td>이번엔 경로 아홉 분이에요.</td><td>경로 9</td><td class="x">성인 9, 시각 00:00</td><td class="o">정답</td><td class="x">경로 9는 넣었지만 <b>지어낸 성인 9·시각이 남음</b></td></tr>
+<tr><td>일반 세 사람으로 바꿔 놔. 나머진 그대로 두고.</td><td>성인 3</td><td class="x">성인 3 + 시각 00:00</td><td class="o">정답</td><td class="x"><b>지어낸 시각이 남음</b></td></tr>
+<tr><td colspan="5"><b>모두 틀림</b> — 규칙도 대비하지 못한 표현</td></tr>
+<tr><td>십이월 이일에 가는 거로 적어 줘요.</td><td>12월 2일</td><td class="x">성인 10명 등 엉뚱한 값</td><td class="x">조회 (한글로 쓴 날짜를 못 읽음)</td><td class="x">조회</td></tr>
+<tr><td>KTX 백오 번으로 골라 주게.</td><td>KTX 105</td><td class="x">첫 번째 열차</td><td class="x">판단 못 함 (한글 숫자)</td><td class="x">첫 번째 열차</td></tr>
+<tr><td>부산 말구 포항으로 가야 쓰겄어.</td><td>도착 = 포항</td><td class="x">도착 부산, 출발 “말구”</td><td class="x">포항 + 출발 부산 (사투리 “말구”를 못 읽음)</td><td class="x">규칙과 같음</td></tr>
+<tr><td>내일 서울서 부산 가는 걸로, 어른 둘하고 경로 한 명이오. 오후 세 시 넘어서 출발하면 좋겠네.</td><td>성인 2, 경로 1, 15:00</td><td class="x">역명 “서울서 부산”, 18:00</td><td class="x">성인 1 (“어른 둘” 못 읽음)</td><td class="x">성인 1</td></tr>
+</tbody></table></div>
+<p>3차 튜닝 모델은 함수는 대체로 맞게 고르지만 <b>값</b>(날짜 계산, 출발·도착 방향, 시각으로 고르기, 인원)을 자주 틀린다. 결제를 예약으로, 중단을 열차 선택으로 착각하는 경우도 있다. 규칙은 미리 대비한 표현은 확실히 맞히지만, 한글로 쓴 날짜·숫자나 사투리처럼 대비하지 못한 표현은 모두 놓친다.</p>
+
+<h3>무엇이 나아졌고 무엇이 안 됐나</h3>
+<ul>
+<li><b>함수 7개로 다시 학습한 효과는 확실했다.</b> 같은 4차 문제가 31개에서 49개로 올랐다. 예약 문제는 4차 문제 7/7, 새 문제 8/8로 모두 맞혔다. 결제·취소처럼 단서가 분명한 말도 거의 다 맞힌다.</li>
+<li><b>값이 여러 개인 말은 여전히 못 한다.</b> 새 문제에서 3차 튜닝 모델은 “출발·도착·날짜·인원 한 번에 말하기” 0/8, 날짜 바꾸기 0/8, 인원 바꾸기 0/8이었다.</li>
+<li><b>그래서 예매 시나리오는 대부분 첫 턴에서 끊겼다.</b> 시나리오 첫 턴이 모두 “빈 상태에서 조건을 한 번에 말하기”였기 때문이다. 첫 턴 정답은 규칙 8/20, 모델 1/20이었다. 첫 턴을 빼고 보면 끝까지 맞힌 시나리오는 규칙 9개, 규칙 + 모델 9개, 3차 튜닝 모델 6개다.</li>
+<li><b>규칙 + 모델에서는 조건 말하기를 모델이 맡는데, 여기가 약점이었다.</b> 규칙은 취소·결제·열차 고르기·예약·조회처럼 단서가 분명한 말만 바로 답한다. 역·날짜·인원이 들어간 조건 말하기는 모델에게 넘기고, 모델 답을 규칙이 고친다. 그런데 규칙은 모델이 <b>낸</b> 값만 고친다. 모델이 날짜나 출발 시각을 아예 빠뜨리면 그대로 빠진 채 남는다. 예매 시나리오의 조건 말하기 턴 33개에서 규칙만 쓰면 15개를 맞혔는데, 규칙 + 모델은 6개만 맞혔다. 규칙만 쓰면 문장에서 직접 모든 값을 뽑기 때문이다.</li>
+<li><b>4차 문제에서는 반대로 규칙 + 모델이 이겼다(71 vs 66).</b> 모델에게 넘긴 41문제만 보면 규칙만 25개, 규칙 + 모델 30개다. 4차 문제는 규칙이 미리 대비하지 못한 표현이 많아서 규칙 혼자서는 놓쳤고, 모델이 그 빈자리를 일부 메웠다. 결합이 득인지 실인지는 <b>규칙이 그 문장을 얼마나 잘 읽느냐</b>에 달려 있다는 뜻이다.</li>
+</ul>
+
+<h3>실제 앱 시나리오 — 3차 튜닝 모델, 탭</h3>
+<p>모델이 낸 함수 호출이 정답일 때만 실행 코드가 코레일톡을 조작했다. 상태: 서울 → 부산, 11월 3일, 어른 1명이 입력된 홈 화면.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>문장</th><th>모델 출력</th><th>앱에서 한 일</th></tr></thead>
+<tbody>
+<tr><td>이대로 기차 좀 찾아봐 주세요.</td><td class="o"><code>search_trains()</code> 정답</td><td>“열차 조회” 누름 → 조회 결과 화면 확인</td></tr>
+<tr><td>맨 위에 있는 기차로 할게요.</td><td class="o"><code>select_train(첫 번째)</code> 정답</td><td>첫 번째 결과 카드 누름 → 아래 창에 “KTX 001” 확인</td></tr>
+<tr><td>이걸로 예매해 주세요.</td><td class="o"><code>reserve_train()</code> 정답</td><td>“바로 예매” 버튼이 있는지 확인하고 <b>정지</b> (좌석을 잡지 않으려고 누르지 않음)</td></tr>
+<tr><td>카드로 결제까지 해 줘요.</td><td class="o"><code>handoff_to_user(결제 불가)</code> 정답</td><td>조작하지 않고 사용자에게 넘김</td></tr>
+</tbody></table></div>
+<p>탭에서 모델 판단에 걸린 시간은 턴당 2.4~3.3초였다. 이 4문장은 앱 동작 확인용으로 직접 쓴 것이라 정확도 점수로 보지 않는다.</p>
+
+<h3>5차 정리</h3>
+<ul>
+<li>4차는 모델에 불리한 비교였다는 게 확인됐다. 실제 함수 목록으로 학습하자 크게 좋아졌다.</li>
+<li>단서가 분명한 일(조회·고르기·예약·결제·취소)은 모델도 잘한다. 실제 앱에서도 예매 직전까지 4턴을 모두 맞혔다.</li>
+<li>조건 여러 개를 한 번에 뽑는 일은 아직 규칙이 훨씬 낫다. 다음 구조로는 “조건은 규칙이 먼저 뽑고, 규칙이 못 뽑은 것만 모델에게 묻는” 순서를 시험해 볼 만하다.</li>
+</ul>
+
+<h2>한계와 다음 할 일</h2>
+<ul>
+<li><b>4차의 두 가지 잘못(함수 목록 불일치, 예약 상태 없음)은 5차에서 고쳤다.</b> 4차 표의 모델 점수는 모델에 불리한 조건에서 잰 값이다.</li>
+<li>5차 학습 문장 틀 일부와 시험 문제를 같은 계열의 AI(Codex)가 썼다. 세션은 나눴지만 말투가 비슷할 수 있다. 규칙도 그 학습 문장으로 보완했기 때문에, 5차 새 문제에서 규칙 점수가 후할 수 있다.</li>
+<li>모든 문장이 합성 문장이다. 실제 어르신 말이나 음성 인식 결과는 아직 시험하지 않았다. 4차 84문제의 정답은 팀원 검수 전이다.</li>
+<li>4차는 PC에서 돌렸다. 5차에서 탭으로 같은 4차 문제를 풀어 보니 2차 튜닝 모델 점수가 PC와 같았다(31/84).</li>
+<li>실제 앱은 예매 직전까지만 확인했다. “바로 예매” 이후 화면, 날짜·인원을 앱에서 바꾸는 조작은 아직 확인하지 않았다.</li>
+<li>4차의 “군말·딴소리” 문장이 실행할 때마다 달라지던 버그는 5차 전에 고쳤다.</li>
+</ul>
+
+<details><summary>참고: 튜닝 설정과 파일 위치</summary>
+<div class="table-wrap"><table>
+<tbody>
+<tr><td>학습 방식</td><td>LoRA (모델 0.14%만 학습), q/v, rank 8, lr 2e-4, 3 epoch, 정답 부분만 손실 계산, PC CPU</td></tr>
+<tr><td>탭용 변환</td><td>원본 GGUF(Q8_0)에서 학습된 가중치 36개만 교체 — 변환 차이가 섞이지 않게</td></tr>
+<tr><td>실행 설정</td><td>llama.cpp b11957, temperature 0, seed 42, 최대 256토큰</td></tr>
+<tr><td>학습 데이터 생성</td><td><code>experiments/functiongemma/training/data.py</code></td></tr>
+<tr><td>학습</td><td><code>experiments/functiongemma/training/train.py</code></td></tr>
+<tr><td>탭 실행·실제 앱</td><td><code>experiments/functiongemma/device/run.py</code></td></tr>
+<tr><td>4차 규칙 / 실행</td><td><code>experiments/functiongemma/v4/rules.py</code> / <code>v4/run.py</code></td></tr>
+<tr><td>5차 규칙 / 탭 실행</td><td><code>experiments/functiongemma/v5/rules.py</code> / <code>v5/run.py</code></td></tr>
+<tr><td>3차 튜닝 데이터·설정</td><td><code>training/data.py --version v3</code>, <code>training/templates-v3.json</code>, <code>configs/tuning-v3.json</code> (토큰 상한만 1536)</td></tr>
+<tr><td>상세 보고서</td><td><code>docs/reports/2026-10-28.md</code>, <code>2026-10-29.md</code>, <code>2026-10-30.md</code></td></tr>
+</tbody></table></div>
+</details>
+
+<footer>Baro Help · seojin 브랜치 · 2026-10-30</footer>
+</main>
