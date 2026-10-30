@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+body{margin:0;background:#E6EBF2;font-family:Pretendard,-apple-system,sans-serif;color:#121826;-webkit-font-smoothing:antialiased}
+a{color:#1B4FE0}a:hover{color:#123A9E}
+button{font-family:inherit}
+@keyframes bRipple{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.3);opacity:0}}
+@keyframes bGlow{0%,100%{box-shadow:0 0 0 0 rgba(244,166,42,0),0 6px 18px rgba(20,60,160,.35)}50%{box-shadow:0 0 0 14px rgba(244,166,42,.45),0 6px 18px rgba(20,60,160,.35)}}
+@keyframes spotPulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.18);opacity:0}}
+@keyframes fadeUp{0%{transform:translateY(24px);opacity:0}100%{transform:translateY(0);opacity:1}}
+@keyframes popIn{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes bar{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+@keyframes dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-6px)}}
+@keyframes finger{0%{transform:scale(1.4);opacity:0}40%{transform:scale(1);opacity:1}70%{transform:scale(.85);opacity:1}100%{transform:scale(1);opacity:.9}}
+@keyframes micRing{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.7);opacity:0}}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;gap:48px;align-items:flex-start;justify-content:center;padding:24px 24px 40px;box-sizing:border-box">
+
+<div style="width:{{ phoneW }}px;height:{{ phoneH }}px;flex:none">
+<div style="width:410px;height:864px;transform:scale({{ fit }});transform-origin:top left;background:#15171A;border-radius:48px;padding:10px;box-sizing:border-box;box-shadow:0 30px 60px rgba(20,30,60,.28),inset 0 0 0 2px #34373C">
+<div style="position:relative;width:390px;height:844px;border-radius:38px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none">
+
+<div ref="{{ screenRef }}" onClick="{{ onAppClick }}" style="position:absolute;inset:0;overflow:hidden">
+
+<div style="position:absolute;top:0;left:0;right:0;height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;box-sizing:border-box;z-index:5;color:{{ statusColor }}">
+<span style="font-size:14px;font-weight:600">9:41</span>
+<div style="width:12px;height:12px;border-radius:50%;background:#000;position:absolute;left:189px;top:12px;box-shadow:0 0 0 2px rgba(255,255,255,.08)"></div>
+<div style="display:flex;align-items:center;gap:5px">
+<svg width="15" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.5L0 3.6A11.4 11.4 0 0 1 8 .5c3.1 0 5.9 1.2 8 3.1z"></path></svg>
+<svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor"><path d="M13 0v13H0z"></path></svg>
+<svg width="9" height="14" viewBox="0 0 9 14" fill="currentColor"><rect x="2.5" y="0" width="4" height="2" rx=".5"></rect><rect x="0" y="1.5" width="9" height="12.5" rx="1.6"></rect></svg>
+</div>
+</div>
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;inset:0;background:radial-gradient(120% 60% at 0% 0%,#8FB6FF 0%,rgba(143,182,255,0) 60%),radial-gradient(100% 60% at 100% 60%,#5E7BE0 0%,rgba(94,123,224,0) 65%),linear-gradient(180deg,#3D58B8 0%,#1E2C6E 100%)">
+<div style="position:absolute;top:76px;left:28px;right:28px;color:#EEF3FF">
+<div style="font-size:86px;font-weight:500;letter-spacing:-3px;line-height:.95">9:41</div>
+<div style="font-size:17px;font-weight:500;margin-top:12px;display:flex;align-items:center;gap:8px">10월 12일 월요일 <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="#FFD54A"></circle></svg> 18°C</div>
+</div>
+
+<div style="position:absolute;top:404px;left:16px;right:16px;display:grid;grid-template-columns:repeat(4,1fr);row-gap:26px;justify-items:center">
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="2" y="4" width="26" height="22" rx="5" fill="#E8EEF9"></rect><path d="M4 24l8-9 6 6 4-4 6 7z" fill="#34A853"></path><circle cx="21" cy="11" r="3" fill="#FBBC04"></circle></svg></div><span style="font-size:13px;color:#fff;font-weight:500">갤러리</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><div style="width:30px;height:30px;border-radius:7px;overflow:hidden;border:2px solid #3D7BFD;box-sizing:border-box;display:flex;flex-direction:column"><div style="height:7px;background:#3D7BFD"></div><div style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#3D7BFD">12</div></div></div><span style="font-size:13px;color:#fff;font-weight:500">캘린더</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#1F2937;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="#E8EEF9"></circle><path d="M17 17V8M17 17l6 4" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round"></path></svg></div><span style="font-size:13px;color:#fff;font-weight:500">시계</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="26" height="32" viewBox="0 0 26 32"><path d="M13 31S2 19 2 12a11 11 0 0 1 22 0c0 7-11 19-11 19z" fill="#EA4335"></path><circle cx="13" cy="12" r="4.5" fill="#fff"></circle></svg></div><span style="font-size:13px;color:#fff;font-weight:500">지도</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:linear-gradient(180deg,#5AB2FF,#1E6FE6);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="34" height="30" viewBox="0 0 44 40"><circle cx="16" cy="14" r="9" fill="#FFD54A"></circle><path d="M14 34h20a7 7 0 0 0 0-14 9 9 0 0 0-17-2 7.5 7.5 0 0 0-3 16z" fill="#fff"></path></svg></div><span style="font-size:13px;color:#fff;font-weight:500">날씨</span></div>
+<div data-target="app-rail" style="display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer"><div style="width:58px;height:58px;border-radius:50%;background:linear-gradient(160deg,#17B897,#00745F);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="28" height="32" viewBox="0 0 36 40"><rect x="4" y="2" width="28" height="28" rx="8" fill="#fff"></rect><rect x="8" y="7" width="20" height="10" rx="3" fill="#00745F"></rect><circle cx="11" cy="23" r="2.2" fill="#00745F"></circle><circle cx="25" cy="23" r="2.2" fill="#00745F"></circle><path d="M9 32l-4 6M27 32l4 6" stroke="#fff" stroke-width="3" stroke-linecap="round"></path></svg></div><span style="font-size:13px;color:#fff;font-weight:600">기차로</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#FFC93C;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="26" height="26" viewBox="0 0 26 26"><rect x="2" y="2" width="22" height="22" rx="4" fill="#fff"></rect><path d="M7 9h12M7 13h12M7 17h7" stroke="#C99A1C" stroke-width="2" stroke-linecap="round"></path></svg></div><span style="font-size:13px;color:#fff;font-weight:500">메모</span></div>
+<div data-target="noop" style="display:flex;flex-direction:column;align-items:center;gap:7px"><div style="width:58px;height:58px;border-radius:50%;background:#5F6B7A;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="32" height="32" viewBox="0 0 46 46"><circle cx="23" cy="23" r="15" fill="none" stroke="#E8EEF9" stroke-width="8" stroke-dasharray="5 3.4"></circle><circle cx="23" cy="23" r="11" fill="#E8EEF9"></circle><circle cx="23" cy="23" r="5" fill="#5F6B7A"></circle></svg></div><span style="font-size:13px;color:#fff;font-weight:500">설정</span></div>
+</div>
+
+<div style="position:absolute;left:16px;right:16px;bottom:108px;display:grid;grid-template-columns:repeat(4,1fr);justify-items:center">
+<div data-target="noop" style="width:58px;height:58px;border-radius:50%;background:#22B35E;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"></path></svg></div>
+<div data-target="noop" style="width:58px;height:58px;border-radius:50%;background:#3D7BFD;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="28" height="26" viewBox="0 0 28 26"><path d="M3 4a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H11l-6 5v-5H6a3 3 0 0 1-3-3z" fill="#fff"></path></svg></div>
+<div data-target="noop" style="width:58px;height:58px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#3D7BFD" stroke-width="3"></circle><ellipse cx="16" cy="16" rx="5.5" ry="13" fill="none" stroke="#3D7BFD" stroke-width="2.4"></ellipse><path d="M3 16h26" stroke="#3D7BFD" stroke-width="2.4"></path></svg></div>
+<div data-target="noop" style="width:58px;height:58px;border-radius:50%;background:#E8EEF9;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2)"><svg width="30" height="24" viewBox="0 0 38 30"><rect x="1" y="5" width="36" height="24" rx="5" fill="#3A4250"></rect><rect x="12" y="1" width="14" height="6" rx="2" fill="#3A4250"></rect><circle cx="19" cy="17" r="7" fill="#E8EEF9"></circle><circle cx="19" cy="17" r="4" fill="#3A4250"></circle></svg></div>
+</div>
+
+<div data-target="noop" style="position:absolute;left:20px;right:20px;bottom:36px;height:54px;border-radius:27px;background:rgba(232,238,249,.92);display:flex;align-items:center;gap:12px;padding:0 20px;color:#3F4857;font-size:16px;font-weight:500">
+<svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="#3F4857" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="4.5"></circle><path d="M9.5 9.5L13 13"></path></svg>
+<span style="flex:1">검색</span>
+<svg width="16" height="20" viewBox="0 0 24 24" fill="none" stroke="#3F4857" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRail }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:36px 0 0 0;background:#F2F4F6;display:flex;flex-direction:column">
+<div style="background:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between">
+<div style="display:flex;align-items:center;gap:6px"><div style="width:22px;height:22px;border-radius:6px;background:#00745F"></div><span style="font-weight:800;font-size:19px;color:#00745F;letter-spacing:-.5px">기차로</span></div>
+<span style="font-size:13px;color:#555">승차권 확인</span>
+</div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px">
+<div style="display:flex;align-items:stretch;gap:8px">
+<div style="flex:1;border:1px solid #E1E4E8;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#888">출발</div><div style="font-size:20px;font-weight:700;margin-top:2px">서울</div></div>
+<div style="display:flex;align-items:center;font-size:14px;color:#999">⇄</div>
+<div data-target="arrival" style="flex:1;border:1px solid #E1E4E8;border-radius:10px;padding:10px 12px;cursor:pointer"><div style="font-size:11px;color:#888">도착</div><div style="font-size:20px;font-weight:700;margin-top:2px;color:{{ arrColor }}">{{ arrLabel }}</div></div>
+</div>
+</div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px">
+<div style="font-size:13px;font-weight:700;margin-bottom:10px">가는 날 <span style="font-weight:400;color:#888">· 10월</span></div>
+<div style="display:flex;gap:6px">
+<sc-for list="{{ dates }}" as="d" hint-placeholder-count="5">
+<div data-target="{{ d.target }}" style="flex:1;cursor:pointer">
+<sc-if value="{{ d.sel }}" hint-placeholder-val="{{ false }}"><div style="border-radius:10px;background:#00745F;color:#fff;text-align:center;padding:7px 0"><div style="font-size:11px">{{ d.wd }}</div><div style="font-size:15px;font-weight:700">{{ d.day }}</div></div></sc-if>
+<sc-if value="{{ d.un }}" hint-placeholder-val="{{ true }}"><div style="border-radius:10px;border:1px solid #E1E4E8;text-align:center;padding:6px 0;color:#333"><div style="font-size:11px;color:#888">{{ d.wd }}</div><div style="font-size:15px;font-weight:600">{{ d.day }}</div></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="background:#fff;margin-top:8px;padding:6px 16px">
+<div style="display:flex;align-items:center;padding:10px 0;border-bottom:1px solid #F0F1F3"><div style="flex:1"><div style="font-size:14px">어른</div><div style="font-size:11px;color:#888">만 13세 이상</div></div><div style="display:flex;align-items:center;border:1px solid #D5D9DF;border-radius:8px"><div data-target="adult-minus" style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#555;cursor:pointer">−</div><div style="width:26px;text-align:center;font-size:14px;font-weight:600">{{ adult }}</div><div data-target="adult-plus" style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#555;cursor:pointer">+</div></div></div>
+<div style="display:flex;align-items:center;padding:10px 0;border-bottom:1px solid #F0F1F3"><div style="flex:1"><div style="font-size:14px">경로</div><div style="font-size:11px;color:#888">만 65세 이상</div></div><div style="display:flex;align-items:center;border:1px solid #D5D9DF;border-radius:8px"><div data-target="senior-minus" style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#555;cursor:pointer">−</div><div style="width:26px;text-align:center;font-size:14px;font-weight:600">{{ senior }}</div><div data-target="senior-plus" style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#555;cursor:pointer">+</div></div></div>
+<div style="display:flex;align-items:center;padding:10px 0"><div style="flex:1"><div style="font-size:14px">어린이</div><div style="font-size:11px;color:#888">만 6~12세</div></div><div style="display:flex;align-items:center;border:1px solid #D5D9DF;border-radius:8px"><div style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#bbb">−</div><div style="width:26px;text-align:center;font-size:14px;font-weight:600">0</div><div style="width:30px;height:28px;display:flex;align-items:center;justify-content:center;color:#555">+</div></div></div>
+</div>
+<div style="padding:14px 16px"><div data-target="search" style="background:#00745F;color:#fff;text-align:center;border-radius:10px;padding:14px;font-size:15px;font-weight:700;cursor:pointer">열차 조회하기</div></div>
+<div style="position:absolute;left:0;right:0;bottom:0;height:76px;background:#fff;border-top:1px solid #E6E8EB;display:flex;justify-content:space-around;padding-top:12px;box-sizing:border-box;font-size:11px;color:#777">
+<span style="color:#00745F;font-weight:700">홈</span><span>승차권</span><span>할인·혜택</span><span>더보기</span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isStation }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:36px 0 0 0;background:#fff;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #EEF0F2"><div data-target="back" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#333;cursor:pointer">←</div><div style="font-size:17px;font-weight:700">도착역 선택</div></div>
+<div style="padding:12px 16px"><div style="background:#F1F2F4;border-radius:10px;padding:10px 12px;font-size:13px;color:#8A8F98">역 이름을 입력하세요</div></div>
+<div style="padding:4px 16px 10px;font-size:13px;font-weight:700;color:#555">자주 찾는 역</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 16px">
+<sc-for list="{{ stations }}" as="st" hint-placeholder-count="12">
+<div data-target="{{ st.target }}" style="border:1px solid #E1E4E8;border-radius:8px;padding:11px 0;text-align:center;font-size:14px;cursor:pointer">{{ st.name }}</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isResults }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:36px 0 0 0;background:#F2F4F6;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#fff;border-bottom:1px solid #EEF0F2"><div data-target="back" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#333;cursor:pointer">←</div><div><div style="font-size:16px;font-weight:700">서울 → {{ arrLabel }}</div><div style="font-size:11px;color:#888">{{ dateLabel }} · {{ paxLabel }}</div></div></div>
+<div style="display:flex;gap:6px;padding:10px 16px;font-size:12px;color:#555"><span style="background:#fff;border:1px solid #E1E4E8;border-radius:14px;padding:5px 10px">KTX</span><span style="background:#fff;border:1px solid #E1E4E8;border-radius:14px;padding:5px 10px">일반실</span><span style="background:#fff;border:1px solid #E1E4E8;border-radius:14px;padding:5px 10px">출발 시간순</span></div>
+<div style="background:#fff">
+<sc-for list="{{ trains }}" as="tr" hint-placeholder-count="6">
+<div data-target="{{ tr.target }}" style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F0F1F3;cursor:pointer">
+<div style="flex:1"><div style="font-size:16px;font-weight:700">{{ tr.dep }} → {{ tr.arr }}</div><div style="font-size:12px;color:#888;margin-top:2px">{{ tr.no }} · {{ tr.dur }}</div></div>
+<sc-if value="{{ tr.sold }}" hint-placeholder-val="{{ false }}"><div style="width:84px;text-align:center;border-radius:8px;background:#F1F2F4;color:#A0A4AA;font-size:13px;padding:9px 0">매진</div></sc-if>
+<sc-if value="{{ tr.open }}" hint-placeholder-val="{{ true }}"><div style="width:84px;text-align:center;border-radius:8px;border:1px solid #00745F;color:#00745F;font-size:11px;padding:4px 0"><div>일반실</div><div style="font-size:13px;font-weight:700">{{ tr.price }}</div></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isPay }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:36px 0 0 0;background:#F2F4F6;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#fff;border-bottom:1px solid #EEF0F2"><div data-target="back" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#333;cursor:pointer">←</div><div style="font-size:17px;font-weight:700">예매 확인</div></div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px"><div style="font-size:12px;color:#888">{{ trainNo }} · {{ dateLabel }}</div><div style="font-size:18px;font-weight:700;margin-top:4px">서울 {{ trainDep }} → {{ arrLabel }} {{ trainArr }}</div><div style="font-size:13px;color:#555;margin-top:6px">일반실 4호차 {{ seats }} (자동 배정)</div></div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#555">
+<div style="font-weight:700;color:#111">운임</div>
+<sc-for list="{{ fareRows }}" as="f" hint-placeholder-count="1"><div style="display:flex;justify-content:space-between"><span>{{ f.label }}</span><span>{{ f.amount }}</span></div></sc-for>
+</div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px"><div style="font-size:13px;font-weight:700;margin-bottom:6px">결제 수단</div><div style="font-size:13px;color:#444">등록 카드 (국민 ****1234)</div></div>
+<div style="background:#fff;margin-top:8px;padding:14px 16px;display:flex;justify-content:space-between;font-size:14px"><span style="font-weight:700">결제 금액</span><span style="font-weight:800;color:#00745F">{{ total }}</span></div>
+<div style="position:absolute;left:0;right:0;bottom:0;background:#fff;padding:12px 16px 30px;border-top:1px solid #E6E8EB">
+<div data-target="pay" style="background:#00745F;color:#fff;text-align:center;border-radius:10px;padding:14px;font-size:15px;font-weight:700;cursor:pointer">{{ total }} 결제하기</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:36px 0 0 0;background:#F2F4F6;display:flex;flex-direction:column;align-items:center;padding:60px 20px 0">
+<div style="font-size:19px;font-weight:700">승차권 예매가 완료되었어요</div>
+<div style="width:100%;margin-top:22px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.06)">
+<div style="background:#00745F;color:#fff;padding:14px 18px;font-size:13px;display:flex;justify-content:space-between"><span>{{ tkNo }}</span><span>{{ tkDate }}</span></div>
+<div style="padding:18px;display:flex;justify-content:space-between;align-items:center">
+<div><div style="font-size:12px;color:#888">서울</div><div style="font-size:26px;font-weight:800">{{ tkDep }}</div></div>
+<div style="color:#bbb">→</div>
+<div style="text-align:right"><div style="font-size:12px;color:#888">{{ tkArrSt }}</div><div style="font-size:26px;font-weight:800">{{ tkArr }}</div></div>
+</div>
+<div style="border-top:1px dashed #DDD;padding:14px 18px;font-size:13px;color:#555;display:flex;justify-content:space-between"><span>4호차 {{ tkSeats }}</span><span>{{ tkPax }}</span></div>
+</div>
+<div data-target="continue" style="margin-top:24px;border:1px solid #C9CED6;border-radius:10px;padding:12px 28px;font-size:14px;background:#fff;cursor:pointer">확인</div>
+</div>
+</sc-if>
+
+<div data-target="home-bar" style="position:absolute;left:0;right:0;bottom:0;height:22px;display:flex;align-items:center;justify-content:center;z-index:6;cursor:pointer"><div style="width:108px;height:4px;border-radius:2px;background:{{ navColor }}"></div></div>
+</div>
+
+<div style="position:absolute;inset:0;pointer-events:none;z-index:20">
+
+<sc-if value="{{ showSpot }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:{{ sx }}px;top:{{ sy }}px;width:{{ sw }}px;height:{{ sh }}px;border-radius:14px;border:4px solid {{ spotColor }};box-shadow:0 0 0 2000px rgba(10,16,30,{{ dimA }});transition:all .45s cubic-bezier(.3,.8,.3,1)">
+<div style="position:absolute;inset:-8px;border-radius:18px;border:3px solid {{ spotColor }};animation:spotPulse 1.6s ease-out infinite"></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showFinger }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:{{ fx }}px;top:{{ fy }}px;width:44px;height:44px;border-radius:50%;background:rgba(92,200,255,.55);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3);animation:finger 1.2s ease-in-out infinite;transition:left .45s,top .45s"></div>
+</sc-if>
+
+<sc-if value="{{ showB }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;top:{{ peekTop }}px;left:{{ peekLeft }};right:{{ peekRight }};opacity:{{ peekOpacity }};transform:translateX({{ peekShift }}px);transition:opacity .4s,transform .4s;background:#1B4FE0;color:#fff;font-size:17px;font-weight:600;padding:11px 16px;border-radius:22px;white-space:nowrap;box-shadow:0 6px 16px rgba(20,50,140,.3)">이 앱은 제가 도와드릴 수 있어요</div>
+<sc-if value="{{ showStruggle }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ isRipple }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:{{ bx }}px;top:{{ by }}px;width:{{ bs }}px;height:{{ bs }}px;border-radius:50%;border:3px solid #F4A62A;animation:bRipple 2.4s ease-out infinite"></div>
+<div style="position:absolute;left:{{ bx }}px;top:{{ by }}px;width:{{ bs }}px;height:{{ bs }}px;border-radius:50%;border:3px solid #F4A62A;animation:bRipple 2.4s ease-out 1.2s infinite"></div>
+</sc-if>
+</sc-if>
+<div onPointerDown="{{ onBDown }}" style="position:absolute;left:{{ bx }}px;top:{{ by }}px;width:{{ bs }}px;height:{{ bs }}px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);border:3px solid {{ bRing }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 2px 4px rgba(255,255,255,.45),inset 0 -4px 8px rgba(10,30,120,.35),0 6px 18px rgba(20,60,160,.35);cursor:grab;pointer-events:auto;touch-action:none;transition:{{ bTrans }};animation:{{ bAnim }}">
+<span style="font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:{{ bFont }}px;line-height:1;color:#fff;margin:0 2px 0 -2px;text-shadow:0 1px 2px rgba(10,30,120,.35)">B</span>
+<sc-if value="{{ supported }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:-3px;right:-3px;width:20px;height:20px;border-radius:50%;background:#3DDC97;border:3px solid #fff;box-sizing:border-box"></div></sc-if>
+<sc-if value="{{ showStruggle }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:-6px;right:-6px;width:26px;height:26px;border-radius:50%;background:#F4A62A;border:3px solid #fff;box-sizing:border-box;color:#3d2600;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center">?</div></sc-if>
+</div>
+<sc-if value="{{ showStruggle }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:{{ scLeft }}px;top:{{ scTop }}px;width:262px;background:#FFF8EC;border:2px solid #F4A62A;border-radius:22px;padding:18px;box-sizing:border-box;box-shadow:0 10px 28px rgba(0,0,0,.22);pointer-events:auto;animation:popIn .35s ease-out">
+<div style="font-size:20px;font-weight:700;line-height:1.4;color:#121826;text-wrap:pretty">{{ struggleMsg }}</div>
+<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+<button onClick="{{ acceptHelp }}" style="height:56px;border:none;border-radius:16px;background:#1B4FE0;color:#fff;font-size:19px;font-weight:700;cursor:pointer">네, 도와주세요</button>
+<button onClick="{{ dismissHelp }}" style="height:50px;border:2px solid #E2CFA8;border-radius:16px;background:#fff;color:#5a4520;font-size:17px;font-weight:600;cursor:pointer">괜찮아요</button>
+</div>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ showCoach }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:12px;right:12px;top:{{ coachTop }};bottom:{{ coachBottom }};background:#F6F8FC;border-radius:26px;padding:18px 20px 20px;box-shadow:0 12px 32px rgba(0,0,0,.3);pointer-events:auto;animation:popIn .3s ease-out">
+<div style="display:flex;align-items:center;gap:10px">
+<div style="width:38px;height:38px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:26px;flex:none">B</div>
+<div style="font-size:16px;font-weight:600;color:#1B4FE0;flex:1">{{ stepLabel }}</div>
+<button onClick="{{ speakCoach }}" style="height:40px;padding:0 12px;border:2px solid #C8D2E2;border-radius:20px;background:#fff;font-size:15px;font-weight:600;color:#121826;cursor:pointer">소리로 듣기</button>
+</div>
+<sc-if value="{{ caution }}" hint-placeholder-val="{{ false }}"><div style="display:inline-block;margin-top:14px;background:#FCE6E2;color:#A3271E;font-size:16px;font-weight:700;padding:6px 12px;border-radius:10px">중요 · 실제로 돈이 나가는 버튼이에요</div></sc-if>
+<div style="font-size:23px;font-weight:700;line-height:1.35;margin-top:12px;text-wrap:pretty">{{ coachTitle }}</div>
+<div style="font-size:18px;line-height:1.55;color:#3F4857;margin-top:8px;text-wrap:pretty">{{ coachBody }}</div>
+<sc-if value="{{ wrong }}" hint-placeholder-val="{{ false }}"><div style="margin-top:12px;background:#FFF1D6;color:#6B4300;font-size:17px;font-weight:600;padding:10px 14px;border-radius:12px;line-height:1.4">그곳이 아니에요. 테두리가 빛나는 곳을 눌러주세요.</div></sc-if>
+<sc-if value="{{ guideFinished }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ finishGuide }}" style="margin-top:16px;width:100%;height:60px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:20px;font-weight:700;cursor:pointer">확인</button>
+</sc-if>
+<sc-if value="{{ guideOngoing }}" hint-placeholder-val="{{ true }}">
+<button onClick="{{ stopGuide }}" style="margin-top:14px;height:44px;padding:0 16px;border:none;background:transparent;color:#4F5968;font-size:16px;font-weight:600;text-decoration:underline;cursor:pointer">안내 그만하기</button>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ showAutoCard }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:12px;right:12px;top:{{ coachTop }};bottom:{{ coachBottom }};background:#F6F8FC;border-radius:26px;padding:18px 20px 18px;box-shadow:0 12px 32px rgba(0,0,0,.3);pointer-events:auto;animation:popIn .3s ease-out">
+<div style="display:flex;align-items:center;gap:10px">
+<div style="width:38px;height:38px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:26px;flex:none">B</div>
+<div style="font-size:16px;font-weight:600;color:#1B4FE0;flex:1">대신 하고 있어요</div>
+<button onClick="{{ stopAuto }}" style="height:44px;padding:0 16px;border:2px solid #E3B7B0;border-radius:22px;background:#fff;color:#A3271E;font-size:16px;font-weight:700;cursor:pointer">멈추기</button>
+</div>
+<div style="font-size:22px;font-weight:700;margin-top:12px">{{ autoNow }}</div>
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:12px">
+<sc-for list="{{ checklist }}" as="it" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:10px;font-size:17px">
+<sc-if value="{{ it.done }}" hint-placeholder-val="{{ false }}"><div style="width:24px;height:24px;border-radius:50%;background:#1B4FE0;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none">✓</div><span style="color:#4F5968">{{ it.label }}</span></sc-if>
+<sc-if value="{{ it.cur }}" hint-placeholder-val="{{ false }}"><div style="width:24px;height:24px;border-radius:50%;border:3px solid #1B4FE0;box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:center"><div style="width:8px;height:8px;border-radius:50%;background:#1B4FE0"></div></div><span style="font-weight:700">{{ it.label }}</span></sc-if>
+<sc-if value="{{ it.todo }}" hint-placeholder-val="{{ true }}"><div style="width:24px;height:24px;border-radius:50%;border:2px solid #C8D2E2;box-sizing:border-box;flex:none"></div><span style="color:#7A8494">{{ it.label }}</span></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showPanel }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:rgba(10,16,30,.5);pointer-events:auto"></div>
+<div style="position:absolute;left:10px;right:10px;bottom:28px;max-height:770px;overflow:auto;background:#F6F8FC;border-radius:30px;padding:20px 20px 22px;box-sizing:border-box;box-shadow:0 16px 40px rgba(0,0,0,.35);pointer-events:auto;animation:fadeUp .3s ease-out">
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+<div style="width:42px;height:42px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:29px">B</div>
+<div style="font-size:17px;font-weight:700;color:#1B4FE0;flex:1">B 도우미</div>
+<sc-if value="{{ canClose }}" hint-placeholder-val="{{ true }}"><button onClick="{{ closePanel }}" style="height:46px;padding:0 18px;border:2px solid #C8D2E2;border-radius:23px;background:#fff;font-size:17px;font-weight:600;color:#121826;cursor:pointer">닫기</button></sc-if>
+</div>
+
+<sc-if value="{{ pInput }}" hint-placeholder-val="{{ false }}">
+<div style="font-size:26px;font-weight:700;line-height:1.35;white-space:pre-line">{{ inputTitle }}</div>
+<sc-if value="{{ inApp }}" hint-placeholder-val="{{ false }}"><div style="font-size:18px;color:#4F5968;margin-top:6px">지금 ‘기차로’ 앱을 보고 계시네요.</div></sc-if>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin:24px 0 22px">
+<button onClick="{{ startVoice }}" aria-label="말로 하기" style="width:112px;height:112px;border-radius:50%;border:none;background:#1B4FE0;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 20px rgba(27,79,224,.35)"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+<div style="font-size:21px;font-weight:700">눌러서 말하기</div>
+</div>
+<div style="font-size:16px;color:#4F5968;margin-bottom:8px">또는 글로 쓰기</div>
+<div style="display:flex;gap:8px">
+<input value="{{ inputText }}" onChange="{{ onInput }}" onKeyDown="{{ onKey }}" placeholder="여기에 써주세요" style="flex:1;min-width:0;height:60px;border:2px solid #C8D2E2;border-radius:16px;padding:0 16px;font-size:19px;font-family:inherit;background:#fff;color:#121826;outline:none">
+<button onClick="{{ sendText }}" style="width:84px;height:60px;border:none;border-radius:16px;background:#1B4FE0;color:#fff;font-size:18px;font-weight:700;cursor:pointer">보내기</button>
+</div>
+<button onClick="{{ useExample }}" style="margin-top:12px;width:100%;text-align:left;border:none;background:#E5ECF7;border-radius:14px;padding:14px 16px;font-size:17px;color:#3F4857;cursor:pointer">예) “내일 부산 가는 기차표 끊어 줘”</button>
+</sc-if>
+
+<sc-if value="{{ pListening }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 4px">
+<div style="position:relative;width:112px;height:112px">
+<div style="position:absolute;inset:0;border-radius:50%;background:#8FDBFF;animation:micRing 1.6s ease-out infinite"></div>
+<div style="position:absolute;inset:0;border-radius:50%;background:#1B4FE0;display:flex;align-items:center;justify-content:center;gap:5px">
+<div style="width:6px;height:36px;border-radius:3px;background:#fff;animation:bar .9s ease-in-out infinite"></div>
+<div style="width:6px;height:36px;border-radius:3px;background:#fff;animation:bar .9s ease-in-out .15s infinite"></div>
+<div style="width:6px;height:36px;border-radius:3px;background:#fff;animation:bar .9s ease-in-out .3s infinite"></div>
+<div style="width:6px;height:36px;border-radius:3px;background:#fff;animation:bar .9s ease-in-out .45s infinite"></div>
+</div>
+</div>
+<div style="font-size:24px;font-weight:700;margin-top:22px">듣고 있어요. 편하게 말씀하세요</div>
+<div style="font-size:23px;line-height:1.4;color:#1B4FE0;font-weight:600;min-height:66px;margin-top:14px">{{ heard }}</div>
+<button onClick="{{ finishVoice }}" style="margin-top:10px;width:100%;height:64px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:21px;font-weight:700;cursor:pointer">다 말했어요</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pThinking }}" hint-placeholder-val="{{ false }}">
+<div style="padding:20px 0 30px;text-align:center">
+<div style="display:flex;justify-content:center;gap:10px">
+<div style="width:14px;height:14px;border-radius:50%;background:#1B4FE0;animation:dot 1.2s infinite"></div>
+<div style="width:14px;height:14px;border-radius:50%;background:#1B4FE0;animation:dot 1.2s .2s infinite"></div>
+<div style="width:14px;height:14px;border-radius:50%;background:#1B4FE0;animation:dot 1.2s .4s infinite"></div>
+</div>
+<div style="font-size:22px;font-weight:600;margin-top:20px">말씀을 이해하는 중이에요</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pUnderstand }}" hint-placeholder-val="{{ false }}">
+<div style="background:#DCE5F3;border-radius:20px 20px 6px 20px;padding:12px 16px;font-size:19px;line-height:1.4;margin-left:40px;margin-bottom:16px">“{{ reqText }}”</div>
+<div style="font-size:16px;color:#4F5968;font-weight:600">제가 이해한 내용이에요</div>
+<div style="font-size:27px;font-weight:700;line-height:1.45;margin-top:6px"><span style="background:#D6E8FF;padding:0 4px;border-radius:6px">내일</span> <span style="background:#D6E8FF;padding:0 4px;border-radius:6px">부산</span> 가는 <span style="background:#D6E8FF;padding:0 4px;border-radius:6px">기차표</span>를 예매하고 싶으신 거죠?</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px">
+<button onClick="{{ understandNo }}" style="height:66px;border:2px solid #C8D2E2;border-radius:18px;background:#fff;font-size:21px;font-weight:700;color:#121826;cursor:pointer">아니에요</button>
+<button onClick="{{ understandYes }}" style="height:66px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:21px;font-weight:700;cursor:pointer">네, 맞아요</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pClarify1 }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:8px;font-size:16px;color:#4F5968;font-weight:600"><div style="width:28px;height:6px;border-radius:3px;background:#1B4FE0"></div><div style="width:28px;height:6px;border-radius:3px;background:#C8D2E2"></div><span>여쭤볼 것 2가지 중 첫 번째</span></div>
+<div style="font-size:25px;font-weight:700;line-height:1.4;margin-top:12px">몇 시쯤 출발하실 건가요?</div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">
+<sc-for list="{{ slotOptions }}" as="o" hint-placeholder-count="3">
+<button onClick="{{ o.pick }}" style="display:flex;align-items:center;justify-content:space-between;height:72px;padding:0 20px;border:2px solid #C8D2E2;border-radius:20px;background:#fff;cursor:pointer;font-family:inherit">
+<span style="font-size:23px;font-weight:700;color:#121826">{{ o.label }}</span>
+<span style="font-size:17px;color:#4F5968">{{ o.sub }}</span>
+</button>
+</sc-for>
+<button onClick="{{ pickUnsure }}" style="height:58px;border:none;border-radius:18px;background:#E5ECF7;font-size:18px;font-weight:600;color:#3F4857;cursor:pointer">잘 모르겠어요 (가장 빠른 기차로)</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pClarify2 }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:8px;font-size:16px;color:#4F5968;font-weight:600"><div style="width:28px;height:6px;border-radius:3px;background:#1B4FE0"></div><div style="width:28px;height:6px;border-radius:3px;background:#1B4FE0"></div><span>여쭤볼 것 2가지 중 두 번째</span></div>
+<div style="font-size:25px;font-weight:700;line-height:1.4;margin-top:12px">몇 분이 가세요?</div>
+<div style="font-size:18px;color:#4F5968;margin-top:6px;line-height:1.5">만 65세 이상이시면 ‘경로’ 표로 30% 싸게 살 수 있어요.</div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">
+<sc-for list="{{ paxOptions }}" as="q" hint-placeholder-count="3">
+<button onClick="{{ q.pick }}" style="display:flex;align-items:center;justify-content:space-between;height:72px;padding:0 20px;border:2px solid #C8D2E2;border-radius:20px;background:#fff;cursor:pointer;font-family:inherit">
+<span style="font-size:23px;font-weight:700;color:#121826">{{ q.label }}</span>
+<span style="font-size:17px;color:#4F5968">{{ q.sub }}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ pConfirm }}" hint-placeholder-val="{{ false }}">
+<div style="font-size:25px;font-weight:700;line-height:1.4">이렇게 예매하면 될까요?</div>
+<div style="background:#fff;border-radius:20px;margin-top:16px;padding:6px 18px">
+<div style="display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #E8EDF5;font-size:19px"><span style="width:64px;color:#4F5968;flex:none">언제</span><span style="font-weight:700">내일(13일) {{ planTime }} 출발</span></div>
+<div style="display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #E8EDF5;font-size:19px"><span style="width:64px;color:#4F5968;flex:none">어디로</span><span style="font-weight:700">서울역 → 부산역</span></div>
+<div style="display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #E8EDF5;font-size:19px"><span style="width:64px;color:#4F5968;flex:none">누가</span><span style="font-weight:700">경로 {{ planPax }}명</span></div>
+<div style="display:flex;gap:14px;padding:14px 0;font-size:19px"><span style="width:64px;color:#4F5968;flex:none">금액</span><span style="font-weight:700">{{ planTotal }}</span></div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px">
+<button onClick="{{ confirmFix }}" style="height:66px;border:2px solid #C8D2E2;border-radius:18px;background:#fff;font-size:21px;font-weight:700;color:#121826;cursor:pointer">고칠래요</button>
+<button onClick="{{ confirmYes }}" style="height:66px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:21px;font-weight:700;cursor:pointer">네, 맞아요</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pMode }}" hint-placeholder-val="{{ false }}">
+<div style="font-size:25px;font-weight:700;line-height:1.4">어떻게 도와드릴까요?</div>
+<div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">
+<button onClick="{{ chooseGuide }}" style="text-align:left;padding:20px;border:2px solid #C8D2E2;border-radius:22px;background:#fff;cursor:pointer;font-family:inherit">
+<div style="font-size:23px;font-weight:700;color:#121826">알려주세요</div>
+<div style="font-size:18px;color:#4F5968;margin-top:6px;line-height:1.45">누를 곳을 제가 짚어드려요. 직접 하나씩 눌러보세요.</div>
+</button>
+<button onClick="{{ chooseAuto }}" style="text-align:left;padding:20px;border:none;border-radius:22px;background:#1B4FE0;cursor:pointer;font-family:inherit">
+<div style="font-size:23px;font-weight:700;color:#fff">대신 해주세요</div>
+<div style="font-size:18px;color:#D6E4FF;margin-top:6px;line-height:1.45">제가 눌러드릴게요. 결제 전에는 꼭 여쭤볼게요.</div>
+</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pAutoConfirm }}" hint-placeholder-val="{{ false }}">
+<div style="display:inline-block;background:#FCE6E2;color:#A3271E;font-size:16px;font-weight:700;padding:6px 12px;border-radius:10px">결제 전 확인</div>
+<div style="font-size:25px;font-weight:700;line-height:1.4;margin-top:12px">이제 결제하려고 해요.<br>결제할까요?</div>
+<div style="font-size:44px;font-weight:800;letter-spacing:-1px;margin-top:10px">{{ planTotal }}</div>
+<div style="background:#fff;border-radius:20px;margin-top:12px;padding:4px 18px">
+<div style="display:flex;gap:14px;padding:12px 0;border-bottom:1px solid #E8EDF5;font-size:18px"><span style="width:64px;color:#4F5968;flex:none">열차</span><span style="font-weight:600">{{ planTrainNo }} · 내일 {{ planDep }}</span></div>
+<div style="display:flex;gap:14px;padding:12px 0;border-bottom:1px solid #E8EDF5;font-size:18px"><span style="width:64px;color:#4F5968;flex:none">구간</span><span style="font-weight:600">서울 → 부산</span></div>
+<div style="display:flex;gap:14px;padding:12px 0;border-bottom:1px solid #E8EDF5;font-size:18px"><span style="width:64px;color:#4F5968;flex:none">승객</span><span style="font-weight:600">경로 {{ planPax }}명</span></div>
+<div style="display:flex;gap:14px;padding:12px 0;font-size:18px"><span style="width:64px;color:#4F5968;flex:none">카드</span><span style="font-weight:600">국민카드 끝자리 1234</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">
+<button onClick="{{ autoPay }}" style="height:68px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:22px;font-weight:700;cursor:pointer">네, 결제할게요</button>
+<button onClick="{{ stopAuto }}" style="height:60px;border:2px solid #C8D2E2;border-radius:18px;background:#fff;font-size:20px;font-weight:700;color:#121826;cursor:pointer">아니요, 멈출게요</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pAutoDone }}" hint-placeholder-val="{{ false }}">
+<div style="font-size:27px;font-weight:700;line-height:1.4">예매를 마쳤어요</div>
+<div style="font-size:19px;color:#3F4857;line-height:1.55;margin-top:8px">내일 {{ planTime }} 서울역에서 출발하는 {{ planTrainNo }}이에요. 승차권은 ‘기차로’ 앱에 저장돼 있어요.</div>
+<button onClick="{{ autoDoneOk }}" style="margin-top:20px;width:100%;height:64px;border:none;border-radius:18px;background:#1B4FE0;color:#fff;font-size:21px;font-weight:700;cursor:pointer">확인</button>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:24px;right:24px;bottom:110px;background:#121826;color:#fff;font-size:18px;font-weight:600;padding:16px 18px;border-radius:18px;text-align:center;animation:fadeUp .3s ease-out">{{ toast }}</div>
+</sc-if>
+</div>
+
+</div>
+</div>
+</div>
+
+<aside style="width:360px;max-width:100%;display:flex;flex-direction:column;gap:28px;padding-top:12px">
+<div>
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:34px">B</div><div style="font-size:26px;font-weight:800;letter-spacing:-.5px">B 도우미</div></div>
+<div style="font-size:15px;color:#4F5968;margin-top:10px;line-height:1.55">다른 앱 위에 떠 있는 고령층 앱 사용 보조 서비스. 휴대폰 화면을 직접 눌러 체험해 보세요.</div>
+</div>
+<div>
+<div style="font-size:13px;font-weight:700;color:#4F5968;letter-spacing:.5px;margin-bottom:10px">체험 순서</div>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.5">
+<div style="display:flex;gap:10px"><span style="font-weight:700;color:#1B4FE0">1</span><span>홈 화면에서 ‘기차로’를 눌러 들어가요. B에 초록 점이 생겨요.</span></div>
+<div style="display:flex;gap:10px"><span style="font-weight:700;color:#1B4FE0">2</span><span>B는 끌어서 옮길 수 있고, 손을 떼면 가장자리에 붙어요.</span></div>
+<div style="display:flex;gap:10px"><span style="font-weight:700;color:#1B4FE0">3</span><span>B를 눌러 ‘말로 하기’ 또는 글로 요청하세요. 음성은 예시 문장으로 대신 입력돼요.</span></div>
+<div style="display:flex;gap:10px"><span style="font-weight:700;color:#1B4FE0">4</span><span>재질문에 답한 뒤 ‘알려주세요’ 또는 ‘대신 해주세요’를 골라요.</span></div>
+</div>
+</div>
+<div>
+<div style="font-size:13px;font-weight:700;color:#4F5968;letter-spacing:.5px;margin-bottom:12px">두 가지 신호</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;gap:14px;align-items:flex-start;background:#F1F5FB;border-radius:16px;padding:14px">
+<div style="position:relative;width:44px;height:44px;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:30px;flex:none">B<div style="position:absolute;top:-2px;right:-2px;width:16px;height:16px;border-radius:50%;background:#3DDC97;border:2px solid #fff;box-sizing:border-box"></div></div>
+<div style="font-size:14px;line-height:1.5"><div style="font-weight:700;font-size:15px">도움 가능 · 지원 앱 진입</div>초록 점과 한 번만 나오는 안내 문구. 움직임 없이 조용히 알리기만 해요.</div>
+</div>
+<div style="display:flex;gap:14px;align-items:flex-start;background:#FFF4E2;border-radius:16px;padding:14px">
+<div style="position:relative;width:44px;height:44px;flex:none"><div style="position:absolute;inset:0;border-radius:50%;border:2px solid #F4A62A;animation:bRipple 2.4s ease-out infinite"></div><div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(120% 120% at 25% 15%,#8FDBFF 0%,#3F95FF 45%,#1B4FE0 100%);border:2px solid #F4A62A;box-sizing:border-box;color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:30px">B</div></div>
+<div style="font-size:14px;line-height:1.5"><div style="font-weight:700;font-size:15px">도움 제안 · 어려움 감지</div>주황 파동과 “도와드릴까요?” 질문. 답할 때까지 기다려요. 빈 곳을 3번 연달아 누르기, 뒤로 가기 반복, {{ idleSec }}초 멈춤을 감지해요.</div>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<button onClick="{{ demoStruggle }}" style="height:44px;padding:0 16px;border:none;border-radius:22px;background:#F4A62A;color:#3d2600;font-size:15px;font-weight:700;cursor:pointer">어려움 신호 보내기</button>
+<button onClick="{{ goHome }}" style="height:44px;padding:0 16px;border:1.5px solid #C8D2E2;border-radius:22px;background:transparent;color:#121826;font-size:15px;font-weight:600;cursor:pointer">홈 화면</button>
+<button onClick="{{ resetAll }}" style="height:44px;padding:0 16px;border:1.5px solid #C8D2E2;border-radius:22px;background:transparent;color:#121826;font-size:15px;font-weight:600;cursor:pointer">처음부터</button>
+</div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;struggleEffect&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;파동&quot;,&quot;빛 숨쉬기&quot;],&quot;default&quot;:&quot;파동&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;어려움 감지&quot;},&quot;idleSeconds&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:15,&quot;min&quot;:5,&quot;max&quot;:60,&quot;unit&quot;:&quot;초&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;어려움 감지&quot;},&quot;bSize&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;보통&quot;,&quot;크게&quot;],&quot;default&quot;:&quot;보통&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;B 오버레이&quot;}}">
+const W = 390, H = 844;
+const FARE = { adult: 59800, senior: 41800 };
+const TRAINS = [
+  { id: '0600', no: 'KTX 101', dep: '06:00', arr: '08:38', dur: '2시간 38분', sold: true },
+  { id: '0730', no: 'KTX 103', dep: '07:30', arr: '10:08', dur: '2시간 38분' },
+  { id: '0900', no: 'KTX 109', dep: '09:00', arr: '11:41', dur: '2시간 41분', sold: true },
+  { id: '1000', no: 'KTX 113', dep: '10:00', arr: '12:39', dur: '2시간 39분' },
+  { id: '1230', no: 'KTX 121', dep: '12:30', arr: '15:07', dur: '2시간 37분' },
+  { id: '1400', no: 'KTX 125', dep: '14:00', arr: '16:38', dur: '2시간 38분' }
+];
+const SLOTS = { morning: { label: '아침 일찍', sub: '오전 6시 ~ 9시', train: '0730', time: '아침 7시 30분' }, noon: { label: '오전', sub: '오전 9시 ~ 12시', train: '1000', time: '오전 10시' }, after: { label: '오후', sub: '낮 12시 ~ 저녁 6시', train: '1400', time: '오후 2시' } };
+const STATIONS = ['서울', '용산', '광명', '천안아산', '대전', '김천구미', '동대구', '신경주', '울산', '부산', '광주송정', '강릉'];
+const DATES = [['12', '오늘'], ['13', '화'], ['14', '수'], ['15', '목'], ['16', '금']];
+const DLABEL = { '12': '10월 12일(월)', '13': '10월 13일(화)', '14': '10월 14일(수)', '15': '10월 15일(목)', '16': '10월 16일(금)' };
+const SEATS = ['12A', '12B', '12C', '12D'];
+const won = n => n.toLocaleString('ko-KR') + '원';
+const REQ = '내일 부산 가는 기차표 끊어 줘';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const RAIL0 = { arr: null, date: '12', adult: 1, senior: 0, train: null };
+const INIT = { screen: 'home', hist: [], bx: W - 64 - 12, by: 560, dragging: false, panel: null, inputCtx: null, reqText: REQ, heard: '', inputText: '', slot: 'morning', pax: 1, mode: null, rail: RAIL0, ticket: null, nudge: null, struggleSrc: null, peek: false, supported: false, wrong: false, spot: null, toast: null, fromHome: false, autoTarget: null };
+const paxLabel = r => [r.adult ? '어른 ' + r.adult + '명' : '', r.senior ? '경로 ' + r.senior + '명' : ''].filter(Boolean).join(' · ') || '0명';
+const fareTotal = r => r.adult * FARE.adult + r.senior * FARE.senior;
+
+class Component extends DCLogic {
+  state = { ...INIT, fit: 1 };
+  screenRef = React.createRef();
+  timers = []; deadTaps = []; backTaps = []; snoozeUntil = 0;
+
+  bs() { return this.props.bSize === '크게' ? 76 : 64; }
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  clearTimers() { this.timers.forEach(clearTimeout); this.timers = []; }
+
+  componentDidMount() {
+    this.onMove = e => {
+      const d = this.drag; if (!d) return;
+      const k = this.state.fit, dx = (e.clientX - d.sx) / k, dy = (e.clientY - d.sy) / k;
+      if (!d.moved && Math.hypot(dx, dy) < 6) return;
+      d.moved = true;
+      const bs = this.bs();
+      this.setState({ dragging: true, bx: clamp(d.bx + dx, 4, W - bs - 4), by: clamp(d.by + dy, 44, H - bs - 30) });
+    };
+    this.onUp = () => {
+      const d = this.drag; if (!d) return; this.drag = null;
+      if (d.moved) { const bs = this.bs(); this.setState(s => ({ dragging: false, bx: s.bx + bs / 2 < W / 2 ? 12 : W - bs - 12 })); }
+      else this.onBTap();
+    };
+    this.fitFn = () => this.setState({ fit: Math.min(1, (window.innerHeight - 48) / 864) });
+    window.addEventListener('pointermove', this.onMove);
+    window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('resize', this.fitFn);
+    this.fitFn();
+    this.measure();
+  }
+  componentWillUnmount() {
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('resize', this.fitFn);
+    this.clearTimers(); clearTimeout(this.idleT);
+  }
+  componentDidUpdate(pp, ps) {
+    this.measure();
+    if (ps.screen !== this.state.screen) this.onScreenChange(ps.screen);
+    if (pp.bSize !== this.props.bSize) { const bs = this.bs(); this.setState(s => ({ bx: s.bx + 32 < W / 2 ? 12 : W - bs - 12 })); }
+  }
+
+  measure() {
+    const t = this.currentTarget(), root = this.screenRef.current;
+    let spot = null;
+    if (t && root) {
+      const el = root.querySelector('[data-target="' + t + '"]');
+      if (el) {
+        const r = el.getBoundingClientRect(), sr = root.getBoundingClientRect(), k = sr.width / W;
+        spot = { x: Math.round((r.left - sr.left) / k), y: Math.round((r.top - sr.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+      }
+    }
+    if (JSON.stringify(spot) !== JSON.stringify(this.state.spot)) this.setState({ spot });
+  }
+
+  onScreenChange(prev) {
+    const s = this.state;
+    if (s.screen === 'home') { this.setState({ supported: false, peek: false, nudge: null }); clearTimeout(this.idleT); return; }
+    if (prev === 'home' && !s.mode) {
+      this.setState({ supported: true, peek: true, nudge: null });
+      this.later(() => this.setState({ peek: false }), 4200);
+    }
+    this.resetIdle();
+  }
+  resetIdle() {
+    clearTimeout(this.idleT);
+    this.idleT = setTimeout(() => { if (this.canNudge()) this.struggle('idle'); }, (this.props.idleSeconds ?? 15) * 1000);
+  }
+  canNudge() { const s = this.state; return s.screen !== 'home' && !s.panel && !s.mode && s.nudge !== 'struggle' && Date.now() > this.snoozeUntil; }
+  struggle(src) { this.setState({ nudge: 'struggle', struggleSrc: src, peek: false }); }
+
+  onBTap() { this.openInput(this.state.nudge === 'struggle' ? 'struggle' : null); }
+  openInput(ctx) { clearTimeout(this.idleT); this.setState({ panel: 'input', inputCtx: ctx, nudge: null, peek: false, inputText: '' }); }
+
+  startVoice() {
+    this.setState({ panel: 'listening', heard: '' });
+    const words = REQ.split(' ');
+    words.forEach((w, i) => this.later(() => this.setState({ heard: words.slice(0, i + 1).join(' ') }), 600 + i * 420));
+    this.later(() => this.submit(REQ), 600 + words.length * 420 + 900);
+  }
+  finishVoice() { this.clearTimers(); this.submit(REQ); }
+  submit(text) {
+    this.setState({ panel: 'thinking', reqText: (text || '').trim() || REQ });
+    this.later(() => this.setState({ panel: 'understand' }), 1300);
+  }
+
+  go(screen) { this.setState(s => ({ hist: [...s.hist, s.screen], screen })); }
+  back() { this.setState(s => { const h = [...s.hist]; const p = h.pop() || 'rail'; return { hist: h, screen: p === 'home' ? 'rail' : p }; }); }
+  setRail(patch) { this.setState(s => ({ rail: { ...s.rail, ...patch } })); }
+
+  performTap(t) {
+    const r = this.state.rail;
+    if (t === 'app-rail') this.setState({ screen: 'rail', hist: [] });
+    else if (t === 'arrival') this.go('station');
+    else if (t.startsWith('st-')) { this.setRail({ arr: t.slice(3) }); this.back(); }
+    else if (t.startsWith('date-')) this.setRail({ date: t.slice(5) });
+    else if (t === 'adult-plus') this.setRail({ adult: Math.min(9, r.adult + 1) });
+    else if (t === 'adult-minus') this.setRail({ adult: Math.max(0, r.adult - 1) });
+    else if (t === 'senior-plus') this.setRail({ senior: Math.min(9, r.senior + 1) });
+    else if (t === 'senior-minus') this.setRail({ senior: Math.max(0, r.senior - 1) });
+    else if (t === 'search') { if (!r.arr) { this.showToast('도착역을 먼저 골라주세요.'); return; } if (r.adult + r.senior === 0) { this.showToast('승객을 1명 이상 골라주세요.'); return; } this.go('results'); }
+    else if (t.startsWith('train-')) { this.setRail({ train: t.slice(6) }); this.go('pay'); }
+    else if (t === 'pay') this.setState(s => ({ screen: 'done', ticket: { ...s.rail }, hist: [] }));
+    else if (t === 'continue') this.setState({ screen: 'rail', hist: [], rail: RAIL0 });
+    else if (t === 'back') this.back();
+    else if (t === 'home-bar') this.setState({ screen: 'home', hist: [] });
+  }
+
+  formOk() { const r = this.state.rail, s = this.state; return r.arr === '부산' && r.date === '13' && r.senior === s.pax && r.adult === 0; }
+  nextTarget() {
+    const s = this.state, r = s.rail, want = SLOTS[s.slot].train;
+    switch (s.screen) {
+      case 'home': return 'app-rail';
+      case 'station': return 'st-부산';
+      case 'rail':
+        if (r.arr !== '부산') return 'arrival';
+        if (r.date !== '13') return 'date-13';
+        if (r.senior < s.pax) return 'senior-plus';
+        if (r.senior > s.pax) return 'senior-minus';
+        if (r.adult > 0) return 'adult-minus';
+        return 'search';
+      case 'results': return this.formOk() ? 'train-' + want : 'back';
+      case 'pay': return this.formOk() && r.train === want ? 'pay' : 'back';
+      default: return null;
+    }
+  }
+  currentTarget() {
+    const s = this.state;
+    if (s.panel) return null;
+    if (s.mode === 'guide') return this.nextTarget();
+    if (s.mode === 'auto') return s.autoTarget;
+    return null;
+  }
+
+  onAppClick(e) {
+    const el = e.target.closest('[data-target]'), t = el ? el.dataset.target : null, s = this.state;
+    if (s.screen !== 'home') this.resetIdle();
+    if (s.mode === 'auto') { this.showToast('B가 하는 중이에요. 멈추려면 ‘멈추기’를 눌러주세요.'); return; }
+    if (s.mode === 'guide') {
+      if (t && t === this.nextTarget()) { this.setState({ wrong: false }); this.performTap(t); }
+      else { this.setState({ wrong: true }); clearTimeout(this.wrongT); this.wrongT = setTimeout(() => this.setState({ wrong: false }), 2800); }
+      return;
+    }
+    if (s.panel) return;
+    const now = Date.now();
+    if (!t || t === 'noop') {
+      if (s.screen === 'home') return;
+      this.deadTaps = this.deadTaps.filter(x => now - x < 4000).concat(now);
+      if (this.deadTaps.length >= 3 && this.canNudge()) { this.deadTaps = []; this.struggle('taps'); }
+      return;
+    }
+    if (t === 'back') {
+      this.backTaps = this.backTaps.filter(x => now - x < 10000).concat(now);
+      if (this.backTaps.length >= 3 && this.canNudge()) { this.backTaps = []; this.later(() => this.struggle('backforth'), 400); }
+    }
+    this.performTap(t);
+  }
+
+  autoStep() {
+    if (this.state.mode !== 'auto') return;
+    const t = this.nextTarget();
+    if (!t) { this.setState({ autoTarget: null, panel: 'autodone' }); return; }
+    this.setState({ autoTarget: t });
+    if (t === 'pay') { this.later(() => this.setState({ panel: 'autoconfirm' }), 1300); return; }
+    this.later(() => {
+      if (this.state.mode !== 'auto') return;
+      this.performTap(t);
+      this.later(() => this.autoStep(), 650);
+    }, 1400);
+  }
+  autoPay() {
+    this.setState({ panel: null });
+    this.later(() => { this.performTap('pay'); this.setState({ autoTarget: null }); this.later(() => this.setState({ panel: 'autodone' }), 900); }, 900);
+  }
+  stopAuto() { this.clearTimers(); this.setState({ mode: null, autoTarget: null, panel: null }); this.showToast('멈췄어요. 필요하면 B를 눌러주세요.'); this.resetIdle(); }
+
+  showToast(msg) { clearTimeout(this.toastT); this.setState({ toast: msg }); this.toastT = setTimeout(() => this.setState({ toast: null }), 2800); }
+  speak(text) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} }
+
+  stages() {
+    const s = this.state, tr = TRAINS.find(x => x.id === SLOTS[s.slot].train), a = [];
+    if (s.fromHome) a.push({ k: 'app', label: '기차로 앱 열기' });
+    a.push({ k: 'arrival', label: '도착역 부산으로 정하기' });
+    a.push({ k: 'date', label: '날짜를 내일로 바꾸기' });
+    a.push({ k: 'pax', label: '경로 ' + s.pax + '명으로 맞추기' });
+    a.push({ k: 'search', label: '열차 조회하기' });
+    a.push({ k: 'train', label: tr.dep + ' 기차 고르기' });
+    a.push({ k: 'pay', label: '결제' });
+    return a;
+  }
+  stageKey(t) {
+    if (!t) return null;
+    if (t === 'app-rail') return 'app';
+    if (t === 'arrival' || t.startsWith('st-')) return 'arrival';
+    if (t.startsWith('date-')) return 'date';
+    if (t.startsWith('senior') || t.startsWith('adult')) return 'pax';
+    if (t.startsWith('train-')) return 'train';
+    if (t === 'back') return { station: 'arrival', results: 'search', pay: 'train' }[this.state.screen] || 'search';
+    return t;
+  }
+
+  guideText(t) {
+    const s = this.state, r = s.rail, tr = TRAINS.find(x => x.id === SLOTS[s.slot].train), total = won(s.pax * FARE.senior);
+    switch (t) {
+      case 'app-rail': return ['‘기차로’를 눌러주세요', '기차표를 예매하는 앱이에요. 초록색 기차 그림이에요.'];
+      case 'arrival': return ['‘도착’ 칸을 눌러주세요', '‘도착’은 내리실 역이에요. 눌러서 부산역을 골라요.'];
+      case 'st-부산': return ['‘부산’을 눌러주세요', '역 이름 목록이에요. 부산을 누르면 내리실 역으로 정해져요.'];
+      case 'date-13': return ['‘화 13’을 눌러주세요', '내일 날짜예요. 지금은 오늘(12일)로 되어 있어요.'];
+      case 'senior-plus': return ['‘경로’ 옆 ‘+’를 눌러주세요', '‘경로’는 만 65세 이상 할인표예요. 지금 ' + r.senior + '명, 필요한 건 ' + s.pax + '명이에요.'];
+      case 'senior-minus': return ['‘경로’ 옆 ‘−’를 눌러주세요', '‘−’는 사람 수를 하나 줄여요. 필요한 건 ' + s.pax + '명이에요.'];
+      case 'adult-minus': return ['‘어른’ 옆 ‘−’를 눌러주세요', '‘어른’은 할인 없는 일반표예요. 경로표로 바꿨으니 어른은 0명으로 줄여요.'];
+      case 'search': return ['‘열차 조회하기’를 눌러주세요', '고른 날짜와 역으로 탈 수 있는 기차를 찾아줘요.'];
+      case 'back': return ['왼쪽 위 ‘←’를 눌러주세요', '‘←’는 바로 전 화면으로 돌아가는 버튼이에요.'];
+      case 'pay': return ['금액을 보고 ‘결제하기’를 눌러주세요', '누르면 등록된 카드에서 ' + total + '이 바로 결제돼요. 자리는 자동으로 정해졌어요.'];
+      default:
+        if (t && t.startsWith('train-')) return ['‘' + tr.dep + ' → ' + tr.arr + '’ 줄을 눌러주세요', '‘' + tr.no + '’는 기차 이름이에요. 서울에서 ' + tr.dep + '에 떠나 부산에 ' + tr.arr + '에 도착해요. ‘매진’은 표가 다 팔렸다는 뜻이에요.'];
+        return ['잘하셨어요! 예매를 마쳤어요', '승차권은 ‘기차로’ 앱에 저장돼 있어요. 내일 ' + tr.dep + ' 전까지 서울역으로 가세요.'];
+    }
+  }
+
+  renderVals() {
+    const s = this.state, bs = this.bs(), r = s.rail;
+    const tgt = this.currentTarget();
+    const spot = tgt && s.spot ? s.spot : null;
+    const caution = tgt === 'pay';
+    const cy = spot ? spot.y + spot.h / 2 : 0;
+    const top = spot ? cy > 430 : false;
+    const right = s.bx + bs / 2 > W / 2;
+    const [coachTitle, coachBody] = this.guideText(tgt);
+    const stages = this.stages();
+    let idx = stages.findIndex(st => st.k === this.stageKey(tgt));
+    if (s.screen === 'done') idx = stages.length;
+    const struggleMsgs = { taps: '여러 번 누르셨는데 잘 안 되셨죠? 도와드릴까요?', idle: '한참 머물러 계셨어요. 도와드릴까요?', backforth: '화면을 왔다 갔다 하셨네요. 찾는 게 있으세요?', demo: '어려운 게 있으신가요? 도와드릴까요?' };
+    const struggling = s.nudge === 'struggle';
+    const ripple = (this.props.struggleEffect ?? '파동') === '파동';
+    const guideFinished = s.mode === 'guide' && s.screen === 'done';
+    const fx = spot ? spot.x + spot.w / 2 - 22 : 0, fy = spot ? spot.y + spot.h / 2 - 22 : 0;
+    const inputTitles = { struggle: '천천히 도와드릴게요.\n무엇이 어려우세요?', retry: '다시 한 번\n말씀해 주세요.' };
+    const tr = TRAINS.find(x => x.id === r.train) || TRAINS[1];
+    const plan = SLOTS[s.slot], ptr = TRAINS.find(x => x.id === plan.train);
+    const tk = s.ticket, ttr = tk ? TRAINS.find(x => x.id === tk.train) || TRAINS[1] : TRAINS[1];
+    const fareRows = [];
+    if (r.adult) fareRows.push({ label: '어른 ' + r.adult + '명 × ' + won(FARE.adult), amount: won(r.adult * FARE.adult) });
+    if (r.senior) fareRows.push({ label: '경로 ' + r.senior + '명 × ' + won(FARE.senior) + ' (30% 할인)', amount: won(r.senior * FARE.senior) });
+    const isHome = s.screen === 'home';
+    return {
+      fit: s.fit, phoneW: Math.round(410 * s.fit), phoneH: Math.round(864 * s.fit),
+      screenRef: this.screenRef, onAppClick: e => this.onAppClick(e),
+      statusColor: isHome ? '#fff' : '#111', navColor: isHome ? 'rgba(255,255,255,.85)' : '#222',
+      isHome, isRail: s.screen === 'rail', isStation: s.screen === 'station', isResults: s.screen === 'results', isPay: s.screen === 'pay', isDone: s.screen === 'done',
+      arrLabel: r.arr || '선택', arrColor: r.arr ? '#111' : '#B0B5BC',
+      dates: DATES.map(([d, wd]) => ({ target: 'date-' + d, day: d, wd, sel: r.date === d, un: r.date !== d })),
+      adult: r.adult, senior: r.senior,
+      stations: STATIONS.map(n => ({ name: n, target: 'st-' + n })),
+      dateLabel: DLABEL[r.date], paxLabel: paxLabel(r),
+      trains: TRAINS.map(x => ({ ...x, target: x.sold ? '' : 'train-' + x.id, open: !x.sold, price: won(r.adult + r.senior > 0 ? (r.senior ? FARE.senior : FARE.adult) : FARE.adult) })),
+      trainNo: tr.no, trainDep: tr.dep, trainArr: tr.arr, seats: SEATS.slice(0, Math.max(1, r.adult + r.senior)).join(', '),
+      fareRows, total: won(fareTotal(r)),
+      tkNo: ttr.no, tkDate: tk ? DLABEL[tk.date] : '', tkDep: ttr.dep, tkArr: ttr.arr, tkArrSt: tk ? tk.arr : '', tkSeats: tk ? SEATS.slice(0, Math.max(1, tk.adult + tk.senior)).join(', ') : '', tkPax: tk ? paxLabel(tk) : '',
+      showSpot: !!spot && !s.panel, sx: spot ? spot.x - 6 : 0, sy: spot ? spot.y - 6 : 0, sw: spot ? spot.w + 12 : 0, sh: spot ? spot.h + 12 : 0,
+      spotColor: caution ? '#FF6B5A' : '#5CC8FF', dimA: s.mode === 'auto' ? 0.35 : 0.6,
+      showFinger: s.mode === 'auto' && !!spot && !s.panel, fx, fy,
+      showB: !s.panel && !s.mode, bx: s.bx, by: s.by, bs, bFont: Math.round(bs * 0.72),
+      bTrans: s.dragging ? 'none' : 'left .35s cubic-bezier(.3,1.3,.5,1), top .35s',
+      bRing: struggling ? '#F4A62A' : (s.supported ? '#3DDC97' : '#fff'),
+      bAnim: struggling && !ripple ? 'bGlow 2s ease-in-out infinite' : 'none',
+      onBDown: e => { this.drag = { sx: e.clientX, sy: e.clientY, bx: s.bx, by: s.by, moved: false }; },
+      supported: s.supported && !struggling,
+      peekTop: s.by + bs / 2 - 22, peekLeft: right ? 'auto' : (s.bx + bs + 10) + 'px', peekRight: right ? (W - s.bx + 10) + 'px' : 'auto',
+      peekOpacity: s.peek ? 1 : 0, peekShift: s.peek ? 0 : (right ? 12 : -12),
+      showStruggle: struggling, isRipple: ripple, struggleMsg: struggleMsgs[s.struggleSrc] || struggleMsgs.demo,
+      scLeft: right ? s.bx - 272 : s.bx + bs + 10, scTop: clamp(s.by - 70, 50, H - 300),
+      acceptHelp: () => this.openInput('struggle'),
+      dismissHelp: () => { this.snoozeUntil = Date.now() + 30000; this.setState({ nudge: null }); this.showToast('필요하시면 언제든 B를 눌러주세요.'); },
+      showCoach: s.mode === 'guide' && !s.panel && (!!spot || guideFinished),
+      coachTop: guideFinished ? 'auto' : (top ? '48px' : 'auto'), coachBottom: guideFinished ? '40px' : (top ? 'auto' : '30px'),
+      stepLabel: guideFinished ? '안내 끝' : (idx + 1) + ' / ' + stages.length + '단계',
+      caution, coachTitle, coachBody, wrong: s.wrong, guideFinished, guideOngoing: !guideFinished,
+      speakCoach: () => this.speak(coachTitle + '. ' + coachBody),
+      stopGuide: () => { this.setState({ mode: null, wrong: false }); this.showToast('안내를 멈췄어요.'); this.resetIdle(); },
+      finishGuide: () => { this.setState({ mode: null }); this.resetIdle(); },
+      showAutoCard: s.mode === 'auto' && !s.panel && !!spot,
+      autoNow: idx >= 0 && stages[idx] ? stages[idx].label + ' 중' : '',
+      checklist: stages.map((st, i) => ({ label: st.label, done: i < idx, cur: i === idx, todo: i > idx })),
+      stopAuto: () => this.stopAuto(),
+      showPanel: !!s.panel, canClose: s.panel !== 'autoconfirm' && s.panel !== 'autodone',
+      closePanel: () => { this.clearTimers(); this.setState({ panel: null }); this.resetIdle(); },
+      pInput: s.panel === 'input', pListening: s.panel === 'listening', pThinking: s.panel === 'thinking', pUnderstand: s.panel === 'understand',
+      pClarify1: s.panel === 'clarify1', pClarify2: s.panel === 'clarify2', pConfirm: s.panel === 'confirm', pMode: s.panel === 'mode',
+      pAutoConfirm: s.panel === 'autoconfirm', pAutoDone: s.panel === 'autodone',
+      inputTitle: inputTitles[s.inputCtx] || '무엇을 도와드릴까요?', inApp: !isHome,
+      inputText: s.inputText, onInput: e => this.setState({ inputText: e.target.value }),
+      onKey: e => { if (e.key === 'Enter') this.submit(this.state.inputText); },
+      sendText: () => this.submit(s.inputText), useExample: () => this.submit(REQ),
+      startVoice: () => this.startVoice(), finishVoice: () => this.finishVoice(), heard: s.heard ? '“' + s.heard + '”' : '',
+      reqText: s.reqText,
+      understandYes: () => this.setState({ panel: 'clarify1' }),
+      understandNo: () => this.setState({ panel: 'input', inputCtx: 'retry', inputText: '' }),
+      slotOptions: Object.keys(SLOTS).map(k => ({ label: SLOTS[k].label, sub: SLOTS[k].sub, pick: () => this.setState({ slot: k, panel: 'clarify2' }) })),
+      pickUnsure: () => this.setState({ slot: 'morning', panel: 'clarify2' }),
+      paxOptions: [['혼자 가요', 1], ['둘이 가요', 2], ['셋이 가요', 3]].map(([l, n]) => ({ label: l, sub: '경로 ' + n + '명 · ' + won(n * FARE.senior), pick: () => this.setState({ pax: n, panel: 'confirm' }) })),
+      planTime: plan.time, planPax: s.pax, planTotal: won(s.pax * FARE.senior), planTrainNo: ptr.no, planDep: ptr.dep,
+      confirmYes: () => this.setState({ panel: 'mode' }), confirmFix: () => this.setState({ panel: 'clarify1' }),
+      chooseGuide: () => this.setState({ panel: null, mode: 'guide', fromHome: s.screen === 'home', wrong: false, nudge: null }),
+      chooseAuto: () => { this.setState({ panel: null, mode: 'auto', fromHome: s.screen === 'home', nudge: null }); this.later(() => this.autoStep(), 600); },
+      autoPay: () => this.autoPay(),
+      autoDoneOk: () => { this.setState({ panel: null, mode: null }); this.resetIdle(); },
+      hasToast: !!s.toast, toast: s.toast,
+      idleSec: this.props.idleSeconds ?? 15,
+      demoStruggle: () => {
+        if (this.state.mode || this.state.panel) { this.showToast('지금은 B가 돕고 있어요.'); return; }
+        this.snoozeUntil = 0;
+        if (this.state.screen === 'home') { this.performTap('app-rail'); this.later(() => this.struggle('demo'), 2000); }
+        else this.struggle('demo');
+      },
+      goHome: () => { this.clearTimers(); this.setState({ screen: 'home', hist: [], panel: null, mode: null, autoTarget: null }); },
+      resetAll: () => { this.clearTimers(); clearTimeout(this.idleT); this.snoozeUntil = 0; this.setState({ ...INIT, bx: W - bs - 12 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

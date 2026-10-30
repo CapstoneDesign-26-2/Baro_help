@@ -1,4 +1,0 @@
--r ../../benchmarks/korail/requirements.txt
-# 실제 추론을 실행할 때만 설치한다. 결과에 설치 버전을 자동 기록한다.
-torch>=2.8,<3
-transformers>=4.57,<6
