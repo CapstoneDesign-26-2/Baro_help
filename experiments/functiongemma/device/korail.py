@@ -43,17 +43,32 @@ def center(bounds):
 
 
 def tap(adb, selector, expected_after, timeout=12, scroll=False):
-    """매 조작 직전에 새 노드를 찾고, 지정한 후속 화면을 확인한다."""
-    if set(selector) - {"text", "content-desc"} or len(selector) != 1:
-        raise ValueError("정확한 text 또는 content-desc 선택자 하나가 필요합니다")
+    """매 조작 직전에 새 노드를 찾고, 지정한 후속 화면을 확인한다.
+
+    조회 결과 카드는 접근성 글자가 없어 {"result_card": 순서}로 고른다. 맞는 열차인지는 expected_after
+    (카드를 누른 뒤 아래 시트의 열차 이름)로만 확인한다.
+    """
+    if set(selector) - {"text", "content-desc", "result_card"} or len(selector) != 1:
+        raise ValueError("정확한 text·content-desc 또는 result_card 선택자 하나가 필요합니다")
     value = next(iter(selector.values()))
-    if not value or PAYMENT.search(value):
+    if "result_card" in selector and not (isinstance(value, int) and value >= 1):
+        raise ValueError("result_card는 1부터 세는 카드 순서입니다")
+    if not value or isinstance(value, str) and PAYMENT.search(value):
         raise ValueError("결제·발권 관련 조작은 실행하지 않습니다")
     root = snapshot(adb)
     # 결제 화면에는 도달 확인만 허용한다. 다른 버튼도 자동 클릭하지 않는다.
     if any(PAYMENT.search(s) and ("하기" in s or "발권" in s or "결제금액" in s) for s in labels(root)):
         raise RuntimeError("결제 직전 화면 감지: 자동 조작 정지")
     def find(tree):
+        if "result_card" in selector:
+            # 글자 없는 클릭 노드 중 화면 폭의 80% 이상인 것을 위에서부터 센다. 헤더 아래 목록 카드만 남는다.
+            nodes = [n for n in tree.iter("node") if n.get("package") == PACKAGE and n.get("clickable") == "true"
+                     and not n.get("text") and not n.get("content-desc") and n.get("enabled") != "false"]
+            boxes = [(n, list(map(int, re.findall(r"\d+", n.get("bounds", ""))))) for n in nodes]
+            boxes = [(n, b) for n, b in boxes if len(b) == 4]
+            widest = max((b[2] - b[0] for _, b in boxes), default=0)
+            cards = sorted([(b[1], n) for n, b in boxes if b[2] - b[0] >= widest * .8 and b[1] > 450], key=lambda x: x[0])
+            return [cards[selector["result_card"] - 1][1]] if len(cards) >= selector["result_card"] else []
         return [n for n in tree.iter("node") if n.get("package") == PACKAGE
                 and n.get("enabled") != "false"
                 and all(n.get(k) == v for k, v in selector.items())]
@@ -95,17 +110,23 @@ def execute(adb, call, recipe):
     if call["name"] in {"ask_user", "handoff_to_user", "cancel_task"}:
         return {"status": "handoff" if call["name"] != "cancel_task" else "cancelled",
                 "effect_verified": True, "steps": []}
+    if call["name"] == "reserve_train" and not recipe.get("reviewed_trip"):
+        raise ValueError("예약에는 사용자 조건을 확인한 reviewed_trip이 필요합니다")
+    if call["name"] == "reserve_train" and recipe.get("stop_before"):
+        # 바로 예매를 누르면 좌석이 잡힌다. 버튼이 보이는지만 확인하고 누르지 않는다.
+        root = snapshot(adb)
+        present = any(all(n.get(k) == v for k, v in recipe["stop_before"].items()) for n in root.iter("node"))
+        return {"status": "stopped_before_seat_hold" if present else "execution_error", "effect_verified": present,
+                "steps": [], "scope": "예매 버튼 확인 후 정지. 누르지 않아 좌석을 잡지 않음"}
     steps = recipe.get("steps", [])
     if not steps or len(steps) > 40:
         raise ValueError("관찰된 화면의 실행 단계 1~40개가 필요합니다")
-    if call["name"] == "reserve_train" and not recipe.get("reviewed_trip"):
-        raise ValueError("예약에는 사용자 조건을 확인한 reviewed_trip이 필요합니다")
     if not recipe.get("final_expect"):
         raise ValueError("실행 완료 판정에는 final_expect 화면 조건이 필요합니다")
     for step in steps:
         if not step.get("expect") or not step.get("selector"):
             raise ValueError("모든 조작에 선택자와 후속 화면 조건이 필요합니다")
-        if any(PAYMENT.search(v) for v in step["selector"].values()):
+        if any(isinstance(v, str) and PAYMENT.search(v) for v in step["selector"].values()):
             raise ValueError("레시피에 결제·발권 조작이 포함되어 있습니다")
     initial = snapshot(adb)
     for assertion in recipe.get("pre_expect", []):

@@ -63,6 +63,34 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             execute(Mock(), call, {'call': call, 'steps': [{'selector': {'text': '예매'}, 'expect': {'text': '결제'}}]})
 
+    def test_result_card_taps_nth_wide_unlabeled_node(self):
+        root = ET.fromstring('<hierarchy>'
+                             '<node package="com.korail.talk" clickable="true" bounds="[7,53][91,137]"/>'
+                             '<node package="com.korail.talk" clickable="true" bounds="[28,498][2276,674]"/>'
+                             '<node package="com.korail.talk" clickable="true" bounds="[28,723][2276,904]"/>'
+                             '<node package="com.korail.talk" clickable="true" text="열차 조회" bounds="[28,950][2276,1000]"/>'
+                             '</hierarchy>')
+        after = ET.fromstring('<hierarchy><node package="com.korail.talk" content-desc="KTX 003" bounds="[0,0][10,10]"/></hierarchy>')
+        adb = Mock()
+        with patch('experiments.functiongemma.device.korail.snapshot', side_effect=[root, after]):
+            result = tap(adb, {'result_card': 2}, {'content-desc': 'KTX 003'})
+        adb.shell.assert_called_once_with('input', 'tap', '1152', '813')
+        self.assertTrue(result['effect_verified'])
+        call = {'name': 'select_train', 'arguments': {'train_id': 'c2'}}
+        recipe = {'call': call, 'steps': [{'selector': {'result_card': 2}, 'expect': {'content-desc': 'KTX 003'}}],
+                  'final_expect': [{'content-desc': 'KTX 003'}]}
+        with patch('experiments.functiongemma.device.korail.snapshot', side_effect=[root, root, after, after]):
+            self.assertEqual(execute(Mock(), call, recipe)['status'], 'executed')
+
+    def test_reservation_stop_before_does_not_tap(self):
+        call = {'name': 'reserve_train', 'arguments': {}}
+        root = ET.fromstring('<hierarchy><node package="com.korail.talk" text="바로 예매" bounds="[0,0][10,10]"/></hierarchy>')
+        adb = Mock()
+        with patch('experiments.functiongemma.device.korail.snapshot', return_value=root):
+            result = execute(adb, call, {'call': call, 'reviewed_trip': {'train': 'KTX 001'}, 'stop_before': {'text': '바로 예매'}})
+        self.assertEqual(result['status'], 'stopped_before_seat_hold')
+        adb.shell.assert_not_called()
+
     def test_device_extension_does_not_allow_payments(self):
         contract = device_contract()
         functions = {t['function']['name']: t['function'] for t in contract['tools']}

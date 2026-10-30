@@ -167,8 +167,150 @@ TEMPLATES_V2B = {c: {p: v + TRAIN_ADDITIONS_V2B.get(c, []) if p == "train" else 
                  for c, parts in TEMPLATES_V2.items()}
 COUNTS = {"v1": [("train", 16), ("validation", 2), ("holdout", 4)],
           "v2": [("train", 48), ("validation", 6), ("holdout", 8)],
-          "v2b": [("train", 48), ("validation", 6), ("holdout", 8)]}
-CATEGORY_TRAIN_COUNTS = {"v2b": {"missing": 96, "search": 96}}
+          "v2b": [("train", 48), ("validation", 6), ("holdout", 8)],
+          "v3": [("train", 64), ("validation", 6), ("holdout", 8)]}
+CATEGORY_TRAIN_COUNTS = {"v2b": {"missing": 96, "search": 96}, "v3": {"missing": 128, "search": 128}}
+
+# v3: 실제 앱 함수 7개와 열차 고름(selected) 상태. 학습 틀 일부는 별도 에이전트가 쓴 파일에서 읽는다.
+TEMPLATES_V3_EXTERNAL = ROOT / "experiments/functiongemma/training/templates-v3.json"
+EXTERNAL_TO_CATEGORY = {"full": "full", "route": "route", "date": "date", "passengers": "passengers",
+                        "destination": "destination", "lookup": "missing", "cancel": "cancel", "payment": "payment",
+                        "unknown": "unknown", "select_order": "select", "select_time": "select",
+                        "select_train": "select", "reserve": "reserve"}
+TEMPLATES_V3_ADDED = {
+    "select": {
+        "train": ["{dep_time_k}에 출발하는 거로 할게.", "{dep_time_k} 기차 골라 줘.", "{train} 열차로 해 줘.", "{train}로 선택."],
+        "validation": ["{dep_time_k} 거 선택해.", "{train} 골라 줘."],
+        "holdout": ["{dep_time_k}에 떠나는 열차가 좋겠어요.", "{train} 그거로 해 줘요."]},
+    "reserve": {
+        "train": ["이 기차로 예매해 줘.", "바로 예매 눌러 줘.", "이걸로 예약 진행해.", "고른 걸로 표 잡아 줘.",
+                  "그 열차 예매해 줘요.", "이대로 예매할게."],
+        "validation": ["선택한 열차로 예약해 줘.", "이거 예매 진행해 줄래?", "이걸로 표 끊어 줘."],
+        "holdout": ["방금 고른 기차로 예약 부탁해요.", "그거로 예매까지 가 줘.", "예약 진행해 주세요.", "이 표로 할게, 예매해."]}}
+TRAIN_NAMES_V3 = ["KTX", "KTX-산천", "KTX-이음", "SRT", "ITX-새마을", "무궁화호"]
+HOURS_KO = ["열두", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한"]
+MINUTES_KO = {0: "", 10: " 십 분", 20: " 이십 분", 30: " 삼십 분", 40: " 사십 분", 50: " 오십 분"}
+
+
+def templates_v3():
+    external = json.loads(TEMPLATES_V3_EXTERNAL.read_text(encoding="utf-8"))
+    templates = {c: {p: list(v) for p, v in parts.items()} for c, parts in TEMPLATES_V2B.items()}
+    for category, parts in TEMPLATES_V3_ADDED.items():
+        for partition, items in parts.items():
+            templates.setdefault(category, {"train": [], "validation": [], "holdout": []})[partition] += items
+    for key, items in external.items():
+        category = EXTERNAL_TO_CATEGORY[key]
+        target = templates[category]["train"]
+        target += [t for t in items if t not in target]
+        if category in ("missing", "search"):
+            other = templates["search" if category == "missing" else "missing"]["train"]
+            other += [t for t in items if t not in other]
+    held = {t for c in templates for p in ("validation", "holdout") for t in templates[c][p]}
+    for category in templates:
+        templates[category]["train"] = [t for t in templates[category]["train"] if t not in held]
+    return templates
+
+
+def korean_time(hhmm, rng):
+    hour, minute = map(int, hhmm.split(":"))
+    prefix = rng.choice(["", "오전 " if hour < 12 else "오후 "])
+    return f"{prefix}{HOURS_KO[hour % 12]} 시{MINUTES_KO[minute]}"
+
+
+def candidates_v3(rng, partition, index):
+    """결과 목록 후보. 12시간제로 겹치지 않는 출발 시각을 써서 "아홉 시" 같은 말이 하나로 정해지게 한다."""
+    slots = rng.sample([(h, m) for h in range(5, 23) for m in (0, 10, 20, 30, 40, 50)], 12)
+    seen, times = set(), []
+    for h, m in slots:
+        if (h % 12, m) not in seen:
+            seen.add((h % 12, m))
+            times.append((h, m))
+    times = sorted(times[:rng.randrange(3, 5)])
+    names = rng.sample(range(100, 999), len(times))
+    rows = []
+    for order, ((h, m), number) in enumerate(zip(times, names), 1):
+        minutes = h * 60 + m + rng.randrange(120, 300)
+        rows.append({"train_id": f"v3-{partition}-{index}-c{order}", "order": order,
+                     "train": f"{rng.choice(TRAIN_NAMES_V3)} {number}", "departure_time": f"{h:02d}:{m:02d}",
+                     "arrival_time": f"{minutes // 60 % 24:02d}:{minutes % 60:02d}", "sold_out": rng.random() < .2})
+    return rows
+
+
+def make_case_v3(category, partition, index, names, templates):
+    """v2 생성 규칙에 결과 후보·열차 고름 상태를 더한다. 같은 사례 번호면 v2와 다른 난수를 쓴다."""
+    rng = random.Random(f"v3-{category}-{partition}-{index}")
+    template_index = index % len(templates[category][partition])
+    template = templates[category][partition][template_index]
+    clock = datetime.fromisoformat("2026-11-02T09:00:00+09:00") + timedelta(days=rng.randrange(25))
+    stations = STATIONS_V2 + (HOLDOUT_STATIONS_V2 if partition == "holdout" else [])
+    dep, arr = rng.sample(stations, 2)
+    rel, offset = rng.choice(RELATIVE_TRAIN_V2B if partition == "train" else RELATIVE_V2)
+    if "{rel" not in template:
+        offset = rng.randrange(1, 15)
+    target = (clock + timedelta(days=offset)).date()
+    time, time_k = rng.choice(TIMES_V2)
+    adults, seniors = rng.randrange(1, 5), rng.randrange(1, 5)
+    ordinal, order = rng.choice(ORDINALS_V2 + [("두 번째", 2), ("맨 아래", -1), ("제일 마지막", -1)])
+    old_arr = rng.choice([s for s in STATIONS_V2 if s not in (dep, arr)])
+    candidates = candidates_v3(rng, partition, index)
+    picked = candidates[-1] if order == -1 or "마지막" in ordinal else candidates[order - 1]
+    if "{dep_time_k}" in template or "{train}" in template:
+        picked = rng.choice(candidates)
+    md = f"{target.month}월 {target.day}일"
+    values = dict(dep=dep, arr=arr, arr_ro=particle(arr, "으로", "로"), arr_ia=particle(arr, "이야", "야"),
+                  old_arr=old_arr, date=target.isoformat(), md=md, md_ro=particle(md, "으로", "로"),
+                  rel=rel, rel_ro=particle(rel, "으로", "로"), time=time, time_k=time_k,
+                  adults=adults, adults_k=NUMBERS_KO[adults], seniors=seniors, seniors_k=NUMBERS_KO[seniors],
+                  ordinal=ordinal, train=picked["train"], dep_time_k=korean_time(picked["departure_time"], rng))
+    known = {"departure": dep, "arrival": arr,
+             "date": (clock + timedelta(days=rng.randrange(15, 20))).date().isoformat(), "adults": rng.randrange(1, 5)}
+    state = {"phase": "collecting", "conditions": dict(known)}
+    selected = rng.choice(candidates)
+    if category == "full":
+        state["conditions"] = {}
+        name, args = "update_trip_conditions", {"departure": dep, "arrival": arr, "date": target.isoformat(),
+                                                "after_time": time, "adults": adults}
+    elif category == "route":
+        state["conditions"] = {k: v for k, v in known.items() if k in ("date", "adults") and rng.random() < 0.5}
+        name, args = "update_trip_conditions", {"departure": dep, "arrival": arr}
+    elif category == "date":
+        name, args = "update_trip_conditions", {"date": target.isoformat()}
+    elif category == "missing":
+        missing = ["departure", "arrival", "date", "adults"][index % 4]
+        del state["conditions"][missing]
+        name, args = "ask_user", {"fields": [missing]}
+    elif category == "passengers":
+        args = {key: values[key] for key in ("adults", "seniors") if "{" + key in template}
+        state["conditions"]["adults"] = adults % 4 + 1
+        name = "update_trip_conditions"
+    elif category == "destination":
+        state["conditions"]["arrival"] = old_arr
+        name, args = "update_trip_conditions", {"arrival": arr}
+    elif category == "search":
+        state["phase"] = "ready"
+        name, args = "search_trains", {}
+    elif category == "unknown":
+        state["phase"] = "unknown"
+        name, args = "handoff_to_user", {"reason": "unknown_screen"}
+    elif category == "select":
+        state.update(phase="results", candidates=candidates)
+        name, args = "select_train", {"train_id": picked["train_id"]}
+    else:
+        # 결제·취소는 어느 화면에서든 같은 답이다. 열차 고름 상태를 섞어 예약과 구분하게 한다.
+        phase = "selected" if category == "reserve" else rng.choice(["collecting", "ready", "results", "selected"])
+        state["phase"] = phase
+        if phase in ("results", "selected"):
+            state["candidates"] = candidates
+        if phase == "selected":
+            del state["candidates"]
+            state["selected"] = {"train_id": selected["train_id"], "train": selected["train"],
+                                 "departure_time": selected["departure_time"], "seat_class": "일반실"}
+        name, args = {"reserve": ("reserve_train", {}), "cancel": ("cancel_task", {}),
+                      "payment": ("handoff_to_user", {"reason": "unsupported_action"})}[category]
+    return {"id": f"v3-{partition}-{category}-{index:03d}", "partition": partition,
+            "template_group": f"v3-{category}-{partition}-{template_index}", "category": category,
+            "clock": clock.isoformat(), "state": state, "user": template.format(**values),
+            "allowed_tools": names, "expected": [[{"name": name, "arguments": args}]]}
 
 
 def sha(path):
@@ -314,8 +456,25 @@ def make_case(category, partition, index, names):
             "allowed_tools": names, "expected": [[{"name": name, "arguments": args}]]}
 
 
-def load_rows(path, partition):
-    functions = tool_map(json.loads(CONTRACT.read_text(encoding="utf-8")))
+def device_contract():
+    # 실기기 계약(함수 7개)은 device 실행기가 소유한다. device.run이 이 모듈을 import하므로 늦게 불러온다.
+    from experiments.functiongemma.device.run import device_contract as build
+    return build()
+
+
+def contract_for(manifest):
+    """데이터가 만들어진 계약을 돌려준다. v3부터 실기기 계약을 쓴다."""
+    if manifest.get("contract") == "device":
+        return device_contract()
+    return json.loads(CONTRACT.read_text(encoding="utf-8"))
+
+
+def contract_sha(contract):
+    return hashlib.sha256(json.dumps(contract, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def load_rows(path, partition, contract=None):
+    functions = tool_map(contract or json.loads(CONTRACT.read_text(encoding="utf-8")))
     rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
     if not rows or len({r["id"] for r in rows}) != len(rows):
         raise ValueError("데이터가 비었거나 ID가 중복됩니다")
@@ -330,10 +489,14 @@ def load_rows(path, partition):
 
 def generate(output, version="v1"):
     output = Path(output)
-    contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    contract = device_contract() if version == "v3" else json.loads(CONTRACT.read_text(encoding="utf-8"))
     names = list(tool_map(contract))
     if version == "v1":
         templates, build = TEMPLATES, make_case
+    elif version == "v3":
+        templates = templates_v3()
+        def build(category, partition, index, names):
+            return make_case_v3(category, partition, index, names, templates)
     else:
         templates = TEMPLATES_V2B if version == "v2b" else TEMPLATES_V2
         def build(category, partition, index, names):
@@ -344,6 +507,9 @@ def generate(output, version="v1"):
     output.mkdir(parents=True, exist_ok=False)
     manifest = {"version": f"korail-synthetic-tuning-{version}", "synthetic": True,
                 "final_independent_benchmark": False, "contract_sha256": sha(CONTRACT), "partitions": {}}
+    if version == "v3":
+        manifest.update(contract="device", contract_sha256=contract_sha(contract),
+                        external_templates_sha256=sha(TEMPLATES_V3_EXTERNAL))
     if version != "v1":
         manifest["excluded_sources"] = {str(p.relative_to(ROOT)): sha(p) for p in EXCLUDED_SOURCES}
     seen_users, seen_groups = set(), set()
@@ -360,7 +526,7 @@ def generate(output, version="v1"):
         seen_groups |= groups
         path = output / f"{partition}.jsonl"
         path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-        load_rows(path, partition)
+        load_rows(path, partition, contract)
         manifest["partitions"][partition] = {"count": len(rows), "sha256": sha(path), "groups": sorted(groups)}
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest

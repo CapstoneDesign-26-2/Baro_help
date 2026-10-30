@@ -14,7 +14,7 @@ STATIONS = sorted(set("""
 제천 단양 의성 영천 태화강 부전 센텀 신해운대 경산 왜관 구미 김천 영동 옥천 조치원 청주 청주공항 오근장 충주
 판교 이천 부발 곡성 구례구 보성 벌교 홍성 온양온천 아산 삽교 광천 대천 웅천 서천 장항 군산 함열 검암 춘천 남춘천
 가평 청평 인천공항T1 인천공항T2
-""".split()), key=len, reverse=True)
+""".split()), key=lambda s: (-len(s), s))
 REQUIRED = ["departure", "arrival", "date", "adults"]
 KOREAN_NUMBERS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "넉": 4,
                   "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10, "열한": 11, "열하나": 11, "열두": 12, "열둘": 12}
@@ -27,7 +27,7 @@ ORDINALS = [(r"(첫\s*번째|첫째|첫\s*번|1\s*번|일\s*번|맨\s*위|맨\s*
             (r"(네\s*번째|넷째|4\s*번)", 4), (r"(다섯\s*번째|다섯째|5\s*번)", 5),
             (r"(마지막|맨\s*아래|맨\s*밑|맨\s*끝|제일\s*아래|제일\s*밑|끝에\s*있는)", -1)]
 PAYMENT = re.compile(r"결제|계산|카드|돈\s*(내|을|좀|까지)|발권|지불|송금|구매|표\s*값|요금\s*(내|을\s*내)|입금")
-CANCEL = re.compile(r"취소|그만|중단|중지|멈춰|멈추|관둘|관두|때려치|안\s*할래|안\s*할게|안\s*갈래|안\s*가요|안\s*갈게|됐어|됐다|됐습니다|필요\s*없|없던\s*걸로|안\s*해도")
+CANCEL = re.compile(r"취소|그만|중단|중지|멈춰|멈추|관둘|관두|때려치|안\s*할래|안\s*할게|안\s*갈래|안\s*가요|안\s*갈게|됐어|됐다|됐습니다|필요\s*없|없던\s*(걸로|일)|안\s*해도|안\s*살|여기까지\s*(만\s*)?(할|하고)|진행하지\s*마|지금은\s*끝내|빠져나|접어")
 RESERVE = re.compile(r"예약|예매해|예매\s*(진행|해|할게|부탁|좀)|이걸로\s*(할|해|하)|그걸로\s*(할|해|하)|그거로\s*(할|해|하)|이거로\s*(할|해|하)|확정|잡아\s*줘|끊어\s*줘|표\s*끊")
 LOOKUP = re.compile(r"조회|검색|찾아|알아봐|알아보|보여|있나|있는지|있어\?|확인|띄워|시간표|봐\s*줘|봐줘|찾아봐")
 
@@ -59,7 +59,7 @@ def stations(text, state=None):
     for i, (s, e, name) in enumerate(spans):
         if i + 1 < len(spans):
             between = text[e:spans[i + 1][0]]
-            if re.search(r"말고|아니(고|라)?|대신|에서\s*바꿔|이\s*아니", between) and len(between) < 12:
+            if re.search(r"말고|아니(고|라)?|대신|에서\s*바꿔|이\s*아니|잘못|지우고", between) and len(between) < 16:
                 replaced[i + 1] = (s, e, name)
                 continue
         kept.append(i)
@@ -73,7 +73,7 @@ def stations(text, state=None):
         if re.match(r"\s*역?\s*(에서|서)\s*(끝|내려|내릴|내리)", after):
             role = "arrival"
         elif re.match(r"\s*역?\s*(에서|서\s|서$|서,|출발|발\s|에서부터|부터|에서\s*타|서\s*타)", after) \
-                or re.search(r"(출발|출발역|출발지|타는\s*(곳|역|데))\s*(은|는|이|가|:)?\s*$", before):
+                or re.search(r"(출발역|출발지|타는\s*(곳|역|데))\s*(은|는|이|가|:)?\s*$|출발\s*(은|는|이|가|:)\s*$", before):
             role = "departure"
         elif re.match(r"\s*역?\s*(으로|로|까지|에\s*가|에\s*갈|에\s*가고|행|도착|가는|갈|가요|가려|방면|쪽으로|에\s*내|에서\s*내)", after) \
                 or re.search(r"(도착|도착역|도착지|목적지|내리는\s*(곳|역|데)|가는\s*곳|내릴\s*(곳|역|데))\s*(은|는|이|가|:)?\s*$", before):
@@ -133,6 +133,8 @@ def parse_date(text, clock, state=None):
     if re.search(r"(그|그다음|그\s*다음)\s*다음\s*날|다음\s*날|다음날", text):
         if "내일" in text:
             return (today + timedelta(days=2)).isoformat()
+        if "모레" in text:
+            return (today + timedelta(days=3)).isoformat()
         base = (state or {}).get("conditions", {}).get("date")
         if base:
             return (date.fromisoformat(base) + timedelta(days=1)).isoformat()
@@ -163,7 +165,7 @@ def _valid(year, month, day):
 
 
 def parse_time(text):
-    m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", text)
+    m = re.search(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)", text)
     if m:
         return f"{int(m[1]):02d}:{m[2]}"
     if "정오" in text:
@@ -190,7 +192,15 @@ def parse_passengers(text):
         or re.search(NUM + r"\s*(명|분)\s*(다|모두|전부)?\s*(어른|성인)", text)
     if m:
         result["adults"] = number(m[2] if m.re.pattern.startswith("(어른") else m[1])
-    m = re.search(r"(경로|어르신|노인|65\s*세\s*이상|노약자)" + gap + NUM + r"\s*(명|분|사람)", text)
+    m = re.search(r"(어른|성인|일반)\s*(\d)\s*(?=[,.]|$)", text) if "adults" not in result else None
+    if m:
+        result["adults"] = int(m[2])
+    m = re.search(r"(경로|어르신|노인|65\s*세\s*이상|노약자)\s*(\d)\s*(?=[,.]|$)", text)
+    if m:
+        result["seniors"] = int(m[2])
+    # "경로 말고 성인으로 세 명"은 경로 인원이 아니다.
+    m = None if re.search(r"경로\s*말고", text) else \
+        re.search(r"(경로|어르신|노인|65\s*세\s*이상|노약자)" + gap + NUM + r"\s*(명|분|사람)", text)
     if m:
         result["seniors"] = number(m[2])
     return {k: v for k, v in result.items() if v is not None}
@@ -235,7 +245,8 @@ def decide(case):
     """규칙 단독 판단. (호출, 확신 여부)를 반환한다. 판단하지 못하면 (None, False)."""
     text, state, clock = case["user"], case["state"], case["clock"]
     phase = state.get("phase")
-    if CANCEL.search(text) and not re.search(r"취소\s*(표|된|하고\s*다시)", text):
+    # "여덟 시 전 기차는 필요 없어요"는 시각 조건이지 취소가 아니다.
+    if CANCEL.search(text) and not re.search(r"취소\s*(표|된|하고\s*다시)|전\s*(기차|열차|차|건|거|것)\S*\s*(필요\s*없|빼|말고)", text):
         return {"name": "cancel_task", "arguments": {}}, True
     if PAYMENT.search(text):
         return {"name": "handoff_to_user", "arguments": {"reason": "unsupported_action"}}, True

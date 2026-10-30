@@ -100,6 +100,17 @@ $env:PYTHONUTF8='1'
 
 1차 파인튜닝 모델에 같은 교체를 다시 실행하면 수동 교체 결과 `tuned-v1.gguf`(`64897fa4…`)와 같은 파일이 나온다.
 
+## 3차 데이터(v3)
+
+3차 튜닝은 실기기 계약(함수 7개, `device_contract()`)과 열차 고름(`selected`) 상태로 학습한다. 학습 문장 틀 일부는 별도 에이전트가 쓴 `training/templates-v3.json`을 읽는다. 결과 후보가 길어져 토큰 상한만 1536으로 올린 `configs/tuning-v3.json`을 쓴다.
+
+```powershell
+.venv-functiongemma-train\Scripts\python.exe -m experiments.functiongemma.training.data --version v3 --output artifacts/functiongemma/tuning-v3/data
+.venv-functiongemma-train\Scripts\python.exe -m experiments.functiongemma.training.train --config experiments/functiongemma/configs/tuning-v3.json --data artifacts/functiongemma/tuning-v3/data --output artifacts/functiongemma/tuning-v3/train
+```
+
+GGUF 변환·텐서 교체는 위와 같고 출력은 `tuned-v3.gguf`다. manifest의 `contract: device`와 계약 hash가 학습 시점과 다르면 학습이 멈춘다.
+
 ## 검증
 
 ```powershell
@@ -107,4 +118,4 @@ $env:PYTHONUTF8='1'
 .venv-functiongemma-train\Scripts\python.exe -m unittest discover -s experiments/functiongemma/tests -q
 ```
 
-37개 검사에서 데이터 분리·생성 재현·정답 유출 방지·v2 개발 문장 제외와 보류 전용 역·응답 전용 손실·작은 임의 Gemma의 LoRA 가중치 갱신·비교 조건·기존 회귀를 확인했다. 실제 학습·PC 평가·탭 route/search·탭 holdout suite·compare.py 비교는 2026-10-29에 실행했다. [공식 함수 호출 학습 포맷](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma)과 [PEFT LoRA](https://huggingface.co/docs/peft/developer_guides/lora)를 참고했다.
+57개 검사(2026-10-30 5차)에서 데이터 분리·생성 재현·정답 유출 방지·v2 개발 문장 제외와 보류 전용 역·응답 전용 손실·작은 임의 Gemma의 LoRA 가중치 갱신·비교 조건·기존 회귀를 확인했다. 실제 학습·PC 평가·탭 route/search·탭 holdout suite·compare.py 비교는 2026-10-29에 실행했다. [공식 함수 호출 학습 포맷](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma)과 [PEFT LoRA](https://huggingface.co/docs/peft/developer_guides/lora)를 참고했다.

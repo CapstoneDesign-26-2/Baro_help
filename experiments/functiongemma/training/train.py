@@ -10,7 +10,7 @@ import time
 
 from benchmarks.korail.scoring.evaluator import make_request
 from experiments.functiongemma.python.model import build_messages
-from experiments.functiongemma.training.data import CONTRACT, ROOT, load_rows, sha
+from experiments.functiongemma.training.data import CONTRACT, ROOT, contract_for, contract_sha, load_rows, sha
 
 
 def write_json(path, value):
@@ -47,14 +47,15 @@ def run(config_path, data_path, output):
     data_path, output = Path(data_path), Path(output)
     output.mkdir(parents=True, exist_ok=False)
     manifest = json.loads((data_path / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["contract_sha256"] != sha(CONTRACT):
-        raise ValueError("공통 도구 계약이 데이터 생성 당시와 다릅니다")
+    contract = contract_for(manifest)
+    current = contract_sha(contract) if manifest.get("contract") == "device" else sha(CONTRACT)
+    if manifest["contract_sha256"] != current:
+        raise ValueError("도구 계약이 데이터 생성 당시와 다릅니다")
     for partition in ("train", "validation"):
         if sha(data_path / f"{partition}.jsonl") != manifest["partitions"][partition]["sha256"]:
             raise ValueError(f"{partition} 데이터 hash 불일치")
-    train_rows = load_rows(data_path / "train.jsonl", "train")
-    validation_rows = load_rows(data_path / "validation.jsonl", "validation")
-    contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    train_rows = load_rows(data_path / "train.jsonl", "train", contract)
+    validation_rows = load_rows(data_path / "validation.jsonl", "validation", contract)
     metadata = {"status": "setup", "config": config, "data_manifest": manifest,
                 "training_completed": False, "holdout_read_by_training": False,
                 "loss_scope": "함수 호출 정답 응답 토큰만. 프롬프트는 손실에서 제외",
