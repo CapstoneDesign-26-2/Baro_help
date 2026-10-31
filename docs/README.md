@@ -12,6 +12,8 @@
 | 소유권·연관·검증 경계 | [엣지맵](projects/baro-help/code/baro-help.edges.md) |
 | 검증 명령·한계 | [검증 지침](projects/baro-help/verification/verification.md) |
 | 앱 개발 기준 브랜치 정리 | [main 기반 정리 계획](plan/main-foundation.md) |
+| Android 앱 스택·아키텍처·음성·OCR 개발 기반 제안 | [Android 앱 기반 계획](plan/android-app-foundation.md) |
+| 유사 서비스·공개 소스의 기술 선택 근거와 비교 실험 | [Android 기술 스택 사례 분석](projects/baro-help/reference/android-stack-research.md) |
 
 프로젝트 맥락은 개요 → 서비스 범위 → 기술 방향 순서로 읽는다. 발표 자료의 검토 후보·실험 관찰·미결정과 2026-10-30 사용자 결정(모델 후보 Gemma 4 / Qwen 3.5)을 구분한다. 웹 프로토타입은 Android 구현 완료나 최종 요구사항이 아니다.
 
