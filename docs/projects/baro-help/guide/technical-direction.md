@@ -2,7 +2,7 @@
 
 ## 상태 구분
 
-이 문서는 2026-10-16 발표 자료·발표자 노트의 기술 방향과 2026-10-30 사용자 모델 결정, 제공된 v2 프로토타입을 구분해 기록한다. 실제 Android 제품에 구현된 아키텍처 명세는 아니다.
+이 문서는 발표 자료의 방향, 사용자 모델 결정, v2 프로토타입과 2026-11-01 본 앱 초기 도입 상태를 구분한다. 구체적인 현재 구현 파일은 코드맵에서 확인한다.
 
 | 상태 | 의미 |
 |---|---|
@@ -63,9 +63,15 @@
 
 상태 모델·재시도 상한·시간 제한·확인 절차는 아직 설계하지 않았다. 이 문서에서 구현된 제어 장치로 표현하지 않는다.
 
-## 미결정 기술
+## 앱 기반 도입과 미결정 기술
 
-언어·UI 프레임워크·최소 Android 버전·기기 사양·OCR/음성 인식/TTS 엔진·로컬 모델·클라우드 API·학습 방식·성능 목표는 미결정이다. 제품 코드를 시작할 때 선택 근거와 검증 기준을 갱신한다.
+본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 상태·세션·접근성·엔진 연결은 후속 작업이다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
+
+초기 버전은 AGP 9.5.0 / Gradle 9.6.0 / 내장 Kotlin 및 Compose Compiler 2.2.10, Compose BOM 2025.10.01 / Activity Compose 1.11.0이다. API 36 SDK·Build Tools 36.0.0을 사용하고, 확인한 빌드 JVM은 Studio 내장 JBR 25다. Java/Kotlin 바이트코드 타깃은 17이다. AGP의 [호환 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)와 [내장 Kotlin 안내](https://developer.android.com/build/migrate-to-built-in-kotlin), [Compose BOM](https://developer.android.com/develop/ui/compose/bom)을 참고했다.
+
+첫 Lint 실행에서 Lifecycle 검사기가 API 호환 문제로 제외되는 것을 확인했다. Activity/Compose 전체를 새 SDK 요구 버전으로 올리는 대신, 이미 사용하는 전이 의존성 `lifecycle-runtime-android`를 2.10.0으로 맞추는 제약을 추가했다. [Activity 릴리스 안내](https://developer.android.com/jetpack/androidx/releases/activity#1.14.0-alpha03)에 AGP 9.5의 검사기 호환 조건이 명시돼 있다. 새 화면 상태 계층을 도입한 변경은 아니다.
+
+초기 compile/target SDK는 36, minSdk는 23이다. UI 의존성과 기존 API 36 개발 환경에 맞춘 시작 설정이며, 이전 OS나 실제 제품의 최종 지원 범위를 검증한 결과는 아니다. 실기기 사양·최종 최소 OS·OCR/음성 인식/TTS 엔진·로컬 모델·클라우드 API·학습 방식·성능 목표는 미결정이다. 후보 비교 근거는 [기술 스택 사례 분석](../reference/android-stack-research.md), 실행·검증 조건은 [검증 지침](../verification/verification.md)을 따른다.
 
 ## 연결 문서와 출처
 

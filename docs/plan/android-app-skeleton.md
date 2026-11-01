@@ -7,6 +7,16 @@
 - 기존 [기술 기반 계획](android-app-foundation.md)의 첫 구현 범위를 좁힌 계획이다. 이 문서 작성 단계에서는 코드를 변경하지 않는다.
 - 이번 구현에서 실제 OCR·STT·AI 엔진 탑재/선정/학습, 실제 예매·결제, 앱별 전체 자동화를 완료하려 하지 않는다. 실제 엔진의 기기 검증은 후속 작업이다.
 
+### 2026-11-01 착수 범위: 프로젝트 생성
+
+- `android/`를 Gradle 루트로 하는 단일 `:app`과 Compose 시작 화면을 만든다. 요청 입력·세션·권한·엔진 연결은 이후 작업이다.
+- 앱 식별자는 `com.barohelp.app`로 시작한다(공식 배포 전 변경 가능). compile/target SDK 36, 초기 minSdk 23은 이번 UI 의존성의 실행 하한이며 최종 제품 지원 범위가 아니다.
+- AGP 9.5.0 / Gradle 9.6.0, AGP 내장 Kotlin 2.2.10과 동일한 Compose Compiler, Compose BOM 2025.10.01, Activity Compose 1.11.0으로 시작한다. 설치된 API 36 SDK와 맞추며 더 높은 SDK가 필요한 새 UI 버전 도입은 보류한다. 첫 Lint의 호환 경고에 따라 Lifecycle Runtime Android는 2.10.0 제약으로 맞춘다.
+- 빌드 JVM은 로컬 Android Studio의 JBR 25를 사용하고 Java/Kotlin 바이트코드는 17로 맞춘다. 전역 Java 설정을 수정하지 않고 실행 시 JAVA_HOME을 지정한다.
+- 검증 기준: Unit은 동작 로직이 없어 테스트 미정의/미수행으로 남긴다. Integration은 APK 빌드·Lint·manifest 확인, App(E2E)은 API 36 에뮬레이터 설치·시작·화면 확인을 수행한다. 이번 결과를 전체 계획 완료로 처리하지 않는다. 실제 명령은 검증 지침에 추가한다.
+
+현재 결과: 프로젝트 생성·APK 빌드·Lint·API 36 설치/시작 화면 확인을 완료했다. Unit은 NO-SOURCE이며 실제 테스트는 없다. Lint의 남은 경고 8개와 미검증 범위는 [검증 기록](../projects/baro-help/verification/verification.md)에 남겼다. 요청 입력·세션·핵심 기능 연결은 아직 미구현이다.
+
 ## 건드리는 대상 (edges에서 인용)
 
 기준: [엣지맵](../projects/baro-help/code/baro-help.edges.md)의 A/B/C표.
@@ -43,14 +53,14 @@
 
 기준: [검증 지침](../projects/baro-help/verification/verification.md). 아래는 후속 구현의 기준이며 아직 통과한 결과가 아니다.
 
-- [ ] Unit: `검증 명령 미정의(Unit)`. 앱 생성 후 세션 전이·취소·늦은 결과 폐기·중복 진행 방지 테스트와 실행 명령을 등록한다.
-- [ ] Integration: `검증 명령 미정의(Integration)`. 대체 구현의 성공/실패/지연, 화면과 세션 연결, 서비스/오버레이 수명 검증과 명령을 등록한다.
-- [ ] App(E2E): `검증 명령 미정의(App E2E)`. 에뮬레이터에서 최소 흐름·회전·중단·권한 거절/서비스 해제를 확인하고 자동/수동 검증을 구분한다.
+- [ ] Unit: `:app:testDebugUnitTest` 명령을 도입했으며 현재 NO-SOURCE다. 세션 구현 시 전이·취소·늦은 결과 폐기·중복 진행 방지 테스트를 추가한다.
+- [ ] Integration: `:app:assembleDebug :app:lintDebug`로 초기 빌드 통합을 확인했다. 대체 구현의 성공/실패/지연, 화면과 세션 연결, 서비스/오버레이 수명 검증은 후속 구현 시 추가한다.
+- [ ] App(E2E): ADB 설치/실행과 시작 화면 표시를 확인했다. 최소 흐름·회전·중단·권한 거절/서비스 해제는 후속 구현 시 확인하고 자동/수동 검증을 구분한다.
 - [ ] 실제 기능 경계: 대체 엔진 검증을 한국어 인식·OCR 정확도·실제 모델 성능·외부 앱 작업 성공으로 기록하지 않는다. 기기 기능 검증은 후속 실기기 항목으로 남긴다.
 - [ ] 문서: 코드 도입 시 코드맵·edges·verification에 실제 경로/책임/명령을 추가한다.
 
 ## 미해결·확인 필요
 
-- 설치된 에뮬레이터의 OS·이미지·ABI와 개발 도구 버전, 앱 식별자는 구현 착수 시 확인한다.
+- 개발 환경은 Android Studio 2026.2 / JBR 25.0.3, 에뮬레이터는 Android 16 / API 36 / Google Play arm64 이미지로 확인했다. 앱 식별자는 현재 `com.barohelp.app`이며 정식 배포 전 최종 확인한다.
 - 최소 OS·최종 시연 기기·첫 지원 외부 앱과 자동 수행 범위는 미정이다. 초기에는 팀이 소유한 테스트 화면을 사용한다.
 - 엔진별 최종 자료형·지원 입력·취소 동작은 담당자와 최소 흐름을 기준으로 합의하고 수정 가능하게 관리한다.

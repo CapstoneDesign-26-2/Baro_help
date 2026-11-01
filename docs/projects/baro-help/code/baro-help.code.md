@@ -1,6 +1,21 @@
 # Baro Help 코드맵
 
-Android 제품 코드·APK는 아직 없다. `main`은 프로젝트 문서·개발 하네스·참고용 웹 프로토타입을 보관한다. FunctionGemma 실험은 `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인한다.
+`android/`에 본 앱의 초기 Kotlin·Compose 프로젝트가 있다. 현재 동작은 시작 화면 표시이며 요청·세션·접근성·음성·OCR·AI는 미연결이다. FunctionGemma 실험은 `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인한다.
+
+## Android 본 앱
+
+| 기능 | 경로·심볼 |
+|---|---|
+| 단일 app 프로젝트·저장소 | `android/settings.gradle.kts`, `android/build.gradle.kts` |
+| 빌드 도구·UI 의존성 버전 | `android/gradle/libs.versions.toml`, `android/gradle/wrapper/gradle-wrapper.properties` |
+| 빌드 진입·배포 체크섬 | `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/gradle-wrapper.jar` |
+| JVM·AndroidX 설정 | `android/gradle.properties` |
+| 앱 식별자·SDK·JVM 타깃·Compose 활성화 | `android/app/build.gradle.kts` |
+| 런처 Activity·권한 선언 | `android/app/src/main/AndroidManifest.xml`(추가 사용 권한 없음) |
+| Activity 진입·시스템 밝기 대응 시작 화면 | `android/app/src/main/java/com/barohelp/app/MainActivity.kt`: `MainActivity.onCreate`, `BaroHelpApp` |
+| 앱 이름·시작 문구·창 테마·임시 아이콘 | `android/app/src/main/res/values/strings.xml`, `values/themes.xml`, `drawable/ic_launcher.xml` |
+
+앱 ID/namespace는 `com.barohelp.app`이다. 모델 연결을 위한 인터페이스나 단일 구현용 추상 계층은 아직 만들지 않았다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
 
 ## 개발 하네스
 
@@ -36,3 +51,5 @@ Android 제품 코드·APK는 아직 없다. `main`은 프로젝트 문서·개�
 | 실험 코드·계약의 main 제외 | 루트 README, `docs/README.md`, `AGENTS.md`, 개요·기술 방향·이 코드맵·엣지맵·검증 지침 |
 | `reference/prototype/b-helper-v2.html`, `support.js` | 프로토타입 README, 이 코드맵, 엣지맵, 검증 지침; 제품 해석이 바뀌면 개요·서비스 범위·기술 방향 |
 | 제품 코드 신규 도입 | 개요·이 코드맵·엣지맵·검증 지침에 실제 계약/심볼 추가 |
+| `android/` 빌드 구성·Wrapper·버전, Android 관련 `.gitignore` | 루트 README, 기술 방향, 이 코드맵, 검증 지침 |
+| `android/app/src/main/` Activity·UI·manifest·리소스 | 개요, 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
