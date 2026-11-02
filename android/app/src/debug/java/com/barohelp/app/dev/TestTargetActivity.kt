@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ class TestTargetActivity : ComponentActivity() {
 @Composable
 private fun TestTargetContent() {
     var destination by rememberSaveable { mutableStateOf<String?>(null) }
+    var departure by rememberSaveable { mutableStateOf<String?>(null) }
     var passengers by rememberSaveable { mutableIntStateOf(1) }
     var searched by rememberSaveable { mutableStateOf(false) }
 
@@ -59,10 +61,12 @@ private fun TestTargetContent() {
     if (searched) {
         Text(TestTargetLabels.RESULT, style = MaterialTheme.typography.headlineMedium)
         Text(TestTargetLabels.destination(destination))
+        Text(TestTargetLabels.departure(departure))
         Text(TestTargetLabels.passengers(passengers))
         OutlinedButton(
             onClick = {
                 destination = null
+                departure = null
                 passengers = 1
                 searched = false
             },
@@ -76,6 +80,14 @@ private fun TestTargetContent() {
     listOf("대전", "부산").forEach { name ->
         OutlinedButton(onClick = { destination = name }, modifier = Modifier.fillMaxWidth()) {
             Text(name)
+        }
+    }
+    Text(TestTargetLabels.departure(departure), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TestTargetLabels.DEPARTURES.forEach { name ->
+            OutlinedButton(onClick = { departure = name }, modifier = Modifier.weight(1f)) {
+                Text(name)
+            }
         }
     }
     Text(TestTargetLabels.passengers(passengers), style = MaterialTheme.typography.titleMedium)

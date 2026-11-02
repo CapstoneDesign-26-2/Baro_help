@@ -1,7 +1,6 @@
 package com.barohelp.app
 
 import android.content.Intent
-import com.barohelp.app.accessibility.ScreenTarget
 import com.barohelp.app.dev.FakeAssistantEngine
 import com.barohelp.app.dev.FakeOcrEngine
 import com.barohelp.app.dev.FakeSpeechRecognitionEngine
@@ -15,7 +14,7 @@ fun createAppComponents(): AppComponents {
         speech = FakeSpeechRecognitionEngine(scenario),
         ocr = FakeOcrEngine(scenario),
         assistant = FakeAssistantEngine(scenario),
-        targets = listOf(ScreenTarget(TEST_TARGET_PACKAGE, TestTargetActivity::class.java.name)),
+        targets = setOf(TEST_TARGET_PACKAGE),
         devTools = DevTools(
             scenario = scenario,
             openTestTarget = { context ->

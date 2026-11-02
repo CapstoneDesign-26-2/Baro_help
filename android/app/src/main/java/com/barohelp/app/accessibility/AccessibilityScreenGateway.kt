@@ -1,8 +1,6 @@
 package com.barohelp.app.accessibility
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ComponentName
-import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -20,7 +18,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * 대상이 아닌 앱은 패키지 이름만 비교하며 트리를 복사하지 않는다. 노드 객체는 이 클래스 밖으로 나가지 않는다.
  * 호출은 메인 스레드에서 한다.
  */
-class AccessibilityScreenGateway(private val targets: List<ScreenTarget>) : ScreenGateway {
+class AccessibilityScreenGateway(
+    private val targetPackages: Set<String>,
+    private val ownUiVisible: StateFlow<Boolean>,
+) : ScreenGateway {
     private val _connected = MutableStateFlow(false)
     override val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
@@ -29,7 +30,6 @@ class AccessibilityScreenGateway(private val targets: List<ScreenTarget>) : Scre
 
     private var service: AccessibilityService? = null
     private var version = 0L
-    private val lastActivityByPackage = mutableMapOf<String, String>()
 
     fun bind(service: AccessibilityService) {
         this.service = service
@@ -38,21 +38,8 @@ class AccessibilityScreenGateway(private val targets: List<ScreenTarget>) : Scre
 
     fun unbind() {
         service = null
-        lastActivityByPackage.clear()
         _observation.value = null
         _connected.value = false
-    }
-
-    fun onWindowStateChanged(packageName: String?, className: String?) {
-        if (packageName == null || className == null) return
-        if (targets.none { it.packageName == packageName }) return
-        val isActivity = try {
-            service?.packageManager?.getActivityInfo(ComponentName(packageName, className), 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-        if (isActivity) lastActivityByPackage[packageName] = className
     }
 
     fun refresh() {
@@ -97,20 +84,15 @@ class AccessibilityScreenGateway(private val targets: List<ScreenTarget>) : Scre
     private fun TargetRef.matches(node: AccessibilityNodeInfo): Boolean =
         matches(node.text, node.contentDescription)
 
-    /** 오버레이를 제외한 활성 앱 창이 허용된 대상일 때만 루트를 돌려준다. */
+    /** 앱 화면이 떠 있지 않고, 오버레이를 제외한 활성 앱 창이 허용된 대상일 때만 루트를 돌려준다. */
     private fun activeTargetRoot(): AccessibilityNodeInfo? {
+        if (ownUiVisible.value) return null
         val windows = service?.windows ?: return null
         val active = windows.firstOrNull {
             it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused)
         } ?: return null
         val root = active.root ?: return null
-        val packageName = root.packageName?.toString() ?: return null
-        val activity = lastActivityByPackage[packageName]
-        val allowed = targets.any { target ->
-            target.packageName == packageName &&
-                (target.activityClass == null || target.activityClass == activity)
-        }
-        return root.takeIf { allowed }
+        return root.takeIf { it.packageName?.toString() in targetPackages }
     }
 
     private fun copyNodes(root: AccessibilityNodeInfo): List<ObservedNode> {
@@ -162,6 +144,3 @@ class AccessibilityScreenGateway(private val targets: List<ScreenTarget>) : Scre
         const val MAX_NODES = 500
     }
 }
-
-/** 도움을 허용한 화면. [activityClass]가 null이면 패키지 전체를 뜻한다. */
-data class ScreenTarget(val packageName: String, val activityClass: String? = null)

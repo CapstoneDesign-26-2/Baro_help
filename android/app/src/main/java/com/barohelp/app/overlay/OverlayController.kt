@@ -2,28 +2,30 @@ package com.barohelp.app.overlay
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.FrameLayout
+import android.animation.ValueAnimator
 import com.barohelp.app.R
 import com.barohelp.app.model.HelpMode
+import com.barohelp.app.model.StepPlan
 import com.barohelp.app.perception.ScreenBounds
 import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.HelpSessionState.Assisting
 import com.barohelp.app.session.HelpSessionState.Finished
 import com.barohelp.app.ui.failureMessage
+import kotlin.math.abs
 
 /**
- * B 버튼·대상 강조·안내 카드 창을 만들고 지운다. 다음 동작을 결정하지 않고 입력을 세션에 전달한다.
+ * B 버튼·강조·안내 카드·토스트 창을 만들고 지운다. 다음 동작을 결정하지 않고 입력을 세션에 전달한다.
  * Activity와 별도 수명이므로 접근성 서비스 컨텍스트에 붙인다.
  */
 class OverlayController(
@@ -33,24 +35,37 @@ class OverlayController(
     private val onResultConfirmed: () -> Unit,
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private var helpButton: View? = null
-    private var highlight: View? = null
-    private var card: OverlayCard? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val density get() = context.resources.displayMetrics.density
 
-    fun render(state: HelpSessionState, appForeground: Boolean) {
+    private var helpButton: HelpButtonView? = null
+    private var helpParams: WindowManager.LayoutParams? = null
+    private var helpX: Int? = null
+    private var helpY: Int? = null
+    private var snapAnimator: ValueAnimator? = null
+    private var hint: View? = null
+    private var hintShown = false
+    private var spotlight: SpotlightView? = null
+    private var card: OverlayCard? = null
+    private var cardFrame: FrameLayout? = null
+    private var toast: View? = null
+
+    private val removeHint = Runnable { removeHintWindow() }
+    private val finishStopped = Runnable {
+        removeToast()
+        onResultConfirmed()
+    }
+
+    fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean) {
         val onTargetScreen = !appForeground
         val assisting = state as? Assisting
-        val result = (state as? Finished)?.takeIf { it.duringAssistance }
+        val stopped = (state as? HelpSessionState.Stopped)?.takeIf { it.duringAssistance }
+        val result = (state as? Finished)?.takeIf { it.duringAssistance && it !is HelpSessionState.Stopped }
 
-        val showHelp = onTargetScreen && assisting == null && result == null
-        if (showHelp) showHelpButton() else removeHelpButton()
+        val showHelp = onTargetScreen && assisting == null && stopped == null && result == null
+        if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
-        val bounds = when (state) {
-            is HelpSessionState.Guiding -> state.targetBounds
-            is HelpSessionState.Automating -> state.targetBounds
-            else -> null
-        }
-        if (onTargetScreen && bounds != null) showHighlight(bounds, state is HelpSessionState.Automating) else removeHighlight()
+        if (onTargetScreen && assisting != null) showSpotlight(assisting) else removeSpotlight()
 
         val content = when {
             !onTargetScreen -> null
@@ -58,155 +73,343 @@ class OverlayController(
             result != null -> resultCard(result)
             else -> null
         }
-        if (content != null) showCard(content, bounds) else removeCard()
+        if (content != null) showCard(content, targetOf(state)) else removeCard()
+
+        if (onTargetScreen && stopped != null) {
+            showStoppedToast()
+        } else {
+            handler.removeCallbacks(finishStopped)
+            removeToast()
+        }
+    }
+
+    fun onConfigurationChanged() {
+        val params = helpParams ?: return
+        val view = helpButton ?: return
+        snapToEdge(view, params, animate = false)
     }
 
     fun removeAll() {
+        handler.removeCallbacks(removeHint)
+        handler.removeCallbacks(finishStopped)
         removeHelpButton()
-        removeHighlight()
+        removeSpotlight()
         removeCard()
+        removeToast()
     }
 
-    private fun assistingCard(state: Assisting): CardContent {
-        val stop = context.getString(R.string.stop_help)
-        return when (state) {
-            is HelpSessionState.Guiding -> CardContent(state.title, state.body, stop, onStopTapped)
-            is HelpSessionState.Automating -> CardContent(
-                context.getString(R.string.overlay_automating_title),
-                state.description,
-                stop,
-                onStopTapped,
-            )
-            is HelpSessionState.Thinking -> CardContent(
-                context.getString(
-                    if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_title else R.string.overlay_automating_title,
-                ),
-                context.getString(R.string.overlay_checking_screen),
-                stop,
-                onStopTapped,
-            )
-            is HelpSessionState.WaitingForTarget -> CardContent(
-                context.getString(R.string.overlay_waiting_title),
-                context.getString(R.string.overlay_waiting_body),
-                stop,
-                onStopTapped,
+    private fun targetOf(state: HelpSessionState): ScreenBounds? = when (state) {
+        is HelpSessionState.Guiding -> state.targetBounds
+        is HelpSessionState.Automating -> state.targetBounds
+        else -> null
+    }
+
+    private fun assistingCard(state: Assisting): CardContent = when (state) {
+        is HelpSessionState.Guiding -> CardContent(
+            label = stepLabel(state.plan) ?: context.getString(R.string.overlay_guide_label),
+            title = state.title,
+            body = state.body,
+            bottomAction = CardAction(context.getString(R.string.overlay_guide_stop), onStopTapped),
+            bottomIsLink = true,
+        )
+        is HelpSessionState.Automating -> {
+            val plan = state.plan
+            val currentLabel = plan?.labels?.getOrNull(plan.currentIndex)
+            CardContent(
+                label = context.getString(R.string.overlay_automating_label),
+                title = currentLabel?.let { context.getString(R.string.overlay_step_current, it) }
+                    ?: state.description,
+                checklist = plan?.let { p ->
+                    p.labels.mapIndexed { index, text ->
+                        ChecklistRow(
+                            text,
+                            when {
+                                index < p.currentIndex -> StepStatus.DONE
+                                index == p.currentIndex -> StepStatus.CURRENT
+                                else -> StepStatus.TODO
+                            },
+                        )
+                    }
+                },
+                trailingAction = CardAction(context.getString(R.string.overlay_automating_stop), onStopTapped),
             )
         }
+        is HelpSessionState.Thinking -> if (state.mode == HelpMode.GUIDE) {
+            CardContent(
+                label = context.getString(R.string.overlay_guide_label),
+                title = context.getString(R.string.overlay_checking_screen),
+                bottomAction = CardAction(context.getString(R.string.overlay_guide_stop), onStopTapped),
+                bottomIsLink = true,
+            )
+        } else {
+            CardContent(
+                label = context.getString(R.string.overlay_automating_label),
+                title = context.getString(R.string.overlay_checking_screen),
+                trailingAction = CardAction(context.getString(R.string.overlay_automating_stop), onStopTapped),
+            )
+        }
+        is HelpSessionState.WaitingForTarget -> CardContent(
+            label = context.getString(
+                if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,
+            ),
+            title = context.getString(R.string.overlay_waiting_title),
+            body = context.getString(R.string.overlay_waiting_body),
+            bottomAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
+            bottomIsLink = true,
+        )
+    }
+
+    private fun stepLabel(plan: StepPlan?): String? = plan?.let {
+        context.getString(R.string.overlay_step_label, it.currentIndex + 1, it.labels.size)
     }
 
     private fun resultCard(state: Finished): CardContent {
-        val confirm = context.getString(R.string.confirm)
+        val confirm = CardAction(context.getString(R.string.confirm), onResultConfirmed)
+        val label = context.getString(R.string.overlay_finished_label)
         return when (state) {
             is HelpSessionState.Completed -> CardContent(
-                context.getString(R.string.result_completed_title),
-                state.message,
-                confirm,
-                onResultConfirmed,
+                label = label,
+                title = context.getString(R.string.result_completed_title),
+                body = state.message,
+                bottomAction = confirm,
             )
             is HelpSessionState.Stopped -> CardContent(
-                context.getString(R.string.result_stopped_title),
-                context.getString(R.string.result_stopped_body),
-                confirm,
-                onResultConfirmed,
+                label = label,
+                title = context.getString(R.string.result_stopped_title),
+                body = context.getString(R.string.result_stopped_body),
+                bottomAction = confirm,
             )
             is HelpSessionState.Failed -> CardContent(
-                context.getString(R.string.result_failed_title),
-                state.detail ?: context.getString(failureMessage(state.reason)),
-                confirm,
-                onResultConfirmed,
+                label = label,
+                title = context.getString(R.string.result_failed_title),
+                body = state.detail ?: context.getString(failureMessage(state.reason)),
+                bottomAction = confirm,
             )
         }
     }
 
-    private fun showHelpButton() {
-        if (helpButton != null) return
-        val size = dp(72)
-        val button = TextView(context).apply {
-            text = context.getString(R.string.overlay_help_letter)
+    private fun showHelpButton(onSupportedScreen: Boolean) {
+        val view = helpButton ?: createHelpButton()
+        view.supported = onSupportedScreen
+        if (onSupportedScreen && !hintShown) {
+            hintShown = true
+            showHint(view)
+        } else if (!onSupportedScreen) {
+            hintShown = false
+            removeHintWindow()
+        }
+    }
+
+    private fun createHelpButton(): HelpButtonView {
+        val view = HelpButtonView(context).apply {
             contentDescription = context.getString(R.string.overlay_help_description)
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 36f)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(BRAND_COLOR)
-                setStroke(dp(3), Color.WHITE)
-            }
-            elevation = dp(6).toFloat()
             setOnClickListener { onHelpTapped() }
         }
+        val screen = screenSize()
+        val size = view.windowSizePx
         val params = overlayParams(size, size, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = dp(12)
+            gravity = Gravity.TOP or Gravity.START
+            x = helpX ?: (screen.x - size - dp(8))
+            y = helpY ?: (screen.y * 0.66f).toInt()
         }
-        windowManager.addView(button, params)
-        helpButton = button
+        attachDrag(view, params)
+        windowManager.addView(view, params)
+        helpButton = view
+        helpParams = params
+        return view
+    }
+
+    /** 끌면 옮기고, 놓으면 가까운 가장자리에 붙는다. 움직이지 않은 터치는 클릭으로 처리한다. */
+    private fun attachDrag(view: View, params: WindowManager.LayoutParams) {
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        view.setOnTouchListener { touched, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    snapAnimator?.cancel()
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
+                        dragging = true
+                        removeHintWindow()
+                    }
+                    if (dragging) {
+                        val screen = screenSize()
+                        params.x = (startX + dx).toInt().coerceIn(0, screen.x - touched.width)
+                        params.y = (startY + dy).toInt().coerceIn(0, screen.y - touched.height)
+                        windowManager.updateViewLayout(touched, params)
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) snapToEdge(touched, params, animate = true) else touched.performClick()
+                }
+                MotionEvent.ACTION_CANCEL -> if (dragging) snapToEdge(touched, params, animate = true)
+            }
+            true
+        }
+    }
+
+    private fun snapToEdge(view: View, params: WindowManager.LayoutParams, animate: Boolean) {
+        val screen = screenSize()
+        val width = if (view.width > 0) view.width else params.width
+        val target = if (params.x + width / 2 < screen.x / 2) dp(8) else screen.x - width - dp(8)
+        params.y = params.y.coerceIn(0, (screen.y - width).coerceAtLeast(0))
+        helpY = params.y
+        helpX = target
+        snapAnimator?.cancel()
+        if (!animate) {
+            params.x = target
+            windowManager.updateViewLayout(view, params)
+            return
+        }
+        snapAnimator = ValueAnimator.ofInt(params.x, target).apply {
+            duration = 350
+            addUpdateListener {
+                if (view.isAttachedToWindow) {
+                    params.x = it.animatedValue as Int
+                    windowManager.updateViewLayout(view, params)
+                }
+            }
+            start()
+        }
     }
 
     private fun removeHelpButton() {
+        snapAnimator?.cancel()
+        snapAnimator = null
+        helpParams?.let {
+            helpX = it.x
+            helpY = it.y
+        }
         helpButton?.let(windowManager::removeView)
         helpButton = null
+        helpParams = null
+        removeHintWindow()
     }
 
-    /** 대상 크기만 덮는 비터치 창이므로 대상 앱의 입력을 막지 않는다. */
-    private fun showHighlight(bounds: ScreenBounds, automating: Boolean) {
-        val inset = dp(6)
-        val params = overlayParams(
-            bounds.right - bounds.left + inset * 2,
-            bounds.bottom - bounds.top + inset * 2,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+    private fun showHint(button: HelpButtonView) {
+        removeHintWindow()
+        val params = helpParams ?: return
+        val onRight = params.x + button.windowSizePx / 2 > screenSize().x / 2
+        val view = OverlayViews.hint(context, context.getString(R.string.overlay_supported_hint))
+        val hintParams = overlayParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = bounds.left - inset
-            y = bounds.top - inset
+            gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START
+            x = if (onRight) screenSize().x - params.x + dp(4) else params.x + button.windowSizePx + dp(4)
+            y = params.y + button.windowSizePx / 2 - dp(24)
         }
-        val color = if (automating) AUTOMATE_COLOR else GUIDE_COLOR
-        val existing = highlight as? HighlightView
-        if (existing != null) {
-            existing.setStroke(dp(4).toFloat(), color)
-            windowManager.updateViewLayout(existing, params)
-        } else {
-            val view = HighlightView(context).apply {
-                setStroke(dp(4).toFloat(), color)
-            }
-            windowManager.addView(view, params)
-            highlight = view
-        }
+        windowManager.addView(view, hintParams)
+        hint = view
+        handler.postDelayed(removeHint, HINT_MILLIS)
     }
 
-    private fun removeHighlight() {
-        highlight?.let(windowManager::removeView)
-        highlight = null
+    private fun removeHintWindow() {
+        handler.removeCallbacks(removeHint)
+        hint?.let(windowManager::removeView)
+        hint = null
+    }
+
+    /** 터치를 받지 않는 전체 화면 창이라 어두운 영역 아래의 대상 앱 입력을 막지 않는다. */
+    private fun showSpotlight(state: Assisting) {
+        val view = spotlight ?: SpotlightView(context).also { created ->
+            val params = overlayParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+            }
+            windowManager.addView(created, params)
+            spotlight = created
+            // 카드가 강조의 어두운 막 아래로 들어가지 않게 위로 다시 올린다.
+            cardFrame?.let { frame ->
+                val cardParams = frame.layoutParams
+                windowManager.removeView(frame)
+                windowManager.addView(frame, cardParams)
+            }
+        }
+        view.setTarget(targetOf(state), automating = state.mode == HelpMode.AUTOMATE)
+    }
+
+    private fun removeSpotlight() {
+        spotlight?.let(windowManager::removeView)
+        spotlight = null
     }
 
     private fun showCard(content: CardContent, target: ScreenBounds?) {
-        val screenHeight = context.resources.displayMetrics.heightPixels
-        val atTop = target != null && (target.top + target.bottom) / 2 > screenHeight / 2
+        val atTop = target != null && (target.top + target.bottom) / 2 > screenSize().y / 2
         val params = overlayParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         ).apply {
             gravity = if (atTop) Gravity.TOP else Gravity.BOTTOM
-            y = dp(16)
+            y = if (atTop) dp(48 - CARD_SHADOW_DP) else dp(24 - CARD_SHADOW_DP)
         }
         val existing = card
-        if (existing != null) {
+        val frame = cardFrame
+        if (existing != null && frame != null) {
             existing.bind(content)
-            windowManager.updateViewLayout(existing.root, params)
+            windowManager.updateViewLayout(frame, params)
         } else {
-            val created = OverlayCard(context, ::dp).also { it.bind(content) }
-            windowManager.addView(created.root, params)
+            val created = OverlayCard(context).also { it.bind(content) }
+            val createdFrame = FrameLayout(context).apply {
+                // 그림자가 창 경계에서 네모나게 잘리지 않도록 여백을 둔다.
+                setPadding(dp(12), dp(CARD_SHADOW_DP), dp(12), dp(CARD_SHADOW_DP))
+                clipToPadding = false
+                addView(created.root)
+            }
+            windowManager.addView(createdFrame, params)
             card = created
+            cardFrame = createdFrame
         }
     }
 
     private fun removeCard() {
-        card?.let { windowManager.removeView(it.root) }
+        cardFrame?.let(windowManager::removeView)
+        cardFrame = null
         card = null
+    }
+
+    private fun showStoppedToast() {
+        if (toast != null) return
+        val view = OverlayViews.toast(context, context.getString(R.string.overlay_stopped_toast))
+        val params = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        ).apply {
+            gravity = Gravity.BOTTOM
+            y = dp(110)
+        }
+        windowManager.addView(view, params)
+        toast = view
+        handler.postDelayed(finishStopped, TOAST_MILLIS)
+    }
+
+    private fun removeToast() {
+        toast?.let(windowManager::removeView)
+        toast = null
     }
 
     private fun overlayParams(width: Int, height: Int, flags: Int) = WindowManager.LayoutParams(
@@ -217,80 +420,16 @@ class OverlayController(
         PixelFormat.TRANSLUCENT,
     )
 
-    private fun dp(value: Int): Int = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP,
-        value.toFloat(),
-        context.resources.displayMetrics,
-    ).toInt()
+    private fun screenSize(): Point {
+        val metrics = context.resources.displayMetrics
+        return Point(metrics.widthPixels, metrics.heightPixels)
+    }
+
+    private fun dp(value: Int): Int = (value * density).toInt()
 
     private companion object {
-        const val BRAND_COLOR = 0xFF1B4FE0.toInt()
-        const val GUIDE_COLOR = 0xFF0B7BC0.toInt()
-        const val AUTOMATE_COLOR = 0xFFD9480F.toInt()
-    }
-}
-
-private data class CardContent(
-    val title: String,
-    val body: String,
-    val actionLabel: String,
-    val onAction: () -> Unit,
-)
-
-private class OverlayCard(context: Context, dp: (Int) -> Int) {
-    private val title = TextView(context).apply {
-        setTextColor(0xFF121826.toInt())
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-    }
-    private val body = TextView(context).apply {
-        setTextColor(0xFF3F4857.toInt())
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        setPadding(0, dp(8), 0, dp(12))
-    }
-    private val action = Button(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        minHeight = dp(56)
-    }
-
-    val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(16), dp(20), dp(16))
-        background = GradientDrawable().apply {
-            setColor(0xFFF6F8FC.toInt())
-            cornerRadius = dp(24).toFloat()
-        }
-        elevation = dp(8).toFloat()
-        addView(title)
-        addView(body)
-        addView(action)
-    }
-
-    fun bind(content: CardContent) {
-        title.text = content.title
-        body.text = content.body
-        action.text = content.actionLabel
-        action.setOnClickListener { content.onAction() }
-    }
-}
-
-private class HighlightView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
-    fun setStroke(width: Float, color: Int) {
-        paint.strokeWidth = width
-        paint.color = color
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val half = paint.strokeWidth / 2
-        canvas.drawRoundRect(half, half, width - half, height - half, half * 4, half * 4, paint)
+        const val HINT_MILLIS = 4_200L
+        const val TOAST_MILLIS = 2_800L
+        const val CARD_SHADOW_DP = 20
     }
 }

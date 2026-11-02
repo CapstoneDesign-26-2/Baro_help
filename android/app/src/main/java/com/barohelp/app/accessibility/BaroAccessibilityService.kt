@@ -38,7 +38,9 @@ class BaroAccessibilityService : AccessibilityService() {
             onHelpTapped = {
                 session.begin()
                 startActivity(
-                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(MainActivity.EXTRA_FROM_OVERLAY, true),
                 )
             },
             onStopTapped = session::stop,
@@ -50,8 +52,15 @@ class BaroAccessibilityService : AccessibilityService() {
         val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = serviceScope
         serviceScope.launch {
-            combine(session.state, container.appForeground) { state, foreground -> state to foreground }
-                .collect { (state, foreground) -> controller.render(state, foreground) }
+            combine(
+                session.state,
+                container.appForeground,
+                container.screenGateway.observation.map { it != null }.distinctUntilChanged(),
+            ) { state, foreground, supported -> Triple(state, foreground, supported) }
+                .collect { (state, foreground, supported) ->
+                    controller.render(state, foreground, supported)
+                    scheduleRefresh()
+                }
         }
         serviceScope.launch {
             session.state
@@ -68,17 +77,12 @@ class BaroAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            container.screenGateway.onWindowStateChanged(
-                event.packageName?.toString(),
-                event.className?.toString(),
-            )
-        }
         scheduleRefresh()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        overlay?.onConfigurationChanged()
         scheduleRefresh()
     }
 

@@ -2,8 +2,10 @@ package com.barohelp.app
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -38,14 +40,18 @@ class HelpFlowTest {
     }
 
     @Test
-    fun 글_요청은_질문과_확인을_거쳐_모드_선택에_도달한다() {
+    fun 글_요청은_이해_확인과_질문을_거쳐_모드_선택에_도달한다() {
         click(string(R.string.start_help))
-        rule.onNode(hasText(string(R.string.write_request))).performTextInput("부산 표 찾아 줘")
+        typeRequest("부산 표 찾아 줘")
         click(string(R.string.send_request))
 
-        waitFor("둘이")
-        click("둘이")
         waitFor(string(R.string.confirm_yes))
+        click(string(R.string.confirm_yes))
+        waitFor("오전")
+        click("오전")
+        waitFor("둘이 가요")
+        click("둘이 가요")
+        waitFor(string(R.string.plan_title))
         click(string(R.string.confirm_yes))
 
         waitFor(string(R.string.choose_mode_title))
@@ -65,17 +71,26 @@ class HelpFlowTest {
     @Test
     fun 대체_음성은_부분_결과_뒤_요청으로_이어진다() {
         click(string(R.string.start_help))
-        click(string(R.string.speak_request))
+        // 마이크 버튼은 설명으로 찾는다. 아래 글자는 버튼이 아닌 표시용이다.
+        rule.onNodeWithContentDescription(string(R.string.speak_request)).performScrollTo().performClick()
+        rule.waitForIdle()
         waitFor(string(R.string.finish_speaking))
         click(string(R.string.finish_speaking))
-        waitFor("둘이")
+        waitFor(string(R.string.understood_label))
+    }
+
+    @Test
+    fun 예시_문장으로_요청할_수_있다() {
+        click(string(R.string.start_help))
+        click(app.getString(R.string.request_example_label, string(R.string.request_example)))
+        waitFor(string(R.string.understood_label))
     }
 
     @Test
     fun 실패_시나리오는_이유와_확인_버튼을_보여준다() {
         rule.runOnUiThread { app.container.devTools?.scenario?.value = DevScenario.FAILURE }
         click(string(R.string.start_help))
-        rule.onNode(hasText(string(R.string.write_request))).performTextInput("요청")
+        typeRequest("요청")
         click(string(R.string.send_request))
 
         waitFor(string(R.string.result_failed_title))
@@ -85,24 +100,24 @@ class HelpFlowTest {
     }
 
     @Test
-    fun 그만하기는_세션을_중단한다() {
+    fun 닫기는_진행을_버리고_입력_글도_남기지_않는다() {
         rule.runOnUiThread { app.container.devTools?.scenario?.value = DevScenario.DELAY }
         click(string(R.string.start_help))
-        rule.onNode(hasText(string(R.string.write_request))).performTextInput("요청")
+        typeRequest("요청 글")
         click(string(R.string.send_request))
         waitFor(string(R.string.understanding_title))
-        click(string(R.string.stop_help))
+        click(string(R.string.panel_close))
 
-        waitFor(string(R.string.result_stopped_title))
-        assertEquals(
-            HelpSessionState.Stopped(duringAssistance = false),
-            app.container.session.state.value,
-        )
+        rule.waitForIdle()
+        assertEquals(HelpSessionState.Idle, app.container.session.state.value)
 
-        // 지난 요청 글이 다음 세션의 입력에 남지 않는다.
-        click(string(R.string.confirm))
         click(string(R.string.start_help))
-        rule.onAllNodes(hasText("요청")).assertCountEquals(0)
+        rule.onAllNodes(hasText("요청 글")).assertCountEquals(0)
+    }
+
+    private fun typeRequest(text: String) {
+        rule.onNode(hasSetTextAction()).performTextInput(text)
+        rule.waitForIdle()
     }
 
     private fun string(id: Int): String = app.getString(id)

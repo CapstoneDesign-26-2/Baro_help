@@ -1,7 +1,6 @@
 package com.barohelp.app
 
 import android.content.Context
-import com.barohelp.app.accessibility.ScreenTarget
 import com.barohelp.app.model.AssistantEngine
 import com.barohelp.app.perception.OcrEngine
 import com.barohelp.app.speech.SpeechRecognitionEngine
@@ -12,7 +11,8 @@ class AppComponents(
     val speech: SpeechRecognitionEngine,
     val ocr: OcrEngine,
     val assistant: AssistantEngine,
-    val targets: List<ScreenTarget>,
+    /** 도움을 허용한 앱 패키지. */
+    val targets: Set<String>,
     val devTools: DevTools?,
 )
 

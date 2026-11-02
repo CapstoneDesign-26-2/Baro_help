@@ -33,34 +33,59 @@ class FakeEnginesTest {
     private val assistant = FakeAssistantEngine(scenario)
 
     @Test
-    fun `대체 AI는 조건이 없으면 묻고 있으면 확인을 요청한다`() = runTest {
-        assertTrue(reply(answers = emptyList()) is AssistantReply.Clarify)
-        assertTrue(reply(answers = listOf(QuestionAnswer("q", "둘이"))) is AssistantReply.ConfirmGoal)
+    fun `대체 AI는 이해 확인 뒤 두 조건을 묻고 진행 내용을 확인한다`() = runTest {
+        assertTrue(reply(emptyList(), goalConfirmed = false) is AssistantReply.ConfirmGoal)
+
+        val first = reply(emptyList()) as AssistantReply.Clarify
+        assertEquals(1 to 2, first.position to first.total)
+
+        val second = reply(listOf(QuestionAnswer(first.question, "오전"))) as AssistantReply.Clarify
+        assertEquals(2 to 2, second.position to second.total)
+
+        assertTrue(reply(ANSWERS) is AssistantReply.ConfirmPlan)
     }
 
     @Test
     fun `대체 AI는 테스트 화면 관찰값으로 다음 단계를 고른다`() = runTest {
-        val answers = listOf(QuestionAnswer("q", "둘이"))
-        val base = listOf(TestTargetLabels.destination(null), TestTargetLabels.passengers(1))
-        assertEquals(TargetRef("부산"), (step(base, answers) as AssistantReply.ActionStep).target)
-
-        val destination = listOf(TestTargetLabels.destination("부산"), TestTargetLabels.passengers(1))
-        assertEquals(
-            TargetRef(TestTargetLabels.ADD_PASSENGER),
-            (step(destination, answers) as AssistantReply.ActionStep).target,
+        fun screen(destination: String?, departure: String?, passengers: Int) = listOf(
+            TestTargetLabels.destination(destination),
+            TestTargetLabels.departure(departure),
+            TestTargetLabels.passengers(passengers),
         )
 
-        val ready = listOf(TestTargetLabels.destination("부산"), TestTargetLabels.passengers(2))
-        assertEquals(TargetRef(TestTargetLabels.SEARCH), (step(ready, answers) as AssistantReply.ActionStep).target)
+        val start = step(screen(null, null, 1)) as AssistantReply.ActionStep
+        assertEquals(TargetRef("부산"), start.target)
+        assertEquals(0, start.plan?.currentIndex)
 
-        assertTrue(step(listOf(TestTargetLabels.RESULT), answers) is AssistantReply.Finished)
-        assertTrue(step(listOf("다른 화면"), answers) is AssistantReply.Unsupported)
+        assertEquals(TargetRef("오전"), (step(screen("부산", null, 1)) as AssistantReply.ActionStep).target)
+        assertEquals(
+            TargetRef(TestTargetLabels.ADD_PASSENGER),
+            (step(screen("부산", "오전", 1)) as AssistantReply.ActionStep).target,
+        )
+        assertEquals(TargetRef(TestTargetLabels.SEARCH), (step(screen("부산", "오전", 2)) as AssistantReply.ActionStep).target)
+
+        assertTrue(step(listOf(TestTargetLabels.RESULT)) is AssistantReply.Finished)
+        assertTrue(step(listOf("다른 화면")) is AssistantReply.Unsupported)
+    }
+
+    @Test
+    fun `잘 모르겠어요는 첫 시간대로 진행한다`() = runTest {
+        val answers = listOf(
+            QuestionAnswer("몇 시쯤 출발하실 건가요?", "잘 모르겠어요 (아침 일찍으로)"),
+            QuestionAnswer("몇 분이 가세요?", "혼자 가요"),
+        )
+        val result = reply(
+            answers,
+            HelpMode.AUTOMATE,
+            observation(TestTargetLabels.destination("부산"), TestTargetLabels.passengers(1)),
+        ) as AssistantReply.ActionStep
+        assertEquals(TargetRef("아침 일찍"), result.target)
     }
 
     @Test
     fun `안내 모드에서는 안내 제안을 돌려준다`() = runTest {
         val result = reply(
-            answers = listOf(QuestionAnswer("q", "혼자")),
+            answers = ANSWERS,
             mode = HelpMode.GUIDE,
             observation = observation(TestTargetLabels.destination(null), TestTargetLabels.passengers(1)),
         )
@@ -127,25 +152,34 @@ class FakeEnginesTest {
         assertEquals(EngineResult.Failure(EngineError.FAILED), engine.recognize(image))
     }
 
-    private suspend fun step(labels: List<String>, answers: List<QuestionAnswer>): AssistantReply =
-        reply(answers, HelpMode.AUTOMATE, observation(*labels.toTypedArray()))
+    private suspend fun step(labels: List<String>): AssistantReply =
+        reply(ANSWERS, HelpMode.AUTOMATE, observation(*labels.toTypedArray()))
 
     private suspend fun reply(
         answers: List<QuestionAnswer>,
         mode: HelpMode? = null,
         observation: ScreenObservation? = null,
+        goalConfirmed: Boolean = true,
     ): AssistantReply =
-        (assistant.respond(request(answers, mode, observation)) as EngineResult.Success).value
+        (assistant.respond(request(answers, mode, observation, goalConfirmed)) as EngineResult.Success).value
 
     private fun request(
         answers: List<QuestionAnswer>,
         mode: HelpMode? = null,
         observation: ScreenObservation? = null,
-    ) = AssistantRequest(1, 1, "요청", answers, mode, emptySet(), observation)
+        goalConfirmed: Boolean = true,
+    ) = AssistantRequest(1, 1, "요청", answers, goalConfirmed, mode, emptySet(), observation)
 
     private fun observation(vararg labels: String) = ScreenObservation(
         version = 1,
         packageName = "test",
         nodes = labels.map { ObservedNode(it, null, false, true, ScreenBounds(0, 0, 1, 1)) },
     )
+
+    private companion object {
+        val ANSWERS = listOf(
+            QuestionAnswer("몇 시쯤 출발하실 건가요?", "오전"),
+            QuestionAnswer("몇 분이 가세요?", "둘이 가요"),
+        )
+    }
 }

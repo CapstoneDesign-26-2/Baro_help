@@ -20,18 +20,18 @@
 |---|---|
 | 앱 구성·수동 주입 | `main/.../BaroHelpApplication.kt`: `AppContainer`; `AppComponents.kt`: `AppComponents`, `DevTools`, `DevScenario` |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt` |
-| 앱 화면(시작·설정·입력·질문·확인·모드·결과) | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `SessionScreen`, `failureMessage` |
+| 앱 화면(시작·설정·패널의 입력·질문·확인·모드·결과) | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `PanelFrame`, `PanelContent`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 화면 전용 상태 | `main/.../ui/HelpViewModel.kt`: `HelpViewModel` |
-| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `ask`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
-| AI 연결 계약(초안) | `main/.../model/AssistantEngine.kt`: `AssistantEngine`, `AssistantRequest`, `AssistantReply`, `ExpectedChange` |
+| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `confirmGoal`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `ask`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
+| AI 연결 계약(초안) | `main/.../model/AssistantEngine.kt`: `AssistantEngine`, `AssistantRequest`, `AssistantReply`, `StepPlan`, `ExpectedChange` |
 | STT 연결 계약 | `main/.../speech/SpeechRecognitionEngine.kt`: `SpeechRecognitionEngine`, `SpeechRecognition`, `SpeechEvent` |
 | OCR 연결 계약(세션 미연결) | `main/.../perception/OcrEngine.kt`: `OcrEngine`, `OcrImage`, `OcrResult` |
 | 화면 관찰값·대상 찾기 | `main/.../perception/ScreenObservation.kt`: `ScreenObservation.findUnique`, `TargetRef` |
 | 엔진 공통 결과 | `main/.../engine/EngineResult.kt`: `EngineResult`, `EngineError` |
 | 세션의 화면 경계 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `ScreenCommand`, `DispatchResult` |
-| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `perform`, `activeTargetRoot`, `ScreenTarget` |
+| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `perform`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
-| B 버튼·강조·안내 카드 창 | `main/.../overlay/OverlayController.kt`: `OverlayController.render`, `removeAll` |
+| B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `OverlayController.render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
 | 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeAssistantEngine`, `FakeSpeechRecognitionEngine`, `FakeOcrEngine` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |

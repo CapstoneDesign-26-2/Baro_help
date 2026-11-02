@@ -65,7 +65,7 @@
 
 ## 앱 기반 도입과 미결정 기술
 
-본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 상태는 ViewModel + StateFlow, 도움 세션은 프로세스 수명의 별도 소유자, 구성은 수동 주입이다. 오버레이는 `TYPE_ACCESSIBILITY_OVERLAY`와 View로 구현했다. 음성·OCR·AI는 연결 계약과 대체 구현만 있고, 계약은 모델 담당자와 합의 전의 초안이다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
+본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 상태는 ViewModel + StateFlow, 도움 세션은 프로세스 수명의 별도 소유자, 구성은 수동 주입이다. 오버레이는 `TYPE_ACCESSIBILITY_OVERLAY`와 View로 구현했다. 앱 패널은 투명 Activity로 현재 화면 위에 띄운다. 번들 폰트 없이 시스템 글꼴을 쓰고 밝은 화면만 지원한다. 음성·OCR·AI는 연결 계약과 대체 구현만 있고, 계약은 모델 담당자와 합의 전의 초안이다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
 
 초기 버전은 AGP 9.5.0 / Gradle 9.6.0 / 내장 Kotlin 및 Compose Compiler 2.2.10, Compose BOM 2025.10.01 / Activity Compose 1.11.0이다. API 36 SDK·Build Tools 36.0.0을 사용하고, 확인한 빌드 JVM은 Studio 내장 JBR 25다. Java/Kotlin 바이트코드 타깃은 17이다. 2026-11-02 Lifecycle ViewModel Compose 2.10.0, Coroutines 1.10.2와 테스트용 JUnit 4.13.2, AndroidX Test Runner 1.7.0 / Ext JUnit 1.3.0, Compose UI Test(BOM)를 추가했다. AGP의 [호환 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)와 [내장 Kotlin 안내](https://developer.android.com/build/migrate-to-built-in-kotlin), [Compose BOM](https://developer.android.com/develop/ui/compose/bom)을 참고했다.
 

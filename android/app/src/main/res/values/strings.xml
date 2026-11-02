@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">바로 도움</string>
     <string name="welcome_message">앱 사용이 어려울 때,\n차근차근 함께할게요.</string>
-    <string name="dev_notice">개발용 빌드: 음성·OCR·AI는 실제 기능이 아닌 대체 구현입니다.</string>
+    <string name="dev_notice">개발용 빌드: 음성·AI는 실제 기능이 아닌 대체 구현입니다.</string>
 
     <string name="start_help">도움 요청하기</string>
     <string name="open_settings">설정</string>
@@ -21,23 +21,31 @@
     <string name="dev_scenario_failure">실패</string>
     <string name="dev_scenario_unsupported">지원 불가</string>
 
+    <string name="panel_title">B 도우미</string>
+    <string name="panel_close">닫기</string>
     <string name="input_title">무엇을 도와드릴까요?</string>
-    <string name="input_retry_title">다시 한 번 말씀해 주세요.</string>
+    <string name="input_retry_title">다시 한 번\n말씀해 주세요.</string>
     <string name="speak_request">눌러서 말하기</string>
     <string name="write_request">또는 글로 쓰기</string>
+    <string name="write_placeholder">여기에 써주세요</string>
     <string name="send_request">보내기</string>
-    <string name="listening_title">듣고 있어요. 편하게 말씀하세요.</string>
+    <string name="request_example">부산 가는 표 찾아 줘</string>
+    <string name="request_example_label">예) “%1$s”</string>
+    <string name="listening_title">듣고 있어요. 편하게 말씀하세요</string>
     <string name="finish_speaking">다 말했어요</string>
     <string name="cancel">취소</string>
     <string name="understanding_title">말씀을 이해하는 중이에요</string>
     <string name="understood_label">제가 이해한 내용이에요</string>
     <string name="confirm_yes">네, 맞아요</string>
     <string name="confirm_no">아니에요</string>
+    <string name="question_progress">여쭤볼 것 %1$d가지 중 %2$d번째</string>
+    <string name="plan_title">이렇게 진행하면 될까요?</string>
+    <string name="plan_fix">고칠래요</string>
     <string name="choose_mode_title">어떻게 도와드릴까요?</string>
     <string name="mode_guide">알려주세요</string>
-    <string name="mode_guide_detail">누를 곳을 짚어드려요. 직접 눌러보세요.</string>
+    <string name="mode_guide_detail">누를 곳을 제가 짚어드려요. 직접 하나씩 눌러보세요.</string>
     <string name="mode_automate">대신 해주세요</string>
-    <string name="mode_automate_detail">테스트 화면에서 한 번에 하나씩 대신 눌러드려요.</string>
+    <string name="mode_automate_detail">제가 하나씩 눌러드릴게요. 지금은 테스트 화면에서만 할 수 있어요.</string>
     <string name="assisting_title">도와드리는 중이에요</string>
     <string name="assisting_body">도움을 받는 화면으로 돌아가면 이어서 안내해 드려요.</string>
     <string name="stop_help">그만하기</string>
@@ -45,13 +53,20 @@
 
     <string name="overlay_help_letter">B</string>
     <string name="overlay_help_description">도움 요청하기</string>
-    <string name="overlay_guide_title">알려드리는 중이에요</string>
-    <string name="overlay_automating_title">대신 하고 있어요</string>
-    <string name="overlay_checking_screen">화면을 확인하고 있어요.</string>
+    <string name="overlay_supported_hint">이 앱은 제가 도와드릴 수 있어요</string>
+    <string name="overlay_step_label">%1$d / %2$d단계</string>
+    <string name="overlay_guide_label">알려드리는 중이에요</string>
+    <string name="overlay_guide_stop">안내 그만하기</string>
+    <string name="overlay_automating_label">대신 하고 있어요</string>
+    <string name="overlay_automating_stop">멈추기</string>
+    <string name="overlay_step_current">%1$s 중</string>
+    <string name="overlay_checking_screen">화면을 확인하고 있어요</string>
     <string name="overlay_waiting_title">화면을 기다리고 있어요</string>
     <string name="overlay_waiting_body">도움을 받을 화면을 열어 주세요.</string>
+    <string name="overlay_stopped_toast">멈췄어요. 필요하면 B를 눌러주세요.</string>
+    <string name="overlay_finished_label">안내 끝</string>
 
-    <string name="result_completed_title">다 됐어요</string>
+    <string name="result_completed_title">잘하셨어요! 다 됐어요</string>
     <string name="result_stopped_title">멈췄어요</string>
     <string name="result_stopped_body">필요하면 다시 요청해 주세요.</string>
     <string name="result_failed_title">더 진행하지 못했어요</string>

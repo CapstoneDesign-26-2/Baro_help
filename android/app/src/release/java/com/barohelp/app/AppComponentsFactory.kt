@@ -32,6 +32,6 @@ fun createAppComponents(): AppComponents = AppComponents(
         override suspend fun respond(request: AssistantRequest): EngineResult<AssistantReply> =
             EngineResult.Failure(EngineError.NOT_AVAILABLE)
     },
-    targets = emptyList(),
+    targets = emptySet(),
     devTools = null,
 )

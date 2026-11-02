@@ -11,8 +11,10 @@ import com.barohelp.app.model.AllowedAction
 import com.barohelp.app.model.AssistantEngine
 import com.barohelp.app.model.AssistantReply
 import com.barohelp.app.model.AssistantRequest
+import com.barohelp.app.model.ClarifyOption
 import com.barohelp.app.model.ExpectedChange
 import com.barohelp.app.model.HelpMode
+import com.barohelp.app.model.PlanRow
 import com.barohelp.app.perception.ObservedNode
 import com.barohelp.app.perception.ScreenBounds
 import com.barohelp.app.perception.ScreenObservation
@@ -48,12 +50,12 @@ class HelpSessionControllerTest {
     )
 
     @Test
-    fun `글 요청은 질문과 확인을 거쳐 모드 선택까지 이동한다`() = runTest {
+    fun `글 요청은 이해 확인 질문 조건 확인을 거쳐 모드 선택까지 이동한다`() = runTest {
         val assistant = ScriptedAssistant { request ->
-            if (request.answers.isEmpty()) {
-                AssistantReply.Clarify("몇 분?", listOf("혼자"))
-            } else {
-                AssistantReply.ConfirmGoal("요약")
+            when {
+                !request.goalConfirmed -> AssistantReply.ConfirmGoal("요약", listOf("부산"))
+                request.answers.isEmpty() -> AssistantReply.Clarify("몇 분?", listOf(ONE), "참고", 1, 2)
+                else -> AssistantReply.ConfirmPlan(PLAN)
             }
         }
         val session = controller(assistant)
@@ -61,20 +63,68 @@ class HelpSessionControllerTest {
         session.begin()
         session.submitText("  부산 표  ")
         runCurrent()
-        assertEquals(HelpSessionState.Question("부산 표", "몇 분?", listOf("혼자")), session.state.value)
-
-        session.answerQuestion("혼자")
-        runCurrent()
-        assertEquals(HelpSessionState.ConfirmGoal("부산 표", "요약"), session.state.value)
+        assertEquals(HelpSessionState.ConfirmGoal("부산 표", "요약", listOf("부산")), session.state.value)
 
         session.confirmGoal(true)
+        runCurrent()
+        assertEquals(HelpSessionState.Question("부산 표", "몇 분?", listOf(ONE), "참고", 1, 2), session.state.value)
+
+        session.answerQuestion(ONE.label)
+        runCurrent()
+        assertEquals(HelpSessionState.ConfirmPlan(PLAN), session.state.value)
+
+        session.confirmPlan(true)
         assertEquals(HelpSessionState.ChooseMode("요약"), session.state.value)
-        assertEquals(listOf("혼자"), assistant.requests.last().answers.map { it.answer })
+        assertEquals(listOf(ONE.label), assistant.requests.last().answers.map { it.answer })
+    }
+
+    @Test
+    fun `조건 확인에서 고치면 답을 버리고 질문부터 다시 받는다`() = runTest {
+        val assistant = ScriptedAssistant { request ->
+            when {
+                !request.goalConfirmed -> AssistantReply.ConfirmGoal("요약")
+                request.answers.isEmpty() -> AssistantReply.Clarify("몇 분?", listOf(ONE))
+                else -> AssistantReply.ConfirmPlan(PLAN)
+            }
+        }
+        val session = controller(assistant)
+        session.begin()
+        session.submitText("요청")
+        runCurrent()
+        session.confirmGoal(true)
+        runCurrent()
+        session.answerQuestion(ONE.label)
+        runCurrent()
+
+        session.confirmPlan(false)
+        runCurrent()
+
+        assertTrue(session.state.value is HelpSessionState.Question)
+        assertTrue(assistant.requests.last().answers.isEmpty())
+    }
+
+    @Test
+    fun `확인 순서를 어긴 제안은 멈춘다`() = runTest {
+        val early = controller(ScriptedAssistant { AssistantReply.ConfirmPlan(PLAN) })
+        early.begin()
+        early.submitText("요청")
+        runCurrent()
+        assertEquals(HelpSessionState.Failed(FailureReason.INVALID_PROPOSAL, null, false), early.state.value)
+
+        val repeated = controller(ScriptedAssistant { AssistantReply.ConfirmGoal("요약") })
+        repeated.begin()
+        repeated.submitText("요청")
+        runCurrent()
+        repeated.confirmGoal(true)
+        runCurrent()
+        assertEquals(HelpSessionState.Failed(FailureReason.INVALID_PROPOSAL, null, false), repeated.state.value)
     }
 
     @Test
     fun `빈 글은 제출되지 않고 없는 선택지는 무시한다`() = runTest {
-        val assistant = ScriptedAssistant { AssistantReply.Clarify("몇 분?", listOf("혼자")) }
+        val assistant = ScriptedAssistant { request ->
+            if (request.goalConfirmed) AssistantReply.Clarify("몇 분?", listOf(ONE)) else AssistantReply.ConfirmGoal("요약")
+        }
         val session = controller(assistant)
 
         session.begin()
@@ -83,14 +133,16 @@ class HelpSessionControllerTest {
 
         session.submitText("요청")
         runCurrent()
+        session.confirmGoal(true)
+        runCurrent()
         session.answerQuestion("둘이")
         runCurrent()
         assertTrue(session.state.value is HelpSessionState.Question)
-        assertEquals(1, assistant.requests.size)
+        assertEquals(2, assistant.requests.size)
     }
 
     @Test
-    fun `확인을 거절하면 재입력으로 돌아간다`() = runTest {
+    fun `이해 확인을 거절하면 재입력으로 돌아간다`() = runTest {
         val session = controller(ScriptedAssistant { AssistantReply.ConfirmGoal("요약") })
         session.begin()
         session.submitText("요청")
@@ -530,10 +582,10 @@ class HelpSessionControllerTest {
     ): HelpSessionController {
         val routed = object : AssistantEngine {
             override suspend fun respond(request: AssistantRequest): EngineResult<AssistantReply> =
-                if (request.mode == null) {
-                    EngineResult.Success(AssistantReply.ConfirmGoal("요약"))
-                } else {
-                    assistant.respond(request)
+                when {
+                    request.mode != null -> assistant.respond(request)
+                    request.goalConfirmed -> EngineResult.Success(AssistantReply.ConfirmPlan(PLAN))
+                    else -> EngineResult.Success(AssistantReply.ConfirmGoal("요약"))
                 }
         }
         val session = controller(routed, screen = screen)
@@ -541,6 +593,8 @@ class HelpSessionControllerTest {
         session.submitText("요청")
         runCurrent()
         session.confirmGoal(true)
+        runCurrent()
+        session.confirmPlan(true)
         return session
     }
 
@@ -605,5 +659,7 @@ class HelpSessionControllerTest {
     private companion object {
         val BOUNDS = ScreenBounds(1, 2, 3, 4)
         const val SETTLE_MILLIS = 60_000L
+        val ONE = ClarifyOption("혼자", "1명")
+        val PLAN = listOf(PlanRow("누가", "1명"))
     }
 }

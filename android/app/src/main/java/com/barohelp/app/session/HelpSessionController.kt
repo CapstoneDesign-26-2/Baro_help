@@ -55,6 +55,8 @@ class HelpSessionController(
     private var work: Job? = null
     private var recognition: SpeechRecognition? = null
     private var userRequest = ""
+    private var goalConfirmed = false
+    private var goalSummary = ""
     private val answers = mutableListOf<QuestionAnswer>()
 
     init {
@@ -72,7 +74,7 @@ class HelpSessionController(
         cancelWork()
         sessionId++
         userRequest = ""
-        answers.clear()
+        resetGoal()
         _state.value = HelpSessionState.Input(isRetry = false)
     }
 
@@ -99,23 +101,36 @@ class HelpSessionController(
         val request = text.trim()
         if (request.isEmpty()) return
         userRequest = request
-        answers.clear()
+        resetGoal()
         interpret()
     }
 
     fun answerQuestion(option: String) {
         val current = _state.value as? HelpSessionState.Question ?: return
-        if (option !in current.options) return
+        if (current.options.none { it.label == option }) return
         answers += QuestionAnswer(current.question, option)
         interpret()
     }
 
     fun confirmGoal(confirmed: Boolean) {
         val current = _state.value as? HelpSessionState.ConfirmGoal ?: return
-        _state.value = if (confirmed) {
-            HelpSessionState.ChooseMode(current.summary)
+        if (confirmed) {
+            goalConfirmed = true
+            goalSummary = current.summary
+            interpret()
         } else {
-            HelpSessionState.Input(isRetry = true)
+            _state.value = HelpSessionState.Input(isRetry = true)
+        }
+    }
+
+    /** 거절하면 모은 조건을 버리고 질문부터 다시 받는다. */
+    fun confirmPlan(confirmed: Boolean) {
+        if (_state.value !is HelpSessionState.ConfirmPlan) return
+        if (confirmed) {
+            _state.value = HelpSessionState.ChooseMode(goalSummary)
+        } else {
+            answers.clear()
+            interpret()
         }
     }
 
@@ -143,6 +158,12 @@ class HelpSessionController(
         _state.value = HelpSessionState.Idle
     }
 
+    private fun resetGoal() {
+        answers.clear()
+        goalConfirmed = false
+        goalSummary = ""
+    }
+
     private fun launchWork(block: suspend () -> Unit) {
         cancelWork()
         work = scope.launch { block() }
@@ -162,7 +183,7 @@ class HelpSessionController(
                     is SpeechEvent.Partial -> _state.value = HelpSessionState.Listening(event.text)
                     is SpeechEvent.Final -> {
                         userRequest = event.text.trim()
-                        answers.clear()
+                        resetGoal()
                         recognition = null
                         if (userRequest.isEmpty()) {
                             _state.value = HelpSessionState.Input(isRetry = true)
@@ -188,10 +209,26 @@ class HelpSessionController(
             when (val result = ask(mode = null, observation = null)) {
                 is EngineResult.Failure -> fail(result.error.toFailureReason(), duringAssistance = false)
                 is EngineResult.Success -> when (val reply = result.value) {
-                    is AssistantReply.Clarify ->
-                        _state.value = HelpSessionState.Question(userRequest, reply.question, reply.options)
+                    is AssistantReply.Clarify -> _state.value = HelpSessionState.Question(
+                        userRequest,
+                        reply.question,
+                        reply.options,
+                        reply.note,
+                        reply.position,
+                        reply.total,
+                    )
                     is AssistantReply.ConfirmGoal ->
-                        _state.value = HelpSessionState.ConfirmGoal(userRequest, reply.summary)
+                        if (goalConfirmed) {
+                            fail(FailureReason.INVALID_PROPOSAL, duringAssistance = false)
+                        } else {
+                            _state.value = HelpSessionState.ConfirmGoal(userRequest, reply.summary, reply.emphasized)
+                        }
+                    is AssistantReply.ConfirmPlan ->
+                        if (goalConfirmed) {
+                            _state.value = HelpSessionState.ConfirmPlan(reply.rows)
+                        } else {
+                            fail(FailureReason.INVALID_PROPOSAL, duringAssistance = false)
+                        }
                     is AssistantReply.Unsupported ->
                         fail(FailureReason.UNSUPPORTED_REQUEST, reply.reason, duringAssistance = false)
                     else -> fail(FailureReason.INVALID_PROPOSAL, duringAssistance = false)
@@ -246,7 +283,7 @@ class HelpSessionController(
         while (true) {
             val node = current.findUnique(step.target)
             if (node == null || step.expected.isMetBy(current)) return current
-            _state.value = HelpSessionState.Guiding(step.title, step.body, node.bounds)
+            _state.value = HelpSessionState.Guiding(step.title, step.body, node.bounds, step.plan)
             val changed = screen.observation.first { it?.version != current.version }
             current = changed ?: run {
                 _state.value = HelpSessionState.WaitingForTarget(HelpMode.GUIDE)
@@ -262,7 +299,7 @@ class HelpSessionController(
         // 이미 충족된 조건은 진척을 증명하지 못하므로, 같은 버튼을 반복해 누르지 않도록 제안을 거부한다.
         if (step.expected.isMetBy(base)) return null
         val node = base.findUnique(step.target) ?: return null
-        _state.value = HelpSessionState.Automating(step.description, node.bounds)
+        _state.value = HelpSessionState.Automating(step.description, node.bounds, step.plan)
         delay(timing.actionDelayMillis)
 
         val dispatched = screen.perform(ScreenCommand(step.action, step.target, base.version))
@@ -316,6 +353,7 @@ class HelpSessionController(
                     requestId = id,
                     userRequest = userRequest,
                     answers = answers.toList(),
+                    goalConfirmed = goalConfirmed,
                     mode = mode,
                     allowedActions = setOf(AllowedAction.TAP),
                     observation = observation,

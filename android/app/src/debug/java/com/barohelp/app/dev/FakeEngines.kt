@@ -7,8 +7,11 @@ import com.barohelp.app.model.AllowedAction
 import com.barohelp.app.model.AssistantEngine
 import com.barohelp.app.model.AssistantReply
 import com.barohelp.app.model.AssistantRequest
+import com.barohelp.app.model.ClarifyOption
 import com.barohelp.app.model.ExpectedChange
 import com.barohelp.app.model.HelpMode
+import com.barohelp.app.model.PlanRow
+import com.barohelp.app.model.StepPlan
 import com.barohelp.app.perception.OcrEngine
 import com.barohelp.app.perception.OcrImage
 import com.barohelp.app.perception.OcrResult
@@ -114,9 +117,23 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
     }
 
     private fun interpret(request: AssistantRequest): AssistantReply {
-        val passengers = request.answers.lastOrNull()?.answer
-            ?: return AssistantReply.Clarify(QUESTION, PASSENGER_OPTIONS)
-        return AssistantReply.ConfirmGoal("부산 가는 표를 $passengers 찾고 싶으신 거죠?")
+        if (!request.goalConfirmed) {
+            return AssistantReply.ConfirmGoal(
+                "$DESTINATION 가는 표를 찾고 싶으신 거죠?",
+                emphasized = listOf(DESTINATION, "표"),
+            )
+        }
+        val departure = answerTo(request, DEPARTURE_QUESTION)
+            ?: return AssistantReply.Clarify(DEPARTURE_QUESTION, DEPARTURE_OPTIONS, position = 1, total = 2)
+        val passengers = answerTo(request, PASSENGER_QUESTION)
+            ?: return AssistantReply.Clarify(PASSENGER_QUESTION, PASSENGER_OPTIONS, position = 2, total = 2)
+        return AssistantReply.ConfirmPlan(
+            listOf(
+                PlanRow("언제", "${departureName(departure)} 출발"),
+                PlanRow("어디로", "${DESTINATION}까지"),
+                PlanRow("누가", "${passengerCount(passengers)}명"),
+            ),
+        )
     }
 
     private fun nextStep(request: AssistantRequest, mode: HelpMode): AssistantReply {
@@ -125,9 +142,16 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
         if (observation.hasText(TestTargetLabels.RESULT)) {
             return AssistantReply.Finished("테스트 화면의 조회 결과까지 왔어요.")
         }
-        if (!observation.hasText(TestTargetLabels.passengers(1)) && passengerCount(observation) == null) {
-            return AssistantReply.Unsupported("대체 응답: 테스트 화면이 아니에요.")
-        }
+        val count = observedPassengers(observation)
+            ?: return AssistantReply.Unsupported("대체 응답: 테스트 화면이 아니에요.")
+        val departure = departureName(answerTo(request, DEPARTURE_QUESTION).orEmpty())
+        val wanted = passengerCount(answerTo(request, PASSENGER_QUESTION).orEmpty())
+        val labels = listOf(
+            "도착역 $DESTINATION(으)로 정하기",
+            "출발 시간 $departure(으)로 정하기",
+            "인원 ${wanted}명으로 맞추기",
+            "표 조회하기",
+        )
         if (!observation.hasText(TestTargetLabels.destination(DESTINATION))) {
             return step(
                 mode,
@@ -135,10 +159,19 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
                 "‘$DESTINATION’을 눌러 주세요",
                 "내리실 역을 정하는 버튼이에요.",
                 TestTargetLabels.destination(DESTINATION),
+                StepPlan(labels, 0),
             )
         }
-        val wanted = PASSENGER_OPTIONS.indexOf(request.answers.lastOrNull()?.answer) + 1
-        val count = passengerCount(observation) ?: 1
+        if (!observation.hasText(TestTargetLabels.departure(departure))) {
+            return step(
+                mode,
+                departure,
+                "‘$departure’을 눌러 주세요",
+                "출발할 시간대를 정하는 버튼이에요.",
+                TestTargetLabels.departure(departure),
+                StepPlan(labels, 1),
+            )
+        }
         if (count < wanted) {
             return step(
                 mode,
@@ -146,6 +179,7 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
                 "‘${TestTargetLabels.ADD_PASSENGER}’를 눌러 주세요",
                 "지금 ${count}명이에요. ${wanted}명으로 맞춰요.",
                 TestTargetLabels.passengers(count + 1),
+                StepPlan(labels, 2),
             )
         }
         return step(
@@ -154,6 +188,7 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
             "‘${TestTargetLabels.SEARCH}’를 눌러 주세요",
             "고른 조건으로 표를 찾아요.",
             TestTargetLabels.RESULT,
+            StepPlan(labels, 3),
         )
     }
 
@@ -163,23 +198,45 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
         title: String,
         body: String,
         expectedText: String,
+        plan: StepPlan,
     ): AssistantReply {
         val target = TargetRef(label)
         val expected = ExpectedChange(expectedText)
         return when (mode) {
-            HelpMode.GUIDE -> AssistantReply.GuideStep(target, title, body, expected)
+            HelpMode.GUIDE -> AssistantReply.GuideStep(target, title, body, expected, plan)
             HelpMode.AUTOMATE ->
-                AssistantReply.ActionStep(AllowedAction.TAP, target, "‘$label’ 누르는 중이에요.", expected)
+                AssistantReply.ActionStep(AllowedAction.TAP, target, "‘$label’ 누르는 중이에요.", expected, plan)
         }
     }
 
-    private fun passengerCount(observation: ScreenObservation): Int? =
-        (1..PASSENGER_OPTIONS.size + 1).firstOrNull { observation.hasText(TestTargetLabels.passengers(it)) }
+    private fun answerTo(request: AssistantRequest, question: String): String? =
+        request.answers.lastOrNull { it.question == question }?.answer
+
+    private fun departureName(answer: String): String =
+        answer.takeIf { it in TestTargetLabels.DEPARTURES } ?: TestTargetLabels.DEPARTURES.first()
+
+    private fun passengerCount(answer: String): Int =
+        (PASSENGER_OPTIONS.indexOfFirst { it.label == answer } + 1).coerceAtLeast(1)
+
+    private fun observedPassengers(observation: ScreenObservation): Int? =
+        (1..MAX_PASSENGERS).firstOrNull { observation.hasText(TestTargetLabels.passengers(it)) }
 
     private companion object {
-        const val QUESTION = "몇 분이 가세요?"
+        const val DEPARTURE_QUESTION = "몇 시쯤 출발하실 건가요?"
+        const val PASSENGER_QUESTION = "몇 분이 가세요?"
         const val DESTINATION = "부산"
-        val PASSENGER_OPTIONS = listOf("혼자", "둘이", "셋이")
+        const val MAX_PASSENGERS = 4
+        val DEPARTURE_OPTIONS = listOf(
+            ClarifyOption(TestTargetLabels.DEPARTURES[0], "오전 6시 ~ 9시"),
+            ClarifyOption(TestTargetLabels.DEPARTURES[1], "오전 9시 ~ 12시"),
+            ClarifyOption(TestTargetLabels.DEPARTURES[2], "낮 12시 ~ 저녁 6시"),
+            ClarifyOption("잘 모르겠어요 (아침 일찍으로)", isFallback = true),
+        )
+        val PASSENGER_OPTIONS = listOf(
+            ClarifyOption("혼자 가요", "1명"),
+            ClarifyOption("둘이 가요", "2명"),
+            ClarifyOption("셋이 가요", "3명"),
+        )
     }
 }
 
@@ -189,6 +246,9 @@ object TestTargetLabels {
     const val RESULT = "조회 결과"
     const val RESET = "처음으로"
 
+    val DEPARTURES = listOf("아침 일찍", "오전", "오후")
+
     fun destination(name: String?): String = "도착역: ${name ?: "선택 안 함"}"
+    fun departure(name: String?): String = "출발: ${name ?: "선택 안 함"}"
     fun passengers(count: Int): String = "인원: ${count}명"
 }

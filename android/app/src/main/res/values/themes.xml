@@ -4,4 +4,11 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+
+    <!-- 앱 패널을 현재 화면 위에 띄운다. 시작 화면은 자체 배경을 그린다. -->
+    <style name="Theme.BaroHelp.Panel">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
 </resources>

@@ -18,8 +18,8 @@ class AppContainer(components: AppComponents) {
 
     val devTools: DevTools? = components.devTools
     val ocr = components.ocr
-    val screenGateway = AccessibilityScreenGateway(components.targets)
     val appForeground = MutableStateFlow(false)
+    val screenGateway = AccessibilityScreenGateway(components.targets, appForeground)
     val session = HelpSessionController(
         scope = scope,
         speech = components.speech,

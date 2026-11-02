@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** 화면 전용 상태(입력 중인 글, 설정 화면 여부)만 보관한다. 세션 상태는 컨트롤러가 소유한다. */
-class HelpViewModel(private val container: AppContainer) : ViewModel() {
+class HelpViewModel(container: AppContainer) : ViewModel() {
     private val session = container.session
     private val devTools = container.devTools
 
@@ -49,24 +49,29 @@ class HelpViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun begin() = session.begin()
-
-    fun submitDraft() {
-        session.submitText(_draft.value)
-    }
-
+    fun submitDraft() = session.submitText(_draft.value)
+    fun submitExample(text: String) = session.submitText(text)
     fun startVoice() = session.startVoice()
     fun finishVoice() = session.finishVoice()
     fun cancelVoice() = session.cancelVoice()
     fun answerQuestion(option: String) = session.answerQuestion(option)
     fun confirmGoal(confirmed: Boolean) = session.confirmGoal(confirmed)
+    fun confirmPlan(confirmed: Boolean) = session.confirmPlan(confirmed)
     fun stop() = session.stop()
     fun reset() = session.reset()
 
-    fun chooseMode(mode: HelpMode, context: Context, leaveApp: () -> Unit) {
+    /** 패널을 닫아 진행 중인 요청을 조용히 버린다. */
+    fun close() {
+        session.stop()
+        session.reset()
+    }
+
+    /** 도움을 시작했으면 참을 돌려준다. 개발 빌드는 테스트 화면을 연다. */
+    fun chooseMode(mode: HelpMode, context: Context): Boolean {
         session.chooseMode(mode)
-        if (session.state.value !is HelpSessionState.Assisting) return
-        val openTestTarget = devTools?.openTestTarget
-        if (openTestTarget != null) openTestTarget(context) else leaveApp()
+        if (session.state.value !is HelpSessionState.Assisting) return false
+        devTools?.openTestTarget?.invoke(context)
+        return true
     }
 
     fun openTestTarget(context: Context) {
