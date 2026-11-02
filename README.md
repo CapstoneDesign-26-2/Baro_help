@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱의 초기 프로젝트와 시작 화면이 있다. 요청 입력·접근성·오버레이·음성·OCR·AI는 아직 연결하지 않았다. 첫 지원 앱·MVP·최종 지원 기기는 후속 결정이다. 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
+앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱의 뼈대가 있다. 개발 빌드에서 글/대체 음성 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작한다. 실제 음성 인식·OCR·AI는 연결하지 않았고 개발용 대체 구현을 사용하며, 외부 앱은 도움 대상으로 허용하지 않았다. 첫 지원 앱·MVP·최종 지원 기기는 후속 결정이다. 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
 
 2026-10-30 사용자 결정에 따라 모델 방향은 **Gemma 4 또는 Qwen 3.5**다. 두 후보 중 최종 모델, 정확한 버전·크기·양자화·실행 엔진·지원 기기는 아직 정하지 않았다. 모델의 실행 가능성과 성능을 검증한 상태로 해석하지 않는다.
 
@@ -29,7 +29,7 @@ Android Studio에서 `android/`를 프로젝트로 연다. SDK 경로는 로컬 
 
 ```sh
 cd android
-./gradlew :app:assembleDebug :app:lintDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
 터미널 Java가 설정되지 않았다면 `JAVA_HOME`을 지정한다. macOS의 이 환경에서는 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew :app:assembleDebug`로 실행한다. SDK·에뮬레이터 확인과 설치/실행 명령, 검증 한계는 [검증 지침](docs/projects/baro-help/verification/verification.md)을 따른다.

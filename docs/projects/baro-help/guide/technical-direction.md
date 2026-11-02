@@ -2,7 +2,7 @@
 
 ## 상태 구분
 
-이 문서는 발표 자료의 방향, 사용자 모델 결정, v2 프로토타입과 2026-11-01 본 앱 초기 도입 상태를 구분한다. 구체적인 현재 구현 파일은 코드맵에서 확인한다.
+이 문서는 발표 자료의 방향, 사용자 모델 결정, v2 프로토타입과 본 앱 뼈대(2026-11-01 도입, 2026-11-02 최소 도움 흐름 추가) 상태를 구분한다. 구체적인 현재 구현 파일은 코드맵에서 확인한다.
 
 | 상태 | 의미 |
 |---|---|
@@ -61,13 +61,13 @@
 
 31쪽은 반복 동작·임의 분기·중복 클릭을 보고하며 진척 감지와 사용자 확인의 필요성을 제시한다. 개발 과정에서 현재 화면과 이전 동작의 결과를 어떻게 연결할지, 같은 동작의 반복을 어떻게 제한할지, 언제 사용자에게 판단을 넘길지 구체화해야 한다.
 
-상태 모델·재시도 상한·시간 제한·확인 절차는 아직 설계하지 않았다. 이 문서에서 구현된 제어 장치로 표현하지 않는다.
+2026-11-02 테스트 화면 대상으로 최소 제어를 구현했다. 한 번에 한 동작, 실행 직전 화면 버전·대상 재확인, 새 관찰로 진척 확인, 무진척 시 재시도 없이 중단, 기대 조건이 이미 충족된 제안 거부, 세션 전체 단계 상한이다. 시간·상한 값은 시나리오 계측 전의 임시값이며 외부 앱에서 검증한 제어 장치가 아니다. 사용자 확인 후 수행(결제 전 확인 등)은 아직 없다.
 
 ## 앱 기반 도입과 미결정 기술
 
-본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 상태·세션·접근성·엔진 연결은 후속 작업이다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
+본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 상태는 ViewModel + StateFlow, 도움 세션은 프로세스 수명의 별도 소유자, 구성은 수동 주입이다. 오버레이는 `TYPE_ACCESSIBILITY_OVERLAY`와 View로 구현했다. 음성·OCR·AI는 연결 계약과 대체 구현만 있고, 계약은 모델 담당자와 합의 전의 초안이다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
 
-초기 버전은 AGP 9.5.0 / Gradle 9.6.0 / 내장 Kotlin 및 Compose Compiler 2.2.10, Compose BOM 2025.10.01 / Activity Compose 1.11.0이다. API 36 SDK·Build Tools 36.0.0을 사용하고, 확인한 빌드 JVM은 Studio 내장 JBR 25다. Java/Kotlin 바이트코드 타깃은 17이다. AGP의 [호환 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)와 [내장 Kotlin 안내](https://developer.android.com/build/migrate-to-built-in-kotlin), [Compose BOM](https://developer.android.com/develop/ui/compose/bom)을 참고했다.
+초기 버전은 AGP 9.5.0 / Gradle 9.6.0 / 내장 Kotlin 및 Compose Compiler 2.2.10, Compose BOM 2025.10.01 / Activity Compose 1.11.0이다. API 36 SDK·Build Tools 36.0.0을 사용하고, 확인한 빌드 JVM은 Studio 내장 JBR 25다. Java/Kotlin 바이트코드 타깃은 17이다. 2026-11-02 Lifecycle ViewModel Compose 2.10.0, Coroutines 1.10.2와 테스트용 JUnit 4.13.2, AndroidX Test Runner 1.7.0 / Ext JUnit 1.3.0, Compose UI Test(BOM)를 추가했다. AGP의 [호환 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)와 [내장 Kotlin 안내](https://developer.android.com/build/migrate-to-built-in-kotlin), [Compose BOM](https://developer.android.com/develop/ui/compose/bom)을 참고했다.
 
 첫 Lint 실행에서 Lifecycle 검사기가 API 호환 문제로 제외되는 것을 확인했다. Activity/Compose 전체를 새 SDK 요구 버전으로 올리는 대신, 이미 사용하는 전이 의존성 `lifecycle-runtime-android`를 2.10.0으로 맞추는 제약을 추가했다. [Activity 릴리스 안내](https://developer.android.com/jetpack/androidx/releases/activity#1.14.0-alpha03)에 AGP 9.5의 검사기 호환 조건이 명시돼 있다. 새 화면 상태 계층을 도입한 변경은 아니다.
 

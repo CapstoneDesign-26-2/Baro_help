@@ -2,4 +2,72 @@
 <resources>
     <string name="app_name">바로 도움</string>
     <string name="welcome_message">앱 사용이 어려울 때,\n차근차근 함께할게요.</string>
+    <string name="dev_notice">개발용 빌드: 음성·OCR·AI는 실제 기능이 아닌 대체 구현입니다.</string>
+
+    <string name="start_help">도움 요청하기</string>
+    <string name="open_settings">설정</string>
+    <string name="open_test_target">테스트 화면 열기</string>
+    <string name="service_connected">화면 도움 기능이 켜져 있어요.</string>
+    <string name="service_disconnected">화면 도움 기능이 꺼져 있어요.</string>
+
+    <string name="settings_title">설정</string>
+    <string name="accessibility_explanation">화면을 함께 보고 누를 곳을 짚어드리려면 접근성 설정에서 ‘바로 도움’을 켜야 해요. 끄면 화면 안내와 대신 누르기만 쓸 수 없어요.</string>
+    <string name="open_accessibility_settings">접근성 설정 열기</string>
+    <string name="back">돌아가기</string>
+    <string name="dev_scenario_title">개발용 대체 응답</string>
+    <string name="dev_scenario_success">바로 성공</string>
+    <string name="dev_scenario_delay">3초 지연 후 성공</string>
+    <string name="dev_scenario_timeout">시간 초과</string>
+    <string name="dev_scenario_failure">실패</string>
+    <string name="dev_scenario_unsupported">지원 불가</string>
+
+    <string name="input_title">무엇을 도와드릴까요?</string>
+    <string name="input_retry_title">다시 한 번 말씀해 주세요.</string>
+    <string name="speak_request">눌러서 말하기</string>
+    <string name="write_request">또는 글로 쓰기</string>
+    <string name="send_request">보내기</string>
+    <string name="listening_title">듣고 있어요. 편하게 말씀하세요.</string>
+    <string name="finish_speaking">다 말했어요</string>
+    <string name="cancel">취소</string>
+    <string name="understanding_title">말씀을 이해하는 중이에요</string>
+    <string name="understood_label">제가 이해한 내용이에요</string>
+    <string name="confirm_yes">네, 맞아요</string>
+    <string name="confirm_no">아니에요</string>
+    <string name="choose_mode_title">어떻게 도와드릴까요?</string>
+    <string name="mode_guide">알려주세요</string>
+    <string name="mode_guide_detail">누를 곳을 짚어드려요. 직접 눌러보세요.</string>
+    <string name="mode_automate">대신 해주세요</string>
+    <string name="mode_automate_detail">테스트 화면에서 한 번에 하나씩 대신 눌러드려요.</string>
+    <string name="assisting_title">도와드리는 중이에요</string>
+    <string name="assisting_body">도움을 받는 화면으로 돌아가면 이어서 안내해 드려요.</string>
+    <string name="stop_help">그만하기</string>
+    <string name="confirm">확인</string>
+
+    <string name="overlay_help_letter">B</string>
+    <string name="overlay_help_description">도움 요청하기</string>
+    <string name="overlay_guide_title">알려드리는 중이에요</string>
+    <string name="overlay_automating_title">대신 하고 있어요</string>
+    <string name="overlay_checking_screen">화면을 확인하고 있어요.</string>
+    <string name="overlay_waiting_title">화면을 기다리고 있어요</string>
+    <string name="overlay_waiting_body">도움을 받을 화면을 열어 주세요.</string>
+
+    <string name="result_completed_title">다 됐어요</string>
+    <string name="result_stopped_title">멈췄어요</string>
+    <string name="result_stopped_body">필요하면 다시 요청해 주세요.</string>
+    <string name="result_failed_title">더 진행하지 못했어요</string>
+
+    <string name="failure_engine_not_available">이 기능은 아직 연결되지 않았어요.</string>
+    <string name="failure_engine_timeout">응답이 너무 늦어요. 잠시 뒤 다시 해 주세요.</string>
+    <string name="failure_engine_failed">처리하지 못했어요. 글로 다시 요청해 주세요.</string>
+    <string name="failure_unsupported">아직 도와드릴 수 없는 요청이에요.</string>
+    <string name="failure_invalid_proposal">안전하게 진행할 수 없어 멈췄어요.</string>
+    <string name="failure_accessibility_off">접근성 설정에서 ‘바로 도움’을 먼저 켜 주세요.</string>
+    <string name="failure_service_lost">화면 도움 기능이 꺼져서 멈췄어요.</string>
+    <string name="failure_target_not_available">도움을 받을 화면을 찾지 못했어요.</string>
+    <string name="failure_target_left">도움을 받던 화면을 벗어나서 멈췄어요.</string>
+    <string name="failure_action_rejected">누르지 못해서 멈췄어요. 화면을 확인해 주세요.</string>
+    <string name="failure_no_progress">눌러도 화면이 바뀌지 않아서 멈췄어요.</string>
+    <string name="failure_step_limit">단계가 너무 많아 멈췄어요.</string>
+
+    <string name="accessibility_service_description">다른 앱 위에 도움 버튼을 띄우고, 허용된 화면의 글자와 버튼을 읽어 누를 곳을 안내하거나 요청한 동작을 대신 수행합니다. 읽은 화면 내용은 저장하지 않습니다.</string>
 </resources>

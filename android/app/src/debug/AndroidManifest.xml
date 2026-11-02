@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".dev.TestTargetActivity"
+            android:exported="false"
+            android:label="테스트 화면"
+            android:launchMode="singleTask"
+            android:process=":testtarget"
+            android:taskAffinity="com.barohelp.app.testtarget" />
+    </application>
+</manifest>
