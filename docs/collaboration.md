@@ -7,7 +7,7 @@
 1. 최신 `main`에서 새 브랜치와 **별도 작업 폴더**를 만든다.
 2. 작업하고 `docs/projects/baro-help/verification/verification.md`의 명령으로 검증한다.
 3. 커밋한다. AI는 대상과 메시지를 먼저 제안하고 사람이 승인한 뒤에 커밋한다.
-4. 브랜치를 push하고 PR을 연다. PR 양식은 자동으로 채워진다.
+4. 브랜치를 push하고 PR을 연다. 본문은 `.github/pull_request_template.md`의 항목대로 작성한다. GitHub 웹과 달리 `gh`를 화면 없이 실행하면 양식이 자동으로 채워지지 않으므로 직접 작성한다.
 5. 리뷰가 필요한 PR은 승인을 받고, Squash로 머지한다.
 
 이슈는 며칠 걸리는 일과 바로 고치지 못하는 버그에만 만든다.
