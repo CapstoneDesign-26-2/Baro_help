@@ -50,6 +50,7 @@
 | 절차 원본 | `.agents/skills/*/SKILL.md` |
 | 실제 Codex 발견 상태 조회 | `.agents/hooks/inspect-codex-hooks.mjs` |
 | 회귀 검사 | `.agents/hooks/commit-message.test.mjs`, `.agents/hooks/finish-check.test.mjs` |
+| PR 템플릿 | `.github/pull_request_template.md` |
 
 ## 참고용 웹 프로토타입
 
