@@ -7,6 +7,7 @@
 | 접근성·OCR·모델 후보·안내 방식과 미결정 기술 | [기술 방향](projects/baro-help/guide/technical-direction.md) |
 | 발표 자료의 앱별 실험 관찰과 재검증 한계 | [기술 타당성 관찰](projects/baro-help/reference/feasibility.md) |
 | v2 웹 프로토타입·출처·구현 한계 | [프로토타입](projects/baro-help/reference/prototype/README.md) |
+| 브랜치·PR·리뷰·역할 등 협업 방식 | [협업 방식](collaboration.md) |
 | 개발 하네스 설치·실행·신뢰 | [하네스](harness.md) |
 | 코드 탐색·문서 갱신 매핑 | [코드맵](projects/baro-help/code/baro-help.code.md) |
 | 앱 구조·요청 흐름·안전 장치 설명 | [아키텍처 설명](projects/baro-help/guide/architecture.html) |
