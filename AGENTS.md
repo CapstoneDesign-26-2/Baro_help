@@ -35,6 +35,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 상황 | 읽을 문서 |
 |---|---|
 | 전체 문서 지도 | `docs/README.md` |
+| 브랜치·PR·리뷰·역할 등 협업 방식 | `docs/collaboration.md` |
 | 프로젝트 개요·목적 | `docs/projects/baro-help/guide/overview.md` |
 | 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
 | 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
