@@ -41,6 +41,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
 | 웹 프로토타입·출처·시연 한계 | `docs/projects/baro-help/reference/prototype/README.md` |
 | 과거 FunctionGemma 실험·평가·튜닝 | `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인. main의 현재 제품 계약으로 해석하지 않는다. |
+| 앱 구조 설명 | `docs/projects/baro-help/guide/architecture.html` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |
 | 코드 변경 후 검증 | `docs/projects/baro-help/verification/verification.md` |
@@ -91,7 +92,7 @@ plan·review는 조건이 맞거나 사용자가 `/plan`·`/review`로 부를 �
 - Hook 원본은 `.agents/hooks/finish-check.mjs` 하나이며 모든 하네스가 이 스크립트를 공유한다. 하네스별 설정 파일은 호출만 한다.
 - Hook이 실행되지 않는 환경에서도 위 "코드 작업 절차"의 종료 검사를 수동으로 수행한다.
 
-커밋 분류는 `추가/수정/제거/문서/테스트/설정/개선/리팩터링/버그`를 사용한다. 커밋 제안은 규정 형식의 코드블록으로 제시하고 파일별 본문을 포함한다. 종료 전에 마지막 응답의 형식을 검사한다.
+커밋 제목의 분류는 `Add/Update/Remove/Docs/Test/Config/Improve/Refactor/Fix` 중 하나를 영어로 쓴다(`[Add] 한국어 제목`). 제목 문장과 본문은 한국어로 쓴다. 커밋 제안은 규정 형식의 코드블록으로 제시하고 파일별 본문을 포함한다. 종료 전에 마지막 응답의 형식을 검사한다.
 
 ## 문서 파일명 규칙
 

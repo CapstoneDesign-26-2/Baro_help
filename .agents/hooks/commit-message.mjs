@@ -1,9 +1,14 @@
 // 커밋 제안만 검사한다. 일반 응답은 통과하며, 변경 소유권은 에이전트가 판단한다.
-const TITLE_START = /^\[(?:추가|수정|제거|문서|테스트|설정|개선|리팩터링|버그)\]/;
+const CATEGORIES = ['Add', 'Update', 'Remove', 'Docs', 'Test', 'Config', 'Improve', 'Refactor', 'Fix'];
+const TITLE_START = new RegExp(`^\\[(?:${CATEGORIES.join('|')})\\]`);
+const ANY_TITLE = /^\[[^\]\r\n]+\]/;
+const SECTION_LINE = /^(?:파일 수정|추가|제거)[ \t]*\r?$/m;
 
 export function inspectCommitProposals(message, entries = []) {
   const blocks = [...message.matchAll(/^```[^\n]*\n([\s\S]*?)^```\s*$/gm)]
-    .map((m) => m[1].trim()).filter((s) => TITLE_START.test(s));
+    .map((m) => m[1].trim())
+    // 분류가 틀려도 본문 절이 있으면 커밋 제안으로 보고 검사한다.
+    .filter((s) => TITLE_START.test(s) || (ANY_TITLE.test(s) && SECTION_LINE.test(s)));
   const errors = [];
   const files = [];
   if (!blocks.length) {
@@ -15,6 +20,7 @@ export function inspectCommitProposals(message, entries = []) {
   const changed = new Map(entries.map((e) => [e.path, e.status]));
   for (const [index, block] of blocks.entries()) {
     const lines = block.split(/\r?\n/);
+    if (!TITLE_START.test(lines[0])) errors.push(`제안 ${index + 1}: 분류는 ${CATEGORIES.join('/')} 중 하나로 작성하세요.`);
     if (!/^\[[^\]\r\n]+\][ \t]+\S/.test(lines[0])) errors.push(`제안 ${index + 1}: 분류 뒤에 짧은 제목을 작성하세요.`);
     if (/\.$/.test(lines[0])) errors.push(`제안 ${index + 1}: 제목 끝 마침표를 제거하세요.`);
     let section = null;

@@ -61,12 +61,12 @@ for (const adapter of adapters) {
   });
 }
 
-const validProposal = '```text\n[수정] 승인 정책 반영\n\n추가\n- src/main.demo: 테스트 입력 추가\n```';
+const validProposal = '```text\n[Update] 승인 정책 반영\n\n추가\n- src/main.demo: 테스트 입력 추가\n```';
 for (const adapter of adapters) {
   test(`${adapter}: rejects title-only proposal even after reminder cache and active stop`, (t) => {
     const root = fixture(t, true);
     runAdapter(adapter, root, {});
-    const invalid = { stop_hook_active: true, last_assistant_message: '```text\n[수정] 제목만 제시\n```' };
+    const invalid = { stop_hook_active: true, last_assistant_message: '```text\n[Update] 제목만 제시\n```' };
     for (let i = 0; i < 2; i++) {
       const r = runAdapter(adapter, root, invalid);
       assert.equal(r.status, 0, r.stderr);
