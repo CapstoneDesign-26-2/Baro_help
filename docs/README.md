@@ -9,6 +9,7 @@
 | v2 웹 프로토타입·출처·구현 한계 | [프로토타입](projects/baro-help/reference/prototype/README.md) |
 | 개발 하네스 설치·실행·신뢰 | [하네스](harness.md) |
 | 코드 탐색·문서 갱신 매핑 | [코드맵](projects/baro-help/code/baro-help.code.md) |
+| 앱 구조·요청 흐름·안전 장치 설명 | [아키텍처 설명](projects/baro-help/guide/architecture.html) |
 | 소유권·연관·검증 경계 | [엣지맵](projects/baro-help/code/baro-help.edges.md) |
 | 검증 명령·한계 | [검증 지침](projects/baro-help/verification/verification.md) |
 | 앱 개발 기준 브랜치 정리 | [main 기반 정리 계획](plan/main-foundation.md) |

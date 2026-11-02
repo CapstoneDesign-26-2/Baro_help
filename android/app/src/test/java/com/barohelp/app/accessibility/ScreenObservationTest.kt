@@ -1,4 +1,4 @@
-package com.barohelp.app.perception
+package com.barohelp.app.accessibility
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

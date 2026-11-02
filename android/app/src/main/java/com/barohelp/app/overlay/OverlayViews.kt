@@ -20,7 +20,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.barohelp.app.perception.ScreenBounds
+import com.barohelp.app.accessibility.ScreenBounds
 
 /** v2 프로토타입의 색상. Compose 화면과 달리 서비스 창은 View로 그린다. */
 private object OverlayColors {

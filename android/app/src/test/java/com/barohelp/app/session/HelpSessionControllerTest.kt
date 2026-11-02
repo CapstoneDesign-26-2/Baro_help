@@ -2,26 +2,24 @@
 
 package com.barohelp.app.session
 
-import com.barohelp.app.accessibility.DispatchResult
-import com.barohelp.app.accessibility.ScreenCommand
 import com.barohelp.app.accessibility.ScreenGateway
+import com.barohelp.app.accessibility.TapResult
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
-import com.barohelp.app.model.AllowedAction
-import com.barohelp.app.model.AssistantEngine
-import com.barohelp.app.model.AssistantReply
-import com.barohelp.app.model.AssistantRequest
-import com.barohelp.app.model.ClarifyOption
-import com.barohelp.app.model.ExpectedChange
-import com.barohelp.app.model.HelpMode
-import com.barohelp.app.model.PlanRow
-import com.barohelp.app.perception.ObservedNode
-import com.barohelp.app.perception.ScreenBounds
-import com.barohelp.app.perception.ScreenObservation
-import com.barohelp.app.perception.TargetRef
-import com.barohelp.app.speech.SpeechEvent
-import com.barohelp.app.speech.SpeechRecognition
-import com.barohelp.app.speech.SpeechRecognitionEngine
+import com.barohelp.app.engine.AssistantEngine
+import com.barohelp.app.engine.AssistantReply
+import com.barohelp.app.engine.AssistantRequest
+import com.barohelp.app.engine.ClarifyOption
+import com.barohelp.app.engine.ExpectedChange
+import com.barohelp.app.engine.HelpMode
+import com.barohelp.app.engine.PlanRow
+import com.barohelp.app.accessibility.ObservedNode
+import com.barohelp.app.accessibility.ScreenBounds
+import com.barohelp.app.accessibility.ScreenObservation
+import com.barohelp.app.accessibility.TargetRef
+import com.barohelp.app.engine.SpeechEvent
+import com.barohelp.app.engine.SpeechRecognition
+import com.barohelp.app.engine.SpeechRecognitionEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -63,18 +61,24 @@ class HelpSessionControllerTest {
         session.begin()
         session.submitText("  부산 표  ")
         runCurrent()
-        assertEquals(HelpSessionState.ConfirmGoal("부산 표", "요약", listOf("부산")), session.state.value)
+        assertEquals(
+            HelpSessionState.ConfirmGoal("부산 표", AssistantReply.ConfirmGoal("요약", listOf("부산"))),
+            session.state.value,
+        )
 
         session.confirmGoal(true)
         runCurrent()
-        assertEquals(HelpSessionState.Question("부산 표", "몇 분?", listOf(ONE), "참고", 1, 2), session.state.value)
+        assertEquals(
+            HelpSessionState.Question(AssistantReply.Clarify("몇 분?", listOf(ONE), "참고", 1, 2)),
+            session.state.value,
+        )
 
         session.answerQuestion(ONE.label)
         runCurrent()
-        assertEquals(HelpSessionState.ConfirmPlan(PLAN), session.state.value)
+        assertEquals(HelpSessionState.ConfirmPlan(AssistantReply.ConfirmPlan(PLAN)), session.state.value)
 
         session.confirmPlan(true)
-        assertEquals(HelpSessionState.ChooseMode("요약"), session.state.value)
+        assertEquals(HelpSessionState.ChooseMode, session.state.value)
         assertEquals(listOf(ONE.label), assistant.requests.last().answers.map { it.answer })
     }
 
@@ -192,7 +196,7 @@ class HelpSessionControllerTest {
         gate.complete(Unit)
         settle()
 
-        assertEquals(HelpSessionState.Stopped(duringAssistance = false), session.state.value)
+        assertEquals(HelpSessionState.Idle, session.state.value)
     }
 
     @Test
@@ -249,7 +253,23 @@ class HelpSessionControllerTest {
 
         speech.events.emit(SpeechEvent.Final("부산 표"))
         runCurrent()
-        assertEquals(HelpSessionState.ConfirmGoal("부산 표", "요약"), session.state.value)
+        assertEquals(
+            HelpSessionState.ConfirmGoal("부산 표", AssistantReply.ConfirmGoal("요약")),
+            session.state.value,
+        )
+    }
+
+    @Test
+    fun `다 말했어요는 엔진에 전달된다`() = runTest {
+        val speech = ControlledSpeech()
+        val session = controller(ScriptedAssistant { AssistantReply.ConfirmGoal("요약") }, speech = speech)
+
+        session.begin()
+        session.startVoice()
+        runCurrent()
+        session.finishVoice()
+
+        assertEquals(1, speech.finishCount)
     }
 
     @Test
@@ -317,7 +337,7 @@ class HelpSessionControllerTest {
         settle()
 
         assertTrue(screen.commands.isEmpty())
-        assertEquals(HelpSessionState.Stopped(duringAssistance = true), session.state.value)
+        assertEquals(HelpSessionState.Stopped, session.state.value)
     }
 
     @Test
@@ -347,7 +367,7 @@ class HelpSessionControllerTest {
     @Test
     fun `실행 직전 화면이 바뀌었다는 응답이면 다시 묻는다`() = runTest {
         val screen = FakeScreen(observation("부산"))
-        screen.result = DispatchResult.SCREEN_CHANGED
+        screen.result = TapResult.SCREEN_CHANGED
         var asked = 0
         val session = readyToChoose(
             ScriptedAssistant {
@@ -445,14 +465,14 @@ class HelpSessionControllerTest {
             if (request.observation?.hasText("도착역: 부산") == true) {
                 AssistantReply.Finished("끝")
             } else {
-                AssistantReply.GuideStep(TargetRef("부산"), "제목", "본문", ExpectedChange("도착역: 부산"))
+                GUIDE_STEP
             }
         }
         val session = readyToChoose(assistant, screen)
 
         session.chooseMode(HelpMode.GUIDE)
         runCurrent()
-        assertEquals(HelpSessionState.Guiding("제목", "본문", BOUNDS), session.state.value)
+        assertEquals(HelpSessionState.Guiding(GUIDE_STEP, BOUNDS), session.state.value)
 
         // 관련 없는 변화에는 다음 단계로 넘어가지 않는다.
         screen.show(observation("부산", "광고"))
@@ -471,7 +491,7 @@ class HelpSessionControllerTest {
         val screen = FakeScreen(target)
         val session = readyToChoose(
             ScriptedAssistant {
-                AssistantReply.GuideStep(TargetRef("부산"), "제목", "본문", ExpectedChange("도착역: 부산"))
+                GUIDE_STEP
             },
             screen,
         )
@@ -562,7 +582,7 @@ class HelpSessionControllerTest {
         session.begin()
         session.submitText("요청")
         runCurrent()
-        assertEquals(2L, assistant.requests.last().sessionId)
+        assertEquals(2, assistant.requests.size)
     }
 
     private fun TestScope.controller(
@@ -605,7 +625,6 @@ class HelpSessionControllerTest {
     }
 
     private fun action(label: String, expected: String) = AssistantReply.ActionStep(
-        AllowedAction.TAP,
         TargetRef(label),
         "설명",
         ExpectedChange(expected),
@@ -630,10 +649,13 @@ class HelpSessionControllerTest {
 
     private class ControlledSpeech : SpeechRecognitionEngine {
         val events = MutableSharedFlow<SpeechEvent>()
+        var finishCount = 0
 
-        override fun start(languageTag: String): SpeechRecognition = object : SpeechRecognition {
+        override fun start(): SpeechRecognition = object : SpeechRecognition {
             override val events: Flow<SpeechEvent> = this@ControlledSpeech.events
-            override fun finishSpeaking() = Unit
+            override fun finishSpeaking() {
+                finishCount++
+            }
         }
     }
 
@@ -641,16 +663,16 @@ class HelpSessionControllerTest {
         override val connected = MutableStateFlow(true)
         private val _observation = MutableStateFlow(initial)
         override val observation: StateFlow<ScreenObservation?> = _observation
-        val commands = mutableListOf<ScreenCommand>()
-        var result = DispatchResult.DISPATCHED
+        val commands = mutableListOf<TargetRef>()
+        var result = TapResult.SENT
         var onPerform: () -> Unit = {}
 
         fun show(next: ScreenObservation?) {
             _observation.value = next
         }
 
-        override fun perform(command: ScreenCommand): DispatchResult {
-            commands += command
+        override fun tap(target: TargetRef, observationVersion: Long): TapResult {
+            commands += target
             onPerform()
             return result
         }
@@ -661,5 +683,6 @@ class HelpSessionControllerTest {
         const val SETTLE_MILLIS = 60_000L
         val ONE = ClarifyOption("혼자", "1명")
         val PLAN = listOf(PlanRow("누가", "1명"))
+        val GUIDE_STEP = AssistantReply.GuideStep(TargetRef("부산"), "제목", "본문", ExpectedChange("도착역: 부산"))
     }
 }

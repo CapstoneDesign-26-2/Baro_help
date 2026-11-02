@@ -18,27 +18,25 @@
 
 | 기능 | 경로·심볼 |
 |---|---|
-| 앱 구성·수동 주입 | `main/.../BaroHelpApplication.kt`: `AppContainer`; `AppComponents.kt`: `AppComponents`, `DevTools`, `DevScenario` |
+| 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`, `AppComponents`, `DevTools`, `DevScenario` |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt` |
-| 앱 화면(시작·설정·패널의 입력·질문·확인·모드·결과) | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `PanelFrame`, `PanelContent`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
-| 화면 전용 상태 | `main/.../ui/HelpViewModel.kt`: `HelpViewModel` |
-| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `confirmGoal`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `ask`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
-| AI 연결 계약(초안) | `main/.../model/AssistantEngine.kt`: `AssistantEngine`, `AssistantRequest`, `AssistantReply`, `StepPlan`, `ExpectedChange` |
-| STT 연결 계약 | `main/.../speech/SpeechRecognitionEngine.kt`: `SpeechRecognitionEngine`, `SpeechRecognition`, `SpeechEvent` |
-| OCR 연결 계약(세션 미연결) | `main/.../perception/OcrEngine.kt`: `OcrEngine`, `OcrImage`, `OcrResult` |
-| 화면 관찰값·대상 찾기 | `main/.../perception/ScreenObservation.kt`: `ScreenObservation.findUnique`, `TargetRef` |
-| 엔진 공통 결과 | `main/.../engine/EngineResult.kt`: `EngineResult`, `EngineError` |
-| 세션의 화면 경계 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `ScreenCommand`, `DispatchResult` |
-| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `perform`, `activeTargetRoot` |
+| 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
+| 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent` |
+| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `confirmGoal`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `validTarget`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
+| AI·STT 연결 계약(초안)과 공통 결과 | `main/.../engine/AssistantEngine.kt`: `AssistantRequest`, `AssistantReply`, `StepPlan`, `ExpectedChange`; `engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |
+| 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef` |
+| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
-| B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `OverlayController.render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
-| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeAssistantEngine`, `FakeSpeechRecognitionEngine`, `FakeOcrEngine` |
+| B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
+| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeAssistantEngine`, `FakeSpeechRecognitionEngine` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
-| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../perception/ScreenObservationTest.kt` |
+| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt` |
 | 화면-세션 연결 테스트 | `androidTest/.../HelpFlowTest.kt` |
 
-앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 대체 구현과 실제 구현을 교체할 경계(`AssistantEngine`, `SpeechRecognitionEngine`, `OcrEngine`, `ScreenGateway`)에만 둔다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
+전체 구조와 요청 흐름 설명은 `docs/projects/baro-help/guide/architecture.html`에 있다.
+
+앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 경계(`AssistantEngine`, `SpeechRecognitionEngine`, `ScreenGateway`)에만 둔다. OCR 계약은 캡처·OCR을 연결할 때 작성한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
 
 ## 개발 하네스
 
@@ -76,5 +74,5 @@
 | 제품 코드 신규 도입 | 개요·이 코드맵·엣지맵·검증 지침에 실제 계약/심볼 추가 |
 | `android/` 빌드 구성·Wrapper·버전, Android 관련 `.gitignore` | 루트 README, 기술 방향, 이 코드맵, 검증 지침 |
 | `android/app/src/main/` Activity·UI·manifest·리소스 | 개요, 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
-| `session/`, `accessibility/`, `overlay/`, 엔진 계약(`model/`, `speech/`, `perception/`, `engine/`) | 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
+| `session/`, `accessibility/`, `overlay/`, `engine/` | 기술 방향, 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 | `android/app/src/debug/`, `release/`, 테스트 | 이 코드맵, 엣지맵, 검증 지침 |

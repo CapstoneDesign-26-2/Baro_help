@@ -1,6 +1,5 @@
-package com.barohelp.app.speech
+package com.barohelp.app.engine
 
-import com.barohelp.app.engine.EngineError
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -8,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
  * [SpeechRecognition.events]를 수집하면 시작하고, 수집을 취소하면 인식을 버린다.
  */
 interface SpeechRecognitionEngine {
-    fun start(languageTag: String = "ko-KR"): SpeechRecognition
+    fun start(): SpeechRecognition
 }
 
 interface SpeechRecognition {

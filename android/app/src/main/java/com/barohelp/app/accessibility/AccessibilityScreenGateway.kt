@@ -4,11 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import com.barohelp.app.model.AllowedAction
-import com.barohelp.app.perception.ObservedNode
-import com.barohelp.app.perception.ScreenBounds
-import com.barohelp.app.perception.ScreenObservation
-import com.barohelp.app.perception.TargetRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +37,7 @@ class AccessibilityScreenGateway(
         _connected.value = false
     }
 
+    // shortcut: 메인 스레드 동기 호출이고 노드마다 refresh로 IPC가 생긴다. 큰 화면·느린 앱에서는 B와 중단이 늦을 수 있어 외부 앱 연결 전에 측정한다.
     fun refresh() {
         val root = activeTargetRoot()
         if (root == null) {
@@ -60,25 +56,18 @@ class AccessibilityScreenGateway(
         _observation.value = ScreenObservation(++version, packageName, nodes)
     }
 
-    override fun perform(command: ScreenCommand): DispatchResult {
-        if (service == null) return DispatchResult.UNAVAILABLE
-        if (command.action != AllowedAction.TAP) return DispatchResult.REJECTED
+    override fun tap(target: TargetRef, observationVersion: Long): TapResult {
         refresh()
-        val current = _observation.value ?: return DispatchResult.SCREEN_CHANGED
-        if (current.version != command.observationVersion) return DispatchResult.SCREEN_CHANGED
-        val root = activeTargetRoot() ?: return DispatchResult.SCREEN_CHANGED
+        if (_observation.value?.version != observationVersion) return TapResult.SCREEN_CHANGED
+        val root = activeTargetRoot() ?: return TapResult.SCREEN_CHANGED
         val matches = mutableListOf<AccessibilityNodeInfo>()
         walk(root) { node, clickableOwner ->
-            if (clickableOwner != null && clickableOwner.isEnabled && command.target.matches(node)) {
+            if (clickableOwner != null && clickableOwner.isEnabled && target.matches(node)) {
                 matches += clickableOwner
             }
         }
-        val node = matches.distinct().singleOrNull() ?: return DispatchResult.TARGET_NOT_FOUND
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            DispatchResult.DISPATCHED
-        } else {
-            DispatchResult.REJECTED
-        }
+        val node = matches.distinct().singleOrNull() ?: return TapResult.FAILED
+        return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) TapResult.SENT else TapResult.FAILED
     }
 
     private fun TargetRef.matches(node: AccessibilityNodeInfo): Boolean =

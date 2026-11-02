@@ -3,25 +3,19 @@ package com.barohelp.app.dev
 import com.barohelp.app.DevScenario
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
-import com.barohelp.app.model.AllowedAction
-import com.barohelp.app.model.AssistantEngine
-import com.barohelp.app.model.AssistantReply
-import com.barohelp.app.model.AssistantRequest
-import com.barohelp.app.model.ClarifyOption
-import com.barohelp.app.model.ExpectedChange
-import com.barohelp.app.model.HelpMode
-import com.barohelp.app.model.PlanRow
-import com.barohelp.app.model.StepPlan
-import com.barohelp.app.perception.OcrEngine
-import com.barohelp.app.perception.OcrImage
-import com.barohelp.app.perception.OcrResult
-import com.barohelp.app.perception.OcrTextBlock
-import com.barohelp.app.perception.ScreenBounds
-import com.barohelp.app.perception.ScreenObservation
-import com.barohelp.app.perception.TargetRef
-import com.barohelp.app.speech.SpeechEvent
-import com.barohelp.app.speech.SpeechRecognition
-import com.barohelp.app.speech.SpeechRecognitionEngine
+import com.barohelp.app.engine.AssistantEngine
+import com.barohelp.app.engine.AssistantReply
+import com.barohelp.app.engine.AssistantRequest
+import com.barohelp.app.engine.ClarifyOption
+import com.barohelp.app.engine.ExpectedChange
+import com.barohelp.app.engine.HelpMode
+import com.barohelp.app.engine.PlanRow
+import com.barohelp.app.engine.StepPlan
+import com.barohelp.app.accessibility.ScreenObservation
+import com.barohelp.app.accessibility.TargetRef
+import com.barohelp.app.engine.SpeechEvent
+import com.barohelp.app.engine.SpeechRecognition
+import com.barohelp.app.engine.SpeechRecognitionEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -46,7 +40,7 @@ private suspend fun applyScenarioDelay(scenario: DevScenario) {
 class FakeSpeechRecognitionEngine(
     private val scenario: StateFlow<DevScenario>,
 ) : SpeechRecognitionEngine {
-    override fun start(languageTag: String): SpeechRecognition = object : SpeechRecognition {
+    override fun start(): SpeechRecognition = object : SpeechRecognition {
         private val finished = CompletableDeferred<Unit>()
 
         override val events: Flow<SpeechEvent> = flow {
@@ -73,31 +67,6 @@ class FakeSpeechRecognitionEngine(
     companion object {
         const val FIXED_SENTENCE = "부산 가는 표 찾아 줘"
         private const val WORD_DELAY_MILLIS = 450L
-    }
-}
-
-class FakeOcrEngine(private val scenario: StateFlow<DevScenario>) : OcrEngine {
-    override suspend fun recognize(image: OcrImage): EngineResult<OcrResult> {
-        val current = scenario.value
-        applyScenarioDelay(current)
-        if (current == DevScenario.FAILURE) return EngineResult.Failure(EngineError.FAILED)
-        return EngineResult.Success(
-            OcrResult(
-                screenVersion = image.screenVersion,
-                blocks = listOf(
-                    OcrTextBlock(
-                        text = "대체 OCR 결과",
-                        confidence = null,
-                        bounds = ScreenBounds(
-                            image.screenLeft,
-                            image.screenTop,
-                            image.screenLeft + image.width,
-                            image.screenTop + image.height,
-                        ),
-                    ),
-                ),
-            ),
-        )
     }
 }
 
@@ -205,7 +174,7 @@ class FakeAssistantEngine(private val scenario: StateFlow<DevScenario>) : Assist
         return when (mode) {
             HelpMode.GUIDE -> AssistantReply.GuideStep(target, title, body, expected, plan)
             HelpMode.AUTOMATE ->
-                AssistantReply.ActionStep(AllowedAction.TAP, target, "‘$label’ 누르는 중이에요.", expected, plan)
+                AssistantReply.ActionStep(target, "‘$label’ 누르는 중이에요.", expected, plan)
         }
     }
 

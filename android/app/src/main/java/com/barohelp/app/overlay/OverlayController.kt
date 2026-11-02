@@ -15,12 +15,11 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.animation.ValueAnimator
 import com.barohelp.app.R
-import com.barohelp.app.model.HelpMode
-import com.barohelp.app.model.StepPlan
-import com.barohelp.app.perception.ScreenBounds
+import com.barohelp.app.engine.HelpMode
+import com.barohelp.app.engine.StepPlan
+import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.HelpSessionState.Assisting
-import com.barohelp.app.session.HelpSessionState.Finished
 import com.barohelp.app.ui.failureMessage
 import kotlin.math.abs
 
@@ -59,23 +58,24 @@ class OverlayController(
     fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean) {
         val onTargetScreen = !appForeground
         val assisting = state as? Assisting
-        val stopped = (state as? HelpSessionState.Stopped)?.takeIf { it.duringAssistance }
-        val result = (state as? Finished)?.takeIf { it.duringAssistance && it !is HelpSessionState.Stopped }
+        val result = resultCard(state)
+        val stopped = state is HelpSessionState.Stopped
 
-        val showHelp = onTargetScreen && assisting == null && stopped == null && result == null
+        val showHelp = onTargetScreen && assisting == null && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
         if (onTargetScreen && assisting != null) showSpotlight(assisting) else removeSpotlight()
 
-        val content = when {
-            !onTargetScreen -> null
-            assisting != null -> assistingCard(assisting)
-            result != null -> resultCard(result)
-            else -> null
+        // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
+        val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null
+        val content = if (assisting != null) assistingCard(assisting) else result
+        when {
+            keepCard -> Unit
+            onTargetScreen && content != null -> showCard(content, targetOf(state))
+            else -> removeCard()
         }
-        if (content != null) showCard(content, targetOf(state)) else removeCard()
 
-        if (onTargetScreen && stopped != null) {
+        if (onTargetScreen && stopped) {
             showStoppedToast()
         } else {
             handler.removeCallbacks(finishStopped)
@@ -106,19 +106,19 @@ class OverlayController(
 
     private fun assistingCard(state: Assisting): CardContent = when (state) {
         is HelpSessionState.Guiding -> CardContent(
-            label = stepLabel(state.plan) ?: context.getString(R.string.overlay_guide_label),
-            title = state.title,
-            body = state.body,
+            label = stepLabel(state.step.plan) ?: context.getString(R.string.overlay_guide_label),
+            title = state.step.title,
+            body = state.step.body,
             bottomAction = CardAction(context.getString(R.string.overlay_guide_stop), onStopTapped),
             bottomIsLink = true,
         )
         is HelpSessionState.Automating -> {
-            val plan = state.plan
+            val plan = state.step.plan
             val currentLabel = plan?.labels?.getOrNull(plan.currentIndex)
             CardContent(
                 label = context.getString(R.string.overlay_automating_label),
                 title = currentLabel?.let { context.getString(R.string.overlay_step_current, it) }
-                    ?: state.description,
+                    ?: state.step.description,
                 checklist = plan?.let { p ->
                     p.labels.mapIndexed { index, text ->
                         ChecklistRow(
@@ -163,29 +163,22 @@ class OverlayController(
         context.getString(R.string.overlay_step_label, it.currentIndex + 1, it.labels.size)
     }
 
-    private fun resultCard(state: Finished): CardContent {
-        val confirm = CardAction(context.getString(R.string.confirm), onResultConfirmed)
-        val label = context.getString(R.string.overlay_finished_label)
-        return when (state) {
-            is HelpSessionState.Completed -> CardContent(
-                label = label,
-                title = context.getString(R.string.result_completed_title),
-                body = state.message,
-                bottomAction = confirm,
-            )
-            is HelpSessionState.Stopped -> CardContent(
-                label = label,
-                title = context.getString(R.string.result_stopped_title),
-                body = context.getString(R.string.result_stopped_body),
-                bottomAction = confirm,
-            )
-            is HelpSessionState.Failed -> CardContent(
-                label = label,
-                title = context.getString(R.string.result_failed_title),
-                body = state.detail ?: context.getString(failureMessage(state.reason)),
-                bottomAction = confirm,
-            )
+    /** 대상 화면 위에서 보여줄 결과가 없으면 null. */
+    private fun resultCard(state: HelpSessionState): CardContent? {
+        val (title, body) = when {
+            state is HelpSessionState.Completed ->
+                context.getString(R.string.result_completed_title) to state.message
+            state is HelpSessionState.Failed && state.duringAssistance ->
+                context.getString(R.string.result_failed_title) to
+                    (state.detail ?: context.getString(failureMessage(state.reason)))
+            else -> return null
         }
+        return CardContent(
+            label = context.getString(R.string.overlay_finished_label),
+            title = title,
+            body = body,
+            bottomAction = CardAction(context.getString(R.string.confirm), onResultConfirmed),
+        )
     }
 
     private fun showHelpButton(onSupportedScreen: Boolean) {

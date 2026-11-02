@@ -5,16 +5,15 @@ package com.barohelp.app.dev
 import com.barohelp.app.DevScenario
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
-import com.barohelp.app.model.AssistantReply
-import com.barohelp.app.model.AssistantRequest
-import com.barohelp.app.model.HelpMode
-import com.barohelp.app.model.QuestionAnswer
-import com.barohelp.app.perception.ObservedNode
-import com.barohelp.app.perception.OcrImage
-import com.barohelp.app.perception.ScreenBounds
-import com.barohelp.app.perception.ScreenObservation
-import com.barohelp.app.perception.TargetRef
-import com.barohelp.app.speech.SpeechEvent
+import com.barohelp.app.engine.AssistantReply
+import com.barohelp.app.engine.AssistantRequest
+import com.barohelp.app.engine.HelpMode
+import com.barohelp.app.engine.QuestionAnswer
+import com.barohelp.app.accessibility.ObservedNode
+import com.barohelp.app.accessibility.ScreenBounds
+import com.barohelp.app.accessibility.ScreenObservation
+import com.barohelp.app.accessibility.TargetRef
+import com.barohelp.app.engine.SpeechEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -139,19 +138,6 @@ class FakeEnginesTest {
         assertEquals(listOf(SpeechEvent.Failed(EngineError.FAILED)), events)
     }
 
-    @Test
-    fun `대체 OCR은 화면 버전과 좌표를 유지하고 실패를 재현한다`() = runTest {
-        val engine = FakeOcrEngine(scenario)
-        val image = OcrImage(10, 20, IntArray(200), 0, 5, 6, screenVersion = 7)
-
-        val success = engine.recognize(image) as EngineResult.Success
-        assertEquals(7L, success.value.screenVersion)
-        assertEquals(ScreenBounds(5, 6, 15, 26), success.value.blocks.single().bounds)
-
-        scenario.value = DevScenario.FAILURE
-        assertEquals(EngineResult.Failure(EngineError.FAILED), engine.recognize(image))
-    }
-
     private suspend fun step(labels: List<String>): AssistantReply =
         reply(ANSWERS, HelpMode.AUTOMATE, observation(*labels.toTypedArray()))
 
@@ -168,7 +154,7 @@ class FakeEnginesTest {
         mode: HelpMode? = null,
         observation: ScreenObservation? = null,
         goalConfirmed: Boolean = true,
-    ) = AssistantRequest(1, 1, "요청", answers, goalConfirmed, mode, emptySet(), observation)
+    ) = AssistantRequest("요청", answers, goalConfirmed, mode, observation)
 
     private fun observation(vararg labels: String) = ScreenObservation(
         version = 1,

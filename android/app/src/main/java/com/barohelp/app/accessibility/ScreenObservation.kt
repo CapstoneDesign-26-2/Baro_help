@@ -1,4 +1,4 @@
-package com.barohelp.app.perception
+package com.barohelp.app.accessibility
 
 /** 화면 좌표. Android 객체를 엔진 계약에 넘기지 않기 위해 값으로 복사한다. */
 data class ScreenBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)

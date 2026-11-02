@@ -1,8 +1,7 @@
-package com.barohelp.app.model
+package com.barohelp.app.engine
 
-import com.barohelp.app.engine.EngineResult
-import com.barohelp.app.perception.ScreenObservation
-import com.barohelp.app.perception.TargetRef
+import com.barohelp.app.accessibility.ScreenObservation
+import com.barohelp.app.accessibility.TargetRef
 
 /**
  * 요청 해석과 다음 단계 제안의 연결 계약(초안). 최종 자료형은 모델 담당자와 합의해 고친다.
@@ -14,20 +13,15 @@ interface AssistantEngine {
 
 enum class HelpMode { GUIDE, AUTOMATE }
 
-enum class AllowedAction { TAP }
-
 data class QuestionAnswer(val question: String, val answer: String)
 
 data class AssistantRequest(
-    val sessionId: Long,
-    val requestId: Long,
     val userRequest: String,
     val answers: List<QuestionAnswer>,
     /** 사용자가 요청 이해가 맞다고 확인했는지. */
     val goalConfirmed: Boolean,
     /** null이면 요청 해석 단계, 값이 있으면 확인된 요청의 다음 단계를 묻는다. */
     val mode: HelpMode?,
-    val allowedActions: Set<AllowedAction>,
     val observation: ScreenObservation?,
 )
 
@@ -59,9 +53,8 @@ sealed interface AssistantReply {
         val plan: StepPlan? = null,
     ) : AssistantReply
 
-    /** 앱이 대신 실행할 한 동작을 제안한다. */
+    /** 앱이 대신 누를 한 곳을 제안한다. */
     data class ActionStep(
-        val action: AllowedAction,
         val target: TargetRef,
         val description: String,
         val expected: ExpectedChange,
