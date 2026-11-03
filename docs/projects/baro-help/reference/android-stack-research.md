@@ -101,6 +101,8 @@ Compose·ViewModel·단방향 상태·Coroutines/Flow의 일반 권고는 [Andro
 
 ### OCR: ML Kit 우선 실험, PP-OCRv5를 비교 후보로
 
+> 2026-11-03 사용자 결정으로 ML Kit 한국어 번들을 사용한다. 실측 근거는 [한국어 OCR 비교](korean-ocr-benchmark.md)다. 아래는 결정 전 조사 기록이다.
+
 | 후보 | 장점/비용 | 현재 판단 |
 |---|---|---|
 | ML Kit 한국어 번들 | Android API에서 Bitmap 처리·좌표 결과를 제공하고 번들로 모델 다운로드 전 대기를 피함. 한국어 API를 공식 제공 | **첫 통합 후보 유지.** 한글+숫자+시각·요금의 정확도 우위는 미확인 |
