@@ -28,7 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val BASE_DELAY_MILLIS = 400L
 private const val SCENARIO_DELAY_MILLIS = 3_000L
 
-private suspend fun applyScenarioDelay(scenario: DevScenario) {
+internal suspend fun applyScenarioDelay(scenario: DevScenario) {
     when (scenario) {
         DevScenario.DELAY -> delay(SCENARIO_DELAY_MILLIS)
         // 세션의 시간 제한이 끝낼 때까지 응답하지 않는다.

@@ -4,7 +4,8 @@ import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TargetRef
 
 /**
- * 요청 해석과 다음 단계 제안의 연결 계약(초안). 최종 자료형은 모델 담당자와 합의해 고친다.
+ * 기존 테스트 흐름의 요청 해석과 다음 단계 제안 계약.
+ * 새 요청 해석은 [TripInterpretationEngine]을 사용한다. 세션·규칙 전환까지 임시 유지한다.
  * 제안은 앱이 검증한 뒤에만 표시·실행한다. Android 객체를 전달하지 않는다.
  */
 interface AssistantEngine {

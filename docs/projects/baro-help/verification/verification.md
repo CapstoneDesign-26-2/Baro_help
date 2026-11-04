@@ -90,3 +90,15 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 미검증: 외부 앱, S23 등 실기기, API 23~35·37, 화면 잠금 중 동작, 프로세스 강제 종료 후 복구, 글자 확대, TalkBack 병행, 개발 시나리오 선택 조작, 시스템 설정 UI로 서비스 켜기(접근성 설정 화면 진입 포함), 대용량 화면의 주기 읽기 비용, 대체 엔진 시간 초과의 기기 확인(Unit만), 가로 화면의 카드 배치 품질, 키보드가 올라온 패널 배치, 시각 비교는 프로토타입 소스와 캡처 대조이며 픽셀 단위 일치가 아니다.
 
 실제 음성·OCR·AI의 성능은 후속 작업에서 지원 기기로 검증한다. 실행하지 않은 계층은 사유와 함께 미검증으로 남긴다. 프로토타입 시연이나 과거 실험 결과를 제품 APK 검증으로 기록하지 않는다.
+
+
+### 2026-11-04 새 엔진 계약·주입 준비 검증
+
+`feat/request-interpretation-contract`에서 해석·OCR·TTS 계약과 대체 구현·주입만 추가했다. 기존 세션은 아직 `AssistantEngine`을 사용한다.
+
+- Unit: `:app:testDebugUnitTest` 49개 통과(기존 40 + 새 해석/TTS 대체 엔진 9), 실패/오류/생략 0. 새 해석은 지정 응답만 반환하며 실제 자연어·날짜 해석이나 조건 병합을 검증한 결과가 아니다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 종료 코드 0. Lint 오류 0·경고 10개로 기존과 같다. 실행 시 앞서 안내한 JBR의 JAVA_HOME과 로컬 SDK의 ANDROID_HOME을 지정했다.
+- 화면/구성 연결: API 36 에뮬레이터 `emulator-5554`에서 `:app:connectedDebugAndroidTest` 8개 통과(기존 HelpFlowTest 5 + EngineComponentsTest 3), 실패/오류/생략 0. 새 테스트는 합성 Bitmap만 사용해 debug 주입·입력 이미지 미해제·frameId/좌표 보존·실패/취소를 확인한다. 실제 OCR·발화·코레일톡 검증이 아니다.
+- APK 확인: `apkanalyzer`로 양쪽 manifest의 민감 권한 추가 없음과 release DEX에 `com.barohelp.app.dev` 없음 확인. debug에는 개발 패키지가 있다. 의존성·SDK·권한·지원 패키지는 바꾸지 않았다.
+- App(E2E): 서비스·오버레이 수동 흐름은 이번에 재실행하지 않았다. 새 소비부는 없고 현행 화면 회귀는 위 기기 테스트로 확인했다. 실제 엔진·코레일톡·S23 검증은 후속이다.
+- `git diff --check`와 갱신 문서 상대 링크·후행 공백을 확인한다. 새 계약 구현 완료를 전체 반영 계획 완료로 기록하지 않는다.

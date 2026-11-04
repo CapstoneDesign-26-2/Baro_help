@@ -24,6 +24,9 @@
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent` |
 | 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `confirmGoal`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `validTarget`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
 | AI·STT 연결 계약(초안)과 공통 결과 | `main/.../engine/AssistantEngine.kt`: `AssistantRequest`, `AssistantReply`, `StepPlan`, `ExpectedChange`; `engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |
+| 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
+| OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
+| 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef` |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
@@ -36,7 +39,7 @@
 
 전체 구조와 요청 흐름 설명은 `docs/projects/baro-help/guide/architecture.html`에 있다.
 
-앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 경계(`AssistantEngine`, `SpeechRecognitionEngine`, `ScreenGateway`)에만 둔다. OCR 계약은 캡처·OCR을 연결할 때 작성한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
+앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 엔진·화면 경계에만 둔다. `AppComponents`와 `AppContainer`에 `tripInterpreter`·`ocr`·`speechOutput`을 준비했다. 새 경계는 아직 사용자 세션에서 호출하지 않는다. 기존 `AssistantEngine`은 세션·규칙 전환까지 임시 유지하며 영구 어댑터를 두지 않는다. OCR의 `ScreenBounds`는 입력 이미지 좌표이며 접근성의 실제 화면 좌표와 구분한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
 
 ## 개발 하네스
 

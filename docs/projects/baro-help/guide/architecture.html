@@ -356,12 +356,12 @@ ul.plain li { margin-bottom: 6px; }
       <tr><td>오버레이</td><td>진짜입니다.</td><td>실기기와 외부 앱에서 검증합니다.</td></tr>
       <tr><td>세션 제어</td><td>진짜입니다. 시간 값은 임시입니다.</td><td>시나리오에서 측정해 정합니다.</td></tr>
       <tr><td>음성 인식</td><td>가짜입니다. 정해진 문장을 냅니다.</td><td><code>SpeechRecognitionEngine</code>을 구현합니다.</td></tr>
-      <tr><td>AI</td><td>가짜입니다. 입력 문장을 이해하지 않고, 테스트 화면의 글자를 보고 고정된 순서를 답합니다.</td><td><code>AssistantEngine</code>을 구현합니다. 계약은 모델 담당자와 합의해야 합니다.</td></tr>
-      <tr><td>OCR, 음성 출력</td><td>없습니다.</td><td>연결할 때 계약부터 작성합니다.</td></tr>
+      <tr><td>AI</td><td>가짜입니다. 입력 문장을 이해하지 않고, 테스트 화면의 글자를 보고 고정된 순서를 답합니다.</td><td>새 해석은 <code>TripInterpretationEngine</code>을 구현합니다. 기존 세션의 <code>AssistantEngine</code> 의존은 후속 전환합니다.</td></tr>
+      <tr><td>OCR, 음성 출력</td><td>계약·대체 구현·주입만 준비했습니다. 세션과 실제 엔진은 미연결입니다.</td><td><code>OcrEngine</code>·<code>SpeechOutputEngine</code> 담당 구현과 앱의 캡처·재생 수명을 연결합니다.</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="prose">교체는 <code>createAppComponents()</code>에서 구현체를 바꾸는 것으로 끝납니다. 세션과 화면 코드는 바뀌지 않습니다. release 빌드는 "아직 연결되지 않았어요"를 돌려주는 구현을 쓰고, 어떤 화면도 대상으로 허용하지 않습니다.</p>
+  <p class="prose">새 엔진은 <code>createAppComponents()</code>에서 구성해 <code>AppContainer</code>가 보관합니다. 요청 조건 관리와 앱 규칙 실행으로 세션·화면을 전환하는 작업이 남아 있으며, 구현체 교체만으로 새 흐름이 완성되지는 않습니다. release 빌드는 "아직 연결되지 않았어요"를 돌려주는 구현을 쓰고, 어떤 화면도 대상으로 허용하지 않습니다.</p>
 </section>
 
 <section id="why">
@@ -372,7 +372,7 @@ ul.plain li { margin-bottom: 6px; }
     <tbody>
       <tr><td>세션을 화면 밖에 둠</td><td>패널이 닫혀도 안내가 이어져야 하고, 앱과 오버레이가 같은 상태를 봐야 합니다.</td><td>ViewModel에 세션 보관</td></tr>
       <tr><td>단일 모듈, 수동 연결</td><td>3인 팀, 작은 앱입니다. 연결은 <code>AppContainer</code> 클래스 하나면 충분합니다.</td><td>다중 모듈, Hilt 같은 DI 프레임워크</td></tr>
-      <tr><td>인터페이스 3개만</td><td>구현이 실제로 둘 이상인 경계입니다. 엔진 2개와 <code>ScreenGateway</code>(테스트 대역)입니다.</td><td>계층마다 Repository, UseCase</td></tr>
+      <tr><td>교체할 경계만 인터페이스</td><td>엔진·화면 경계에 둡니다. 새 해석·OCR·TTS는 대체/미연결 구현을 준비했고 기존 계약은 소비부 전환까지 임시 유지합니다.</td><td>계층마다 Repository, UseCase</td></tr>
       <tr><td>ViewModel 없음</td><td>화면에 보관할 값이 입력 글과 설정 여부뿐이라 <code>rememberSaveable</code>로 충분합니다.</td><td>전달 함수만 있는 ViewModel</td></tr>
       <tr><td>패널은 투명 Activity</td><td>실제 앱 위에 패널이 뜨고, 키보드와 마이크 권한을 Activity의 정상 경로로 쓸 수 있습니다.</td><td>오버레이 창에서 입력 처리</td></tr>
       <tr><td>오버레이는 View</td><td>서비스 창은 단순합니다. Compose를 쓰려면 수명 연결 코드가 더 필요합니다.</td><td>서비스 창에 Compose</td></tr>
@@ -403,9 +403,9 @@ ul.plain li { margin-bottom: 6px; }
     <dt>어디까지 동작하나요?</dt>
     <dd>API 36 에뮬레이터의 개발용 테스트 화면에서 요청부터 완료까지 동작합니다. 음성과 AI는 대체 구현입니다. 실기기와 외부 앱은 아직 검증하지 않았습니다.</dd>
     <dt>AI 담당자는 무엇을 만들면 되나요?</dt>
-    <dd><code>AssistantEngine.respond()</code> 하나입니다. 요청 글, 답변, 화면 관찰값을 받아 질문, 확인, 안내, 누르기, 완료, 지원 불가 중 하나를 돌려줍니다. Android 객체는 오가지 않습니다. 현재 형태는 초안이라 함께 고쳐야 합니다.</dd>
+    <dd><code>TripInterpretationEngine.interpret()</code>입니다. 발화·기준 시각·이전 해석·질문 필드를 받아 구조화된 조건과 미해결 항목을 반환합니다. 질문·기본값 확인·화면별 선택과 실행은 앱이 맡습니다. 기존 테스트 세션의 <code>AssistantEngine</code>은 전환 전까지 임시 유지합니다.</dd>
     <dt>테스트는 어떻게 했나요?</dt>
-    <dd>세션 로직은 Unit 테스트 40개(대체 엔진, 대상 찾기 포함), 화면과 세션 연결은 기기 테스트 5개입니다. 접근성과 오버레이는 자동 테스트가 없어 에뮬레이터에서 직접 조작해 확인했습니다.</dd>
+    <dd>Unit 테스트는 기존 40개와 새 대체 엔진 9개, 기기 테스트는 기존 화면 연결 5개와 새 구성·합성 이미지 OCR 계약 3개입니다. 접근성과 오버레이는 자동 테스트가 없어 에뮬레이터에서 직접 조작해 확인했습니다.</dd>
   </dl>
 </section>
 

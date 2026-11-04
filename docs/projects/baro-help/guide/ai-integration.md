@@ -1,6 +1,6 @@
 # AI 담당 — 1차 요청 해석 계약
 
-> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고, 담당자는 이 계약으로 구현하되 문제가 있으면 변경을 요청한다. **현재 앱에 반영된 계약은 아니다.** 화면 근거는 [실기기 관찰](../reference/korail-flow-observation.md)을 따른다.
+> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고, 담당자는 이 계약으로 구현하되 문제가 있으면 변경을 요청한다. 2026-11-04 앱에 `TripInterpretationEngine`과 자료형·대체/미연결 주입을 준비했다. **세션 전환과 실제 모델 연결은 아직 없다.** 화면 근거는 [실기기 관찰](../reference/korail-flow-observation.md)을 따른다.
 
 ## 맡을 기능과 범위
 
@@ -10,7 +10,7 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 
 ## 앱 → AI
 
-제안 호출은 `interpret(request): EngineResult<TripInterpretation>`이다. Kotlin 함수·자료형의 제안 이름이며 별도 서버 API를 요구하지 않는다.
+앱 호출 경계는 `TripInterpretationEngine.interpret(TripInterpretationRequest): EngineResult<TripInterpretation>`이다. Kotlin 함수·자료형으로 제공하며 별도 서버 API를 요구하지 않는다.
 
 | 필드 | 자료형 | 의미 |
 |---|---|---|
@@ -108,10 +108,11 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 
 | 위치 | 현재 코드와 반영할 부분 |
 |---|---|
-| `main/…/engine/AssistantEngine.kt`, `EngineResult.kt` | 현행 `respond(AssistantRequest)`·`AssistantReply`는 요청 해석과 화면별 제안이 섞인 초안. 위 `interpret` 계약으로 조정할 대상 |
+| `main/…/engine/TripInterpretationEngine.kt`, `EngineResult.kt` | 새 해석 계약·조건 자료형. 날짜·시각은 문서 형식의 문자열, 열차/객실/좌석 선호는 enum. 조건 검증·기본값 적용은 앱의 후속 소비부에서 처리 |
+| `main/…/engine/AssistantEngine.kt` | 기존 `respond`·`AssistantReply`는 테스트 세션 전환까지 임시 유지. 담당자의 새 구현 대상이 아님 |
 | `main/…/session/HelpSessionController.kt` | 조건 보관·추가 질문·확인과 규칙 실행 연결은 앱 담당 영역 |
-| `main/…/BaroHelpApplication.kt` | `AppComponents.assistant`를 세션에 전달하는 주입 지점 |
+| `main/…/BaroHelpApplication.kt` | `AppComponents.tripInterpreter`를 `AppContainer.tripInterpreter`에 보관. 세션은 전환 전까지 기존 assistant 사용 |
 | `debug/…/AppComponentsFactory.kt`, `release/…/AppComponentsFactory.kt` | 빌드별 엔진 선택. 현재 debug는 대체 구현, release는 미연결 |
-| `debug/…/dev/FakeEngines.kt` | 대체 구현 예시. 고정 요청·절차는 새 해석 계약의 정답이나 모델 성능 근거가 아님 |
+| `debug/…/dev/FakeIntegrationEngines.kt` | `FakeTripInterpretationEngine`: 지정 응답과 실패/지연/취소만 재현. 기본 응답은 전부 미지정. 자연어 해석·추가 답변 병합·모델 품질을 검증한 것이 아님 |
 
-이 문서의 제안 계약에 맞춘 앱 코드 변경은 앱 구현 워크스페이스에서 반영한다. AI 담당은 계약에 맞는 구현과 입력/출력 예시·실측을 전달하고, 구현상 문제가 있으면 해당 필드를 짚어 변경 요청한다. [gemma4](https://github.com/CapstoneDesign-26-2/gemma4)의 기존 5개 필드와 코드는 참고 자료이며 이 계약을 대신하지 않는다. 검증은 [검증 지침](../verification/verification.md)을 따르며 실제 모델 연결은 아직 미검증이다.
+이 계약의 앱 자료형과 주입 준비를 앱 구현 브랜치에 반영했으며, 조건 수집·확인과 규칙 실행으로의 전환은 후속이다. AI 담당은 계약에 맞는 구현과 입력/출력 예시·실측을 전달하고, 구현상 문제가 있으면 해당 필드를 짚어 변경 요청한다. [gemma4](https://github.com/CapstoneDesign-26-2/gemma4)의 기존 5개 필드와 코드는 참고 자료이며 이 계약을 대신하지 않는다. 검증은 [검증 지침](../verification/verification.md)을 따르며 실제 모델 연결은 아직 미검증이다.
