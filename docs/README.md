@@ -18,6 +18,9 @@
 | 에뮬레이터 우선 본 앱 뼈대·핵심 기능 연결 구조 | [본 앱 뼈대 구현 계획](plan/android-app-skeleton.md) |
 | 유사 서비스·공개 소스의 기술 선택 근거와 비교 실험 | [Android 기술 스택 사례 분석](projects/baro-help/reference/android-stack-research.md) |
 | OCR 엔진 선택 근거(코레일톡 실측) | [한국어 OCR 비교](projects/baro-help/reference/korean-ocr-benchmark.md) |
+| AI 담당 1차 입력·출력 제안 계약 | [AI 연결 안내](projects/baro-help/guide/ai-integration.md) |
+| OCR·STT·TTS 담당 1차 제안 계약 | [OCR·음성 연결 안내](projects/baro-help/guide/ocr-speech-integration.md) |
+| 코레일톡 조건·열차·좌석 선택과 예매 직전 실제 관찰 | [실기기 관찰](projects/baro-help/reference/korail-flow-observation.md) |
 
 프로젝트 맥락은 개요 → 서비스 범위 → 기술 방향 순서로 읽는다. 발표 자료의 검토 후보·실험 관찰·미결정과 팀·사용자 결정(2026-11-02 Gemma 4 E2B + LiteRT, 최소 사양 S23 / 2026-11-03 ML Kit OCR)을 구분한다. 웹 프로토타입은 Android 구현 완료나 최종 요구사항이 아니다.
 
