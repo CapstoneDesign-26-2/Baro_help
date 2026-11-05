@@ -34,7 +34,7 @@ node .agents/hooks/inspect-codex-hooks.mjs
 
 ## 실제 세션 활성화
 
-1. 프로젝트 루트 `/Users/hadan2/orca/Baro_help`에서 Claude Code/Codex 세션을 새로 열거나 다시 시작한다. 기존 세션의 설정 자동 재로딩을 전제하지 않는다.
+1. 각자 clone한 저장소 루트에서 Claude Code/Codex 세션을 새로 열거나 다시 시작한다. 기존 세션의 설정 자동 재로딩을 전제하지 않는다.
 2. Codex `/hooks`에서 **이 루트의 `.codex/hooks.json` → Stop** 정의와 호출하는 `.agents/hooks/` 코드를 검토하고 신뢰한다. 신뢰 상태는 위 조회 명령으로 확인한다. 프로젝트 trusted만으로 개별 훅이 승인되지는 않는다.
 3. Claude Code는 프로젝트 설정 신뢰 절차 후 `/hooks`에서 `.claude/settings.json`의 Stop 항목을 확인한다. 두 호스트의 승인 절차가 동일하다고 전제하지 않는다.
 4. 임의 커밋 없이 제목만 있는 커밋 제안을 요청해 형식 보완 피드백이 발생하는지 확인한다. 이어 파일별 본문을 포함한 제안이 종료 가능한지 확인한다.

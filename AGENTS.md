@@ -25,7 +25,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 - **하네스 의존 방향** — 어댑터는 공용 훅만 호출하고, 형식 검사는 공용 모듈에서 수행한다.
 - **승인 경계** — 커밋 제안을 읽은 사용자의 명시적 승인 전에 커밋하지 않는다. push는 별도 요청이 필요하다.
 - **실행 근거** — 직접 훅 호출과 실제 에이전트 이벤트 전달을 구분하고, 신뢰 설정을 자동 승인하지 않는다.
-- **범위** — 제품 스택과 MVP는 미확정이다. 검토 자료의 후보를 구현된 기능으로 기록하지 않는다.
+- **범위** — 날짜와 결정 주체(팀 회의·팀장)가 기록된 결정만 확정으로 본다. 검토 자료의 후보나 제안 계약을 구현된 기능으로 기록하지 않는다.
 - **개인정보** — 화면·접근성 트리·음성의 실제 개인정보를 진단 로그나 외부 도구로 무심코 전송하지 않는다.
 
 ## 문서 선택 규칙
@@ -36,12 +36,15 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 |---|---|
 | 전체 문서 지도 | `docs/README.md` |
 | 브랜치·PR·리뷰·역할 등 협업 방식 | `docs/collaboration.md` |
+| AI 담당: 요청 해석 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ai-integration.md` |
+| OCR·음성 담당: OCR·STT·TTS 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ocr-speech-integration.md` |
+| 11월 10일 데모 목표·남은 작업 | `docs/plan/korail-live-demo.md` |
 | 프로젝트 개요·목적 | `docs/projects/baro-help/guide/overview.md` |
 | 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
 | 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
 | 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
 | 웹 프로토타입·출처·시연 한계 | `docs/projects/baro-help/reference/prototype/README.md` |
-| 과거 FunctionGemma 실험·평가·튜닝 | `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인. main의 현재 제품 계약으로 해석하지 않는다. |
+| 과거 FunctionGemma 실험·평가·튜닝 | 커밋 `86d66c3`에서 `git show 86d66c3:<경로>`로 확인. main의 현재 제품 계약으로 해석하지 않는다. |
 | 앱 구조 설명 | `docs/projects/baro-help/guide/architecture.html` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |

@@ -12,13 +12,17 @@
 
 - 테스트는 임시 Git 저장소만 사용하며 실저장소를 커밋하지 않는다.
 - 직접 JSON을 전달한 검사와 실제 Claude/Codex Stop 이벤트 전달을 구분한다. 신뢰 설정은 자동 승인하지 않는다.
-- 기존 FunctionGemma 평가·튜닝·기기 검증 명령과 결과는 `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인한다. 해당 명령을 main에서 실행하거나 제품 검증으로 해석하지 않는다.
+- 기존 FunctionGemma 평가·튜닝·기기 검증 명령과 결과는 커밋 `86d66c3`에서 확인한다. 해당 명령을 main에서 실행하거나 제품 검증으로 해석하지 않는다.
 
 ## 문서·프로토타입 보관
 
 - 문서의 상대 링크가 현재 파일을 가리키는지, 제외한 실험 경로를 현재 실행 안내로 남기지 않았는지 확인한다.
-- 프로토타입의 원본·사본 SHA-256을 `Get-FileHash -Algorithm SHA256 -LiteralPath <파일>`로 비교한다. 기준 해시는 [프로토타입 README](../reference/prototype/README.md)에 기록한다.
+- 프로토타입의 원본·사본 SHA-256을 `Get-FileHash -Algorithm SHA256 -LiteralPath <파일>`(Windows) 또는 `shasum -a 256 <파일>`(macOS·Linux)로 비교한다. 대소문자는 구분하지 않는다. 기준 해시는 [프로토타입 README](../reference/prototype/README.md)에 기록한다.
 - 브라우저에서 HTML이 표시되는 것과 시나리오 상호작용, Android 앱 동작은 각각 별도 검증이다. 원본 해시 일치만으로 화면 동작을 통과 처리하지 않는다.
+
+## 엔진 구현(AI·OCR·음성)
+
+검증 명령 미정의(Unit·Integration). 엔진 담당은 [AI 연결 안내](../guide/ai-integration.md)·[OCR·음성 연결 안내](../guide/ocr-speech-integration.md)의 입출력·실패·취소 의미를 직접 확인하고, PR에 실행한 확인과 측정 조건(기기·OS·엔진/모델 버전)·결과를 적는다. 성능 기준 기기는 S23이다. 앱에 연결한 뒤에는 아래 Android 제품 계층을 따른다.
 
 ## Android 제품
 
@@ -28,7 +32,7 @@
 
 - Android Studio에서 저장소 전체 대신 `android/`를 프로젝트로 연다.
 - SDK Platform 36·Build Tools 36.0.0·Platform Tools가 필요하다. SDK 경로는 Git 제외 `local.properties`의 `sdk.dir` 또는 `ANDROID_HOME`으로 지정한다.
-- Gradle Wrapper 9.6.0과 JDK가 필요하다. 로컬 확인 대상은 Android Studio 2026.2의 JBR 25.0.3이다. 터미널 기본 Java가 없는 이 macOS 환경에서는 명령 앞에 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'`을 붙인다. 다른 OS는 자기 설치 경로를 사용하며 사용자별 절대 경로를 Gradle 파일에 커밋하지 않는다.
+- Gradle Wrapper 9.6.0과 JDK가 필요하다. 로컬 확인 대상은 Android Studio 2026.2의 JBR 25.0.3이다. 터미널 기본 Java가 없는 macOS에서는 명령 앞에 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'`을 붙인다. 다른 OS는 자기 설치 경로를 사용하며 사용자별 절대 경로를 Gradle 파일에 커밋하지 않는다.
 - Windows는 `gradlew.bat`를 사용한다. Windows/Linux 빌드·IDE Sync는 현재 미검증이다.
 
 ### 계층별 명령
@@ -47,7 +51,7 @@ adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 shell am start -W -n com.barohelp.app/.MainActivity
 ```
 
-여러 기기가 연결되면 확인한 기기 ID로 `-s`를 바꾼다. 현재 기기 모델은 `Capstone_Play_API36`, Android 16 / API 36 / arm64-v8a다. 실제 기기 화면·접근성 트리·음성 원문을 외부 도구나 로그로 전송하지 않는다.
+여러 기기가 연결되면 확인한 기기 ID로 `-s`를 바꾼다. 아래 기록에 쓴 에뮬레이터는 팀장 PC의 `Capstone_Play_API36`(Android 16 / API 36 / arm64-v8a)이다. 실제 기기 화면·접근성 트리·음성 원문을 외부 도구나 로그로 전송하지 않는다.
 
 ### App(E2E) 수동 절차
 
@@ -71,7 +75,7 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 
 ### 에뮬레이터 빠른 부팅
 
-`Capstone_Play_API36`은 스냅샷 `default_boot`에서 복원된다. 이전 스냅샷에 다른 앱(`com.cvd.sling`)이 전면인 상태로 저장돼 부팅마다 그 앱이 보였다. 2026-11-02 홈 화면 상태로 다시 저장했다(본 앱 debug 설치·접근성 꺼짐 상태 포함). `-no-snapshot-save`로 실행하면 종료 시 그 실행의 설치·설정 변경이 사라지고 저장 상태로 돌아간다. 원하는 상태를 유지하려면 `adb emu avd snapshot save default_boot`로 저장한다.
+팀장 PC의 `Capstone_Play_API36`은 스냅샷 `default_boot`에서 복원된다. 이전 스냅샷에 다른 앱(`com.cvd.sling`)이 전면인 상태로 저장돼 부팅마다 그 앱이 보였다. 2026-11-02 홈 화면 상태로 다시 저장했다(본 앱 debug 설치·접근성 꺼짐 상태 포함). `-no-snapshot-save`로 실행하면 종료 시 그 실행의 설치·설정 변경이 사라지고 저장 상태로 돌아간다. 원하는 상태를 유지하려면 `adb emu avd snapshot save default_boot`로 저장한다.
 
 ### 현재 검증 기록
 

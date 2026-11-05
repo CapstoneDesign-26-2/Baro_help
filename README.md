@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱의 뼈대가 있다. 개발 빌드에서 글/대체 음성 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작한다. 실제 음성 인식·OCR·AI는 연결하지 않았고 개발용 대체 구현을 사용하며, 외부 앱은 도움 대상으로 허용하지 않았다. 첫 지원 앱은 코레일톡이다. MVP 범위는 후속 결정이다. 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
+앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱의 뼈대가 있다. 개발 빌드에서 글/대체 음성 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작한다. 실제 음성 인식·OCR·AI는 연결하지 않았고 개발용 대체 구현을 사용하며, 외부 앱은 도움 대상으로 허용하지 않았다. 첫 지원 앱은 코레일톡이며, 1차 목표는 2026-11-10 데모에서 결제 실행 직전까지의 정상 흐름이다([라이브 데모 계획](docs/plan/korail-live-demo.md)). 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
 
 2026-11-02 팀 회의 결정:
 
@@ -20,14 +20,16 @@
 - [프로젝트 개요](docs/projects/baro-help/guide/overview.md)
 - [서비스 범위](docs/projects/baro-help/guide/scope.md)
 - [기술 방향](docs/projects/baro-help/guide/technical-direction.md)
+- [AI 연결 안내](docs/projects/baro-help/guide/ai-integration.md)
+- [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md)
 - [프로토타입 출처·동작·한계](docs/projects/baro-help/reference/prototype/README.md)
 - [하네스 설치·실행 확인](docs/harness.md)
 
 ## 이전 모델 실험
 
-FunctionGemma 실험 코드·공통 평가 계약·학습 및 실기기 기록은 `seojin` 브랜치에 보존한다(분리 기준 커밋 `86d66c3`). `main`의 현재 파일 구성에서는 제외한다. 기존 커밋 이력은 유지하며 과거 이력에서 실험 파일을 지우는 작업은 하지 않는다.
+FunctionGemma 실험 코드·공통 평가 계약·학습 및 실기기 기록은 커밋 `86d66c3`에 남아 있다. 이 커밋은 main 이력에 포함되며, 실험 브랜치 `seojin`은 2026-11-05 원격에서 삭제했다. `main`의 현재 파일 구성에서는 제외한다. 기존 커밋 이력은 유지하며 과거 이력에서 실험 파일을 지우는 작업은 하지 않는다.
 
-실험 문서는 `git show seojin:experiments/functiongemma/README.md`로 읽을 수 있다. `artifacts/`와 `.venv*/` 같은 Git 제외 로컬 파일은 보존하지만 `main`의 제품 소스로 취급하지 않는다. 원격 기본 브랜치도 `main`이다.
+실험 문서는 `git show 86d66c3:experiments/functiongemma/README.md`로 읽을 수 있다. `artifacts/`와 `.venv*/` 같은 Git 제외 로컬 파일은 보존하지만 `main`의 제품 소스로 취급하지 않는다. 원격 기본 브랜치도 `main`이다.
 
 ## 개발 규칙과 검증
 
@@ -38,7 +40,7 @@ cd android
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
-터미널 Java가 설정되지 않았다면 `JAVA_HOME`을 지정한다. macOS의 이 환경에서는 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew :app:assembleDebug`로 실행한다. SDK·에뮬레이터 확인과 설치/실행 명령, 검증 한계는 [검증 지침](docs/projects/baro-help/verification/verification.md)을 따른다.
+터미널 Java가 설정되지 않았다면 `JAVA_HOME`을 지정한다. macOS에서 Android Studio 내장 JBR을 쓰는 경우 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew :app:assembleDebug`로 실행한다. SDK·에뮬레이터 확인과 설치/실행 명령, 검증 한계는 [검증 지침](docs/projects/baro-help/verification/verification.md)을 따른다.
 
 Claude Code와 Codex는 루트 `AGENTS.md`를 사용한다. 커밋 대상과 파일별 메시지를 먼저 제안하고, 사용자 승인 후에만 커밋한다.
 

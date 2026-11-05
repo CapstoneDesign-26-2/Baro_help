@@ -1,6 +1,6 @@
 # Baro Help 코드맵
 
-`android/`에 본 앱의 Kotlin·Compose 뼈대가 있다. 개발 빌드에서 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작하며, 실제 음성 인식·OCR·AI는 대체 구현이다. FunctionGemma 실험은 `seojin` 브랜치(분리 기준 `86d66c3`)에서 확인한다.
+`android/`에 본 앱의 Kotlin·Compose 뼈대가 있다. 개발 빌드에서 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작하며, 실제 음성 인식·OCR·AI는 대체 구현이다. FunctionGemma 실험은 커밋 `86d66c3`에서 확인한다.
 
 ## Android 본 앱
 
