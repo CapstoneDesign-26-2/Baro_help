@@ -132,3 +132,10 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 남은 검증: 실제 AI/ML Kit/STT/TTS 구현·의존성·자산 연결, 최종 APK의 코레일톡 양 모드 전체 리허설, S23 성능·휴대전화 화면, API 30~33 숨김/자르기 경로, 다양한 열차/객실·다인원/여러 호차·권한·실제 음성/취소. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 실행하지 않은 항목은 통과로 간주하지 않는다.
 
 - review에서 TTS 취소 완료 전에 STT 수집이 시작될 수 있는 순서 경계를 발견해, 이전 재생의 cancelAndJoin 뒤에만 인식을 수집하도록 보완했다. 늦게 예약된 이전 문장도 현재 상태와 대조한다. 취소 정리가 지연되는 모의 엔진으로 중단 완료→인식 시작 순서를 확인하고 해당 Unit/기기 회귀를 재실행했다.
+
+### 2026-11-06 플로팅 버튼과 표시 이름
+- `:app:testDebugUnitTest` 76개 실패 0, `:app:assembleDebug :app:assembleRelease :app:lintDebug` 성공.
+- 갤탭 SM-X520에 debug APK 업데이트 설치. 런처 라벨 리소스·시작 화면·접근성 서비스 이름을 Baro Help로 통일했다.
+- 시작 화면에서 B 끄기/켜기, 프로세스 강제 종료 후 꺼짐 선호 유지 확인. 강제 종료로 OS가 접근성 서비스를 해제하여 테스트 전 활성 상태로 복원했다.
+- 홈 화면에서 앱 소유 가시 ACCESSIBILITY_OVERLAY 창 수 1 → 0 → 1 확인. UIAutomator 기본 트리에는 해당 창이 빠져 WindowManager의 타입/소유 패키지/가시 상태로 확인했다.
+- 플로팅 창 자동 E2E 명령은 미정의다. 이번 검증은 adb를 이용한 실기기 수동 검증이며 코레일톡 전체 실행 검증을 추가로 수행한 것은 아니다.

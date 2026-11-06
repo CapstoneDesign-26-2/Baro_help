@@ -122,6 +122,7 @@ fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () 
 private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val connected by container.screenGateway.connected.collectAsState()
     val context = LocalContext.current
+    val floatingEnabled by container.floatingButtonEnabled.collectAsState()
     ScreenColumn {
         DevNotice(container)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +142,16 @@ private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             lineHeight = 33.sp,
             fontWeight = FontWeight.SemiBold,
             color = Palette.Ink,
+        )
+        OutlineAction(
+            stringResource(if (floatingEnabled) R.string.floating_button_disable else R.string.floating_button_enable),
+            onClick = {
+                val enable = !floatingEnabled
+                container.setFloatingButtonEnabled(enable)
+                if (enable && !connected) {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            },
         )
         FilledAction(stringResource(R.string.start_help), container.session::begin)
         Text(

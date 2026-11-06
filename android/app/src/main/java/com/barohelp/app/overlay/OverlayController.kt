@@ -57,14 +57,14 @@ class OverlayController(
         onResultConfirmed()
     }
 
-    fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean) {
+    fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean, floatingButtonEnabled: Boolean = true) {
         val onTargetScreen = !appForeground
         val assisting = state as? Assisting
         val result = resultCard(state)
         val stopped = state is HelpSessionState.Stopped
 
         val userAction = state as? HelpSessionState.WaitingForUser
-        val showHelp = onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
+        val showHelp = floatingButtonEnabled && onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
         if (onTargetScreen && assisting != null && userAction == null) showSpotlight(assisting) else removeSpotlight()

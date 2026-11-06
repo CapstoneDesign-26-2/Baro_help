@@ -58,7 +58,9 @@ class BaroAccessibilityService : AccessibilityService() {
                 container.appForeground,
                 container.screenGateway.observation.map { it != null }.distinctUntilChanged(),
             ) { state, foreground, supported -> Triple(state, foreground, supported) }
-                .collect { (state, foreground, supported) ->
+                .combine(container.floatingButtonEnabled) { observation, enabled -> observation to enabled }
+                .collect { (observation, floatingEnabled) ->
+                    val (state, foreground, supported) = observation
                     val reopen = !foreground && state is HelpSessionState.Question && lastRenderedState is HelpSessionState.Assisting
                     lastRenderedState = state
                     if (reopen) {
@@ -66,7 +68,7 @@ class BaroAccessibilityService : AccessibilityService() {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra(MainActivity.EXTRA_FROM_OVERLAY, true))
                     }
-                    controller.render(state, foreground, supported)
+                    controller.render(state, foreground, supported, floatingEnabled)
                     scheduleRefresh()
                 }
         }

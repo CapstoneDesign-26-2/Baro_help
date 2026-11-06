@@ -18,9 +18,9 @@
 
 | 기능 | 경로·심볼 |
 |---|---|
-| 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`, `AppComponents`, `DevTools`, `DevScenario` |
+| 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호), `AppComponents`, `DevTools`, `DevScenario` |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt` |
-| 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
+| 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent` |
 | 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `interpretText`, `collectConditions`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
 | STT와 공통 엔진 결과 | `main/.../engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |

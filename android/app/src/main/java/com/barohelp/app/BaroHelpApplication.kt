@@ -2,6 +2,7 @@ package com.barohelp.app
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import com.barohelp.app.accessibility.AccessibilityScreenGateway
 import com.barohelp.app.engine.SpeechRecognitionEngine
 import com.barohelp.app.engine.TripInterpretationEngine
@@ -14,9 +15,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class BaroHelpApplication : Application() {
-    val container: AppContainer by lazy { AppContainer(createAppComponents(this)) }
+    val container: AppContainer by lazy { AppContainer(createAppComponents(this), getSharedPreferences("app_settings", Context.MODE_PRIVATE)) }
 }
 
 /** 빌드 변형별로 다른 부분. `createAppComponents`는 debug/release source set에 있다. */
@@ -43,7 +45,15 @@ class DevTools(
 enum class DevScenario { SUCCESS, DELAY, TIMEOUT, FAILURE, UNSUPPORTED }
 
 /** 앱 전체에서 하나만 있는 객체들. Activity와 접근성 서비스가 함께 쓴다. */
-class AppContainer(components: AppComponents) {
+class AppContainer(components: AppComponents, private val preferences: SharedPreferences? = null) {
+    private val floatingButtonPreference = MutableStateFlow(preferences?.getBoolean("floating_button_enabled", true) ?: true)
+    val floatingButtonEnabled = floatingButtonPreference.asStateFlow()
+
+    fun setFloatingButtonEnabled(enabled: Boolean) {
+        preferences?.edit()?.putBoolean("floating_button_enabled", enabled)?.apply()
+        floatingButtonPreference.value = enabled
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val devTools: DevTools? = components.devTools
