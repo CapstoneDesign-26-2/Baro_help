@@ -60,6 +60,28 @@ class KorailFlowRulesTest {
         val step = (KorailFlowRules { now }.nextStep(c, o) as RuleDecision.Next).step
         assertEquals("환승 여부", step.target.label)
     }
+
+    @Test fun `인원이 맞으면 화면 밖 적용 버튼을 찾아 스크롤하고 복귀한 승객 구성을 확인한다`() {
+        val rules = KorailFlowRules { now }
+        val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
+        val people = screen("인원 선택").copy(nodes = screen("인원 선택").nodes + names.flatMapIndexed { i, name ->
+            val y = 100 + i * 100
+            listOf(
+                ObservedNode("$name 인원증가", null, true, true, ScreenBounds(180, y, 210, y + 30)),
+                ObservedNode(if (name == "어른") "1" else "0", null, false, true, ScreenBounds(140, y, 170, y + 30)),
+            )
+        } + ObservedNode(null, null, false, true, ScreenBounds(0, 50, 300, 750), scrollable = true),
+            windowBounds = ScreenBounds(0, 0, 300, 800))
+        val searching = (rules.nextStep(c, people) as RuleDecision.Next).step
+        assertTrue(searching.action is ScreenAction.Scroll)
+        // 스크롤 후에는 위쪽 인원 행이 가려져도 적용 버튼을 찾아 진행한다.
+        val apply = (rules.nextStep(c, screen("인원 선택", "선택 완료")) as RuleDecision.Next).step
+        assertEquals("선택 완료", apply.target.label)
+        assertFalse(apply.expected.isMetBy(screen("인원, 어른 2명, 버튼")))
+        assertTrue(apply.expected.isMetBy(screen("인원, 어른 1명, 버튼")))
+        rules.reset()
+        assertTrue(rules.nextStep(c, screen("인원 선택", "선택 완료")) is RuleDecision.Unsupported)
+    }
     private fun screen(vararg labels: String) = ScreenObservation(1, KorailFlowRules.PACKAGE, labels.mapIndexed { i, s ->
         ObservedNode(s, null, true, true, ScreenBounds(0, i * 40, 200, i * 40 + 30))
     })

@@ -9,6 +9,7 @@ class KorailFlowRules(
     private val diagnostic: (String) -> Unit = {},
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : HelpFlowRules {
+    private var passengerCountsReady = false
     private var queried = false
     private var optionsReady = false
     private var optionTab = 0
@@ -27,6 +28,7 @@ class KorailFlowRules(
     private var seatMapOpened = false
 
     override fun reset() {
+        passengerCountsReady = false
         queried = false; optionsReady = false; optionTab = 0; train = null; pages = 0; partialLastNumber = null
         chosenSeats.clear(); scannedSeatViews.clear(); checkedCars.clear(); bookingRequested = false; loginSeen = false; pendingSeat = null
         bookingPrepared = false
@@ -83,7 +85,10 @@ class KorailFlowRules(
         val date = node(o) { it.label().startsWith("가는날,") }
         if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
         val people = node(o) { it.label().startsWith("인원,") } ?: return unsupported("승객 버튼을 확인할 수 없어요.")
-        if (readCounts(people.label()) != desiredCounts(c.passengers!!)) return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
+        if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
+            passengerCountsReady = false
+            return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
+        }
         val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.")
@@ -121,6 +126,7 @@ class KorailFlowRules(
 
     private fun passengers(p: PassengerCounts, o: ScreenObservation): RuleDecision {
         val wanted = desiredCounts(p)
+        if (passengerCountsReady) return applyPassengers(wanted, o)
         val current = wanted.keys.associateWith { name ->
             val add = node(o) { it.label() == "$name 인원증가" } ?: return unsupported("$name 인원 버튼을 확인할 수 없어요.")
             val numbers = o.nodes.filter { n -> n.text?.matches(Regex("[0-9]")) == true &&
@@ -135,6 +141,12 @@ class KorailFlowRules(
             val adding = current.getValue(name) < wanted.getValue(name)
             return click(o, "$name 인원${if (adding) "증가" else "감소"}", "$name 인원 맞추기", { n -> n.nodes != o.nodes })
         }
+        passengerCountsReady = true
+        return applyPassengers(wanted, o)
+    }
+
+    private fun applyPassengers(wanted: Map<String, Int>, o: ScreenObservation): RuleDecision {
+        if (node(o) { it.label() == "선택 완료" } == null) return scroll(o, "인원 선택 완료 버튼 찾기", true)
         return click(o, "선택 완료", "승객 구성 적용", { n -> !n.hasText("인원 선택") && labels(n).any { it.startsWith("인원,") && readCounts(it) == wanted } })
     }
 

@@ -65,3 +65,8 @@ sealed interface ScreenAction {
     data class SetText(val value: String) : ScreenAction
     data class Scroll(val forward: Boolean = true, val horizontal: Boolean = false) : ScreenAction
 }
+
+/** 닫히는 창에서 잠깐 남는 설명 전용 노드. 조작 가능 화면이나 실제 글자 한 줄은 보존한다. */
+internal fun isTransitionPlaceholder(nodes: List<ObservedNode>): Boolean = nodes.singleOrNull()?.let {
+    it.text.isNullOrBlank() && !it.clickable && !it.editable && !it.scrollable && !it.checked
+} == true

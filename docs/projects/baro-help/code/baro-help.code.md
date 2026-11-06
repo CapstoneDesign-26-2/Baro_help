@@ -29,9 +29,9 @@
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
 | 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt` |
-| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`, `reset`; `KorailCandidates.kt`: `page`, `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars` |
+| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`, `reset`, `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars` |
 | 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`; `OcrFrameMapping.kt`: `map` |
-| 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef` |
+| 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |

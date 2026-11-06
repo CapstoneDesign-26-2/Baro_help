@@ -83,9 +83,9 @@ class AccessibilityScreenGateway(
             return
         }
         val nodes = copyNodes(root)
-        // 창이 바뀌는 순간에는 활성 창에서 노드가 하나도 읽히지 않는다. 이는 화면 관찰이 아니다.
-        if (nodes.isEmpty()) {
-            diagnose("empty-nodes window=${root.windowId}")
+        // 창 전환 중에는 노드가 없거나 설명만 있는 비조작 노드 하나만 남는다. 완성된 화면으로 쓰지 않는다.
+        if (nodes.isEmpty() || isTransitionPlaceholder(nodes)) {
+            diagnose("incomplete-nodes window=${root.windowId} nodes=${nodes.size}")
             _observation.value = null
             return
         }
