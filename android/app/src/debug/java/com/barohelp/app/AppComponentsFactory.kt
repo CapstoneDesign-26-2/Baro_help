@@ -1,7 +1,8 @@
 package com.barohelp.app
 
 import android.content.Intent
-import com.barohelp.app.dev.FakeAssistantEngine
+import com.barohelp.app.dev.TestTargetRules
+import com.barohelp.app.dev.TestTripReplies
 import com.barohelp.app.dev.FakeSpeechRecognitionEngine
 import com.barohelp.app.dev.FakeTripInterpretationEngine
 import com.barohelp.app.dev.FakeOcrEngine
@@ -14,8 +15,8 @@ fun createAppComponents(): AppComponents {
     val scenario = MutableStateFlow(DevScenario.SUCCESS)
     return AppComponents(
         speech = FakeSpeechRecognitionEngine(scenario),
-        assistant = FakeAssistantEngine(scenario),
-        tripInterpreter = FakeTripInterpretationEngine(scenario),
+        rules = TestTargetRules,
+        tripInterpreter = FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
         ocr = FakeOcrEngine(scenario),
         speechOutput = FakeSpeechOutputEngine(scenario),
         targets = setOf(TEST_TARGET_PACKAGE),

@@ -28,7 +28,9 @@ class EngineComponentsTest {
     fun 새_엔진은_debug_구성에서_대체_구현으로_호출된다() = runBlocking {
         val components = createAppComponents()
         assertEquals(
-            EngineResult.Success(TripInterpretation(TripConditions())),
+            EngineResult.Success(TripInterpretation(TripConditions(
+                departureStation = "서울", arrivalStation = "부산", travelDate = "2026-11-05",
+            ))),
             components.tripInterpreter.interpret(
                 TripInterpretationRequest("요청", "2026-11-04T09:00:00+09:00"),
             ),

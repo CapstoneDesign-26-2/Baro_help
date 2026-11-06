@@ -22,8 +22,10 @@
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`, `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent` |
-| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `confirmGoal`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`, `validTarget`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
-| AI·STT 연결 계약(초안)과 공통 결과 | `main/.../engine/AssistantEngine.kt`: `AssistantRequest`, `AssistantReply`, `StepPlan`, `ExpectedChange`; `engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |
+| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `interpretText`, `collectConditions`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
+| STT와 공통 엔진 결과 | `main/.../engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |
+| 앱 조건 검사·질문·확인·조회 시각 | `main/.../session/TripConditionPolicy.kt`: `question`, `summary`, `plan`, `queryTime`, `QueryTime` |
+| 앱 규칙·단계·표시값 | `main/.../session/HelpFlowRules.kt`: `HelpFlowRules`, `RuleDecision`, `HelpStep`, `HelpMode`, `ExpectedChange`, `ConditionQuestion`, `ConfirmedPlan` |
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
 | 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt` |
@@ -31,15 +33,15 @@
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
-| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeAssistantEngine`, `FakeSpeechRecognitionEngine` |
+| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답; `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
-| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt` |
+| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt` |
 | 화면-세션 연결 테스트 | `androidTest/.../HelpFlowTest.kt` |
 
 전체 구조와 요청 흐름 설명은 `docs/projects/baro-help/guide/architecture.html`에 있다.
 
-앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 엔진·화면 경계에만 둔다. `AppComponents`와 `AppContainer`에 `tripInterpreter`·`ocr`·`speechOutput`을 준비했다. 새 경계는 아직 사용자 세션에서 호출하지 않는다. 기존 `AssistantEngine`은 세션·규칙 전환까지 임시 유지하며 영구 어댑터를 두지 않는다. OCR의 `ScreenBounds`는 입력 이미지 좌표이며 접근성의 실제 화면 좌표와 구분한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
+앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 엔진·화면 경계에만 둔다. `AppComponents`와 `AppContainer`에 `tripInterpreter`·`ocr`·`speechOutput`을 준비했다. 요청 해석은 세션에 연결했고 기존 `AssistantEngine`·`FakeAssistantEngine`을 제거했다. 화면 단계는 `AppComponents.rules`가 결정한다. OCR·TTS의 실제 소비부는 후속이다. 개발용 해석 응답표는 서울→부산과 다음날을 고정하며 범용 파서가 아니다. 테스트 화면은 총인원·도착역·정해진 시각만 재현하므로 실제 날짜·유형별 인원·열차·좌석 검증을 대표하지 않는다. OCR의 `ScreenBounds`는 입력 이미지 좌표이며 접근성의 실제 화면 좌표와 구분한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
 
 ## 개발 하네스
 

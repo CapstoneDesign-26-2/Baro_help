@@ -1,19 +1,17 @@
 package com.barohelp.app.session
 
 import com.barohelp.app.accessibility.ScreenBounds
-import com.barohelp.app.engine.AssistantReply
-import com.barohelp.app.engine.HelpMode
 
 sealed interface HelpSessionState {
     data object Idle : HelpSessionState
 
     // 앱 패널에서 요청을 받는 단계
-    data class Input(val isRetry: Boolean) : HelpSessionState
+    data class Input(val isRetry: Boolean, val editing: Boolean = false) : HelpSessionState
     data class Listening(val partialText: String) : HelpSessionState
     data object Understanding : HelpSessionState
-    data class ConfirmGoal(val userRequest: String, val reply: AssistantReply.ConfirmGoal) : HelpSessionState
-    data class Question(val reply: AssistantReply.Clarify) : HelpSessionState
-    data class ConfirmPlan(val reply: AssistantReply.ConfirmPlan) : HelpSessionState
+    data class ConfirmGoal(val userRequest: String, val summary: GoalSummary) : HelpSessionState
+    data class Question(val question: ConditionQuestion) : HelpSessionState
+    data class ConfirmPlan(val plan: ConfirmedPlan) : HelpSessionState
     data object ChooseMode : HelpSessionState
 
     /** 앱 밖 대상 화면에서 진행하는 단계. 오버레이가 표시한다. */
@@ -23,11 +21,11 @@ sealed interface HelpSessionState {
 
     data class WaitingForTarget(override val mode: HelpMode) : Assisting
     data class Thinking(override val mode: HelpMode) : Assisting
-    data class Guiding(val step: AssistantReply.GuideStep, val targetBounds: ScreenBounds) : Assisting {
+    data class Guiding(val step: HelpStep, val targetBounds: ScreenBounds) : Assisting {
         override val mode: HelpMode get() = HelpMode.GUIDE
     }
 
-    data class Automating(val step: AssistantReply.ActionStep, val targetBounds: ScreenBounds) : Assisting {
+    data class Automating(val step: HelpStep, val targetBounds: ScreenBounds) : Assisting {
         override val mode: HelpMode get() = HelpMode.AUTOMATE
     }
 

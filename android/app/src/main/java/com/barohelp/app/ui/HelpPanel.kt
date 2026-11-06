@@ -72,9 +72,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barohelp.app.AppContainer
 import com.barohelp.app.R
-import com.barohelp.app.engine.AssistantReply
-import com.barohelp.app.engine.ClarifyOption
-import com.barohelp.app.engine.HelpMode
+import com.barohelp.app.session.ConfirmedPlan
+import com.barohelp.app.session.ConditionQuestion
+import com.barohelp.app.session.QuestionOption
+import com.barohelp.app.session.HelpMode
 import com.barohelp.app.session.FailureReason
 import com.barohelp.app.session.HelpSessionController
 import com.barohelp.app.session.HelpSessionState
@@ -157,8 +158,8 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
         is HelpSessionState.Listening -> ListeningContent(state, session)
         HelpSessionState.Understanding -> ThinkingContent()
         is HelpSessionState.ConfirmGoal -> GoalContent(state, session)
-        is HelpSessionState.Question -> QuestionContent(state.reply, session)
-        is HelpSessionState.ConfirmPlan -> PlanContent(state.reply, session)
+        is HelpSessionState.Question -> QuestionContent(state.question, session)
+        is HelpSessionState.ConfirmPlan -> PlanContent(state.plan, session)
         HelpSessionState.ChooseMode -> ModeContent { mode ->
             session.chooseMode(mode)
             if (session.state.value is HelpSessionState.Assisting) {
@@ -207,13 +208,14 @@ private fun InputContent(state: HelpSessionState.Input, session: HelpSessionCont
     val speakLabel = stringResource(R.string.speak_request)
 
     Text(
-        stringResource(if (state.isRetry) R.string.input_retry_title else R.string.input_title),
+        stringResource(if (state.editing) R.string.condition_edit_title else if (state.isRetry) R.string.input_retry_title else R.string.input_title),
         fontSize = 26.sp,
         lineHeight = 35.sp,
         fontWeight = FontWeight.Bold,
         color = Palette.Ink,
         modifier = Modifier.semantics { heading() },
     )
+    if (state.editing) BodyText(stringResource(R.string.condition_edit_note))
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -253,20 +255,22 @@ private fun InputContent(state: HelpSessionState.Input, session: HelpSessionCont
             Text(stringResource(R.string.send_request), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
-    Spacer(Modifier.height(12.dp))
-    Button(
-        onClick = { session.submitText(example) },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Palette.Soft, contentColor = Palette.Body),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Text(
-            stringResource(R.string.request_example_label, example),
+    if (!state.editing) {
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { session.submitText(example) },
             modifier = Modifier.fillMaxWidth(),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Normal,
-        )
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.Soft, contentColor = Palette.Body),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(
+                stringResource(R.string.request_example_label, example),
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Normal,
+            )
+        }
     }
 }
 
@@ -447,9 +451,9 @@ private fun GoalContent(state: HelpSessionState.ConfirmGoal, session: HelpSessio
     Spacer(Modifier.height(6.dp))
     Text(
         text = buildAnnotatedString {
-            append(state.reply.summary)
-            state.reply.emphasized.forEach { word ->
-                val start = state.reply.summary.indexOf(word)
+            append(state.summary.summary)
+            state.summary.emphasized.forEach { word ->
+                val start = state.summary.summary.indexOf(word)
                 if (start >= 0) {
                     addStyle(SpanStyle(background = Palette.Emphasis), start, start + word.length)
                 }
@@ -470,64 +474,27 @@ private fun GoalContent(state: HelpSessionState.ConfirmGoal, session: HelpSessio
 }
 
 @Composable
-private fun QuestionContent(state: AssistantReply.Clarify, session: HelpSessionController) {
-    if (state.total > 1) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(state.total) { index ->
-                Box(
-                    Modifier
-                        .size(width = 28.dp, height = 6.dp)
-                        .background(
-                            if (index < state.position) Palette.Brand else Palette.Line,
-                            RoundedCornerShape(3.dp),
-                        ),
-                )
-            }
-            Text(
-                stringResource(R.string.question_progress, state.total, state.position),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Palette.Muted,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-    Text(
-        state.question,
-        fontSize = 25.sp,
-        lineHeight = 35.sp,
-        fontWeight = FontWeight.Bold,
-        color = Palette.Ink,
-        modifier = Modifier.semantics { heading() },
-    )
+private fun QuestionContent(state: ConditionQuestion, session: HelpSessionController) {
+    var draft by rememberSaveable(state.field) { mutableStateOf("") }
+    PanelTitle(state.question)
     state.note?.let {
-        Spacer(Modifier.height(6.dp))
-        Text(it, fontSize = 18.sp, lineHeight = 27.sp, color = Palette.Muted)
+        Spacer(Modifier.height(8.dp))
+        BodyText(it)
     }
     Spacer(Modifier.height(18.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         state.options.forEach { option -> OptionButton(option) { session.answerQuestion(option.label) } }
     }
+    Spacer(Modifier.height(12.dp))
+    RequestField(draft, { draft = it }, Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    FilledAction(stringResource(R.string.condition_answer_send), { session.submitText(draft) })
+    Spacer(Modifier.height(8.dp))
+    OutlineAction(stringResource(R.string.speak_request), session::startVoice)
 }
 
 @Composable
-private fun OptionButton(option: ClarifyOption, onClick: () -> Unit) {
-    if (option.isFallback) {
-        Button(
-            onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Palette.Soft, contentColor = Palette.Body),
-        ) {
-            Text(option.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
-        return
-    }
+private fun OptionButton(option: QuestionOption, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier
@@ -544,7 +511,7 @@ private fun OptionButton(option: ClarifyOption, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlanContent(state: AssistantReply.ConfirmPlan, session: HelpSessionController) {
+private fun PlanContent(state: ConfirmedPlan, session: HelpSessionController) {
     PanelTitle(stringResource(R.string.plan_title))
     Spacer(Modifier.height(16.dp))
     Column(

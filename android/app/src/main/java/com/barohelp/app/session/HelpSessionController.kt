@@ -5,18 +5,17 @@ import com.barohelp.app.accessibility.ScreenGateway
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TapResult
 import com.barohelp.app.accessibility.TargetRef
-import com.barohelp.app.engine.AssistantEngine
-import com.barohelp.app.engine.AssistantReply
-import com.barohelp.app.engine.AssistantRequest
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
-import com.barohelp.app.engine.ExpectedChange
-import com.barohelp.app.engine.HelpMode
-import com.barohelp.app.engine.QuestionAnswer
 import com.barohelp.app.engine.SpeechEvent
 import com.barohelp.app.engine.SpeechRecognition
 import com.barohelp.app.engine.SpeechRecognitionEngine
+import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.engine.TripInterpretation
+import com.barohelp.app.engine.TripInterpretationEngine
+import com.barohelp.app.engine.TripInterpretationRequest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -38,30 +37,25 @@ data class SessionTiming(
     val maxSteps: Int = 30,
 )
 
-/**
- * 도움 세션의 유일한 상태 소유자. 화면과 오버레이는 [state]를 표시하고 명령만 호출한다.
- *
- * 규칙 두 가지만 기억하면 읽을 수 있다.
- * 1. 오래 걸리는 일은 [work] 하나만 돈다. 새 일을 시작하거나 멈추면 이전 일은 취소되어 늦은 결과가 적용되지 않는다.
- * 2. [guide]·[act]처럼 관찰값을 돌려주는 함수가 null을 돌려주면 세션이 이미 끝난 것이다.
- *
- * scope의 단일 스레드에서 호출한다.
- */
+/** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
 class HelpSessionController(
     private val scope: CoroutineScope,
     private val speech: SpeechRecognitionEngine,
-    private val assistant: AssistantEngine,
+    private val interpreter: TripInterpretationEngine,
+    private val rules: HelpFlowRules,
     private val screen: ScreenGateway,
     private val timing: SessionTiming = SessionTiming(),
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow<HelpSessionState>(HelpSessionState.Idle)
     val state: StateFlow<HelpSessionState> = _state.asStateFlow()
-
     private var work: Job? = null
     private var recognition: SpeechRecognition? = null
+    private var voiceOrigin: HelpSessionState? = null
     private var userRequest = ""
     private var goalConfirmed = false
-    private val answers = mutableListOf<QuestionAnswer>()
+    private var interpretation: TripInterpretation? = null
+    private var confirmedConditions: TripConditions? = null
 
     init {
         scope.launch {
@@ -73,20 +67,35 @@ class HelpSessionController(
         }
     }
 
-    // ---- 요청 받기: 앱 패널에서 호출한다 ----
-
     fun begin() {
         if (_state.value !is HelpSessionState.Idle && _state.value !is HelpSessionState.Finished) return
         cancelWork()
+        clearRequest()
         _state.value = HelpSessionState.Input(isRetry = false)
     }
 
+    fun submitText(text: String) {
+        val current = _state.value
+        if (current !is HelpSessionState.Input && current !is HelpSessionState.Question) return
+        interpretText(text, current)
+    }
+
+    fun answerQuestion(option: String) {
+        val current = _state.value as? HelpSessionState.Question ?: return
+        if (current.question.options.none { it.label == option }) return
+        interpretText(option, current)
+    }
+
     fun startVoice() {
-        if (_state.value !is HelpSessionState.Input) return
-        _state.value = HelpSessionState.Listening(partialText = "")
+        val origin = _state.value
+        if (origin !is HelpSessionState.Input && origin !is HelpSessionState.Question) return
+        _state.value = HelpSessionState.Listening("")
         val started = speech.start()
-        launchWork { listen(started) }
-        recognition = started
+        launchWork {
+            voiceOrigin = origin
+            recognition = started
+            listen(started, origin)
+        }
     }
 
     fun finishVoice() {
@@ -95,162 +104,163 @@ class HelpSessionController(
 
     fun cancelVoice() {
         if (_state.value !is HelpSessionState.Listening) return
+        val origin = voiceOrigin ?: HelpSessionState.Input(false)
         cancelWork()
-        _state.value = HelpSessionState.Input(isRetry = false)
-    }
-
-    fun submitText(text: String) {
-        if (_state.value !is HelpSessionState.Input || text.isBlank()) return
-        startRequest(text)
+        _state.value = origin
     }
 
     fun confirmGoal(confirmed: Boolean) {
         if (_state.value !is HelpSessionState.ConfirmGoal) return
         if (confirmed) {
             goalConfirmed = true
-            interpret()
+            collectConditions()
         } else {
-            _state.value = HelpSessionState.Input(isRetry = true)
+            confirmedConditions = null
+            _state.value = HelpSessionState.Input(isRetry = true, editing = true)
         }
     }
 
-    fun answerQuestion(option: String) {
-        val current = _state.value as? HelpSessionState.Question ?: return
-        if (current.reply.options.none { it.label == option }) return
-        answers += QuestionAnswer(current.reply.question, option)
-        interpret()
-    }
-
-    /** 거절하면 모은 조건을 버리고 질문부터 다시 받는다. */
+    /** 수정할 때 원래 해석을 보존하고 새 조건은 다시 확인한다. */
     fun confirmPlan(confirmed: Boolean) {
-        if (_state.value !is HelpSessionState.ConfirmPlan) return
-        if (confirmed) {
-            _state.value = HelpSessionState.ChooseMode
-        } else {
-            answers.clear()
-            interpret()
+        val current = _state.value as? HelpSessionState.ConfirmPlan ?: return
+        confirmedConditions = null
+        if (!confirmed) {
+            _state.value = HelpSessionState.Input(isRetry = false, editing = true)
+            return
         }
+        val question = interpretation?.let { TripConditionPolicy.question(it, nowMillis()) }
+        if (question != null) {
+            _state.value = HelpSessionState.Question(question)
+            return
+        }
+        confirmedConditions = current.plan.conditions
+        _state.value = HelpSessionState.ChooseMode
     }
 
     fun chooseMode(mode: HelpMode) {
         if (_state.value !is HelpSessionState.ChooseMode) return
+        val conditions = confirmedConditions ?: return
+        val question = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
+        if (question != null) {
+            confirmedConditions = null
+            _state.value = HelpSessionState.Question(question)
+            return
+        }
         if (!screen.connected.value) {
             fail(FailureReason.ACCESSIBILITY_OFF, duringAssistance = false)
             return
         }
         _state.value = HelpSessionState.WaitingForTarget(mode)
-        launchWork { assist(mode) }
+        launchWork { assist(mode, conditions) }
     }
 
-    // ---- 끝내기 ----
-
-    /** 진행 중인 일을 취소한다. 이미 OS에 전달한 동작은 되돌리지 않는다. */
     fun stop() {
         val current = _state.value
         if (current is HelpSessionState.Idle || current is HelpSessionState.Finished) return
         cancelWork()
+        clearRequest()
         _state.value = if (current is HelpSessionState.Assisting) HelpSessionState.Stopped else HelpSessionState.Idle
     }
 
     fun reset() {
-        if (_state.value is HelpSessionState.Finished) _state.value = HelpSessionState.Idle
+        if (_state.value is HelpSessionState.Finished) {
+            clearRequest()
+            _state.value = HelpSessionState.Idle
+        }
     }
 
-    // ---- 요청 해석 ----
-
-    private suspend fun listen(started: SpeechRecognition) {
+    private suspend fun listen(started: SpeechRecognition, origin: HelpSessionState) {
         val last = withTimeoutOrNull(timing.speechTimeoutMillis) {
             started.events.firstOrNull { event ->
+                currentCoroutineContext().ensureActive()
                 if (event is SpeechEvent.Partial) _state.value = HelpSessionState.Listening(event.text)
                 event !is SpeechEvent.Partial
             }
         }
+        currentCoroutineContext().ensureActive()
         when (last) {
-            is SpeechEvent.Final -> startRequest(last.text)
+            is SpeechEvent.Final -> if (last.text.isBlank()) {
+                _state.value = origin
+            } else interpretText(last.text, origin)
             is SpeechEvent.Failed -> fail(last.error.toFailureReason(), duringAssistance = false)
             else -> fail(FailureReason.ENGINE_TIMEOUT, duringAssistance = false)
         }
     }
 
-    private fun startRequest(text: String) {
-        userRequest = text.trim()
-        if (userRequest.isEmpty()) {
-            _state.value = HelpSessionState.Input(isRetry = true)
-            return
-        }
-        goalConfirmed = false
-        answers.clear()
-        interpret()
-    }
-
-    private fun interpret() {
+    private fun interpretText(text: String, origin: HelpSessionState) {
+        if (text.isBlank()) return
+        if (!goalConfirmed) userRequest = text.trim()
+        val request = TripInterpretationRequest(
+            userText = text.trim(),
+            referenceDateTime = TripConditionPolicy.referenceDateTime(nowMillis()),
+            currentInterpretation = interpretation,
+            answeringField = (origin as? HelpSessionState.Question)?.question?.field,
+        )
+        confirmedConditions = null
         _state.value = HelpSessionState.Understanding
         launchWork {
-            val reply = when (val result = ask(mode = null, observation = null)) {
-                is EngineResult.Failure -> {
-                    fail(result.error.toFailureReason(), duringAssistance = false)
-                    return@launchWork
-                }
-                is EngineResult.Success -> result.value
-            }
-            _state.value = when {
-                reply is AssistantReply.ConfirmGoal && !goalConfirmed ->
-                    HelpSessionState.ConfirmGoal(userRequest, reply)
-                reply is AssistantReply.Clarify && goalConfirmed -> HelpSessionState.Question(reply)
-                reply is AssistantReply.ConfirmPlan && goalConfirmed -> HelpSessionState.ConfirmPlan(reply)
-                reply is AssistantReply.Unsupported -> {
-                    fail(FailureReason.UNSUPPORTED_REQUEST, reply.reason, duringAssistance = false)
-                    return@launchWork
-                }
-                else -> {
-                    fail(FailureReason.INVALID_PROPOSAL, duringAssistance = false)
-                    return@launchWork
+            val result = withTimeoutOrNull(timing.assistantTimeoutMillis) { interpreter.interpret(request) }
+                ?: EngineResult.Failure(EngineError.TIMEOUT)
+            currentCoroutineContext().ensureActive()
+            when (result) {
+                is EngineResult.Failure -> fail(result.error.toFailureReason(), duringAssistance = false)
+                is EngineResult.Success -> {
+                    interpretation = result.value
+                    if (!goalConfirmed) {
+                        _state.value = HelpSessionState.ConfirmGoal(userRequest, TripConditionPolicy.summary(result.value.conditions))
+                    } else collectConditions()
                 }
             }
         }
     }
 
-    // ---- 도움 진행: 묻기 → 안내 또는 누르기 → 새 화면 확인을 반복한다 ----
+    private fun collectConditions() {
+        val current = interpretation ?: return
+        val question = TripConditionPolicy.question(current, nowMillis())
+        _state.value = if (question != null) HelpSessionState.Question(question)
+        else HelpSessionState.ConfirmPlan(TripConditionPolicy.plan(current.conditions))
+    }
 
-    private suspend fun assist(mode: HelpMode) {
+    /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
+    private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
         var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE) ?: return
         repeat(timing.maxSteps) {
+            if (TripConditionPolicy.queryTime(conditions, nowMillis()) == null) {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true)
+                return
+            }
             _state.value = HelpSessionState.Thinking(mode)
-            val reply = when (val result = ask(mode, observation)) {
-                is EngineResult.Failure -> {
-                    fail(result.error.toFailureReason(), duringAssistance = true)
-                    return
-                }
-                is EngineResult.Success -> result.value
-            }
-            if (reply is AssistantReply.Finished) {
-                _state.value = HelpSessionState.Completed(reply.message)
-                return
-            }
-            if (reply is AssistantReply.Unsupported) {
-                fail(FailureReason.UNSUPPORTED_REQUEST, reply.reason, duringAssistance = true)
-                return
-            }
-            // 제안을 기다리는 동안 화면이 바뀌었으면 옛 화면 기준 제안을 버리고 다시 묻는다.
+            val decision = rules.nextStep(conditions, observation)
+            currentCoroutineContext().ensureActive()
             val latest = screen.observation.value
-            if (latest != null && latest.version != observation.version) {
+            if (latest == null) {
+                observation = awaitTarget(mode, FailureReason.TARGET_LEFT) ?: return
+                return@repeat
+            }
+            if (latest.version != observation.version) {
                 observation = latest
                 return@repeat
             }
-            observation = when {
-                reply is AssistantReply.GuideStep && mode == HelpMode.GUIDE -> guide(reply, observation)
-                reply is AssistantReply.ActionStep && mode == HelpMode.AUTOMATE -> act(reply, observation)
-                else -> {
-                    fail(FailureReason.INVALID_PROPOSAL, duringAssistance = true)
-                    null
+            when (decision) {
+                is RuleDecision.Finished -> {
+                    _state.value = HelpSessionState.Completed(decision.message)
+                    return
                 }
-            } ?: return
+                is RuleDecision.Unsupported -> {
+                    fail(FailureReason.UNSUPPORTED_REQUEST, decision.reason, true)
+                    return
+                }
+                is RuleDecision.Next -> observation = when (mode) {
+                    HelpMode.GUIDE -> guide(decision.step, observation)
+                    HelpMode.AUTOMATE -> act(decision.step, observation)
+                } ?: return
+            }
         }
         fail(FailureReason.STEP_LIMIT, duringAssistance = true)
     }
 
     /** 대상을 강조하고 사용자가 눌러 화면이 바뀔 때까지 기다린다. */
-    private suspend fun guide(step: AssistantReply.GuideStep, base: ScreenObservation): ScreenObservation? {
+    private suspend fun guide(step: HelpStep, base: ScreenObservation): ScreenObservation? {
         validTarget(step.target, step.expected, base) ?: return null
         var current = base
         while (true) {
@@ -263,7 +273,7 @@ class HelpSessionController(
     }
 
     /** 한 번만 누르고 기대한 변화를 확인한다. 변화가 없으면 재시도하지 않고 멈춘다. */
-    private suspend fun act(step: AssistantReply.ActionStep, base: ScreenObservation): ScreenObservation? {
+    private suspend fun act(step: HelpStep, base: ScreenObservation): ScreenObservation? {
         val node = validTarget(step.target, step.expected, base) ?: return null
         _state.value = HelpSessionState.Automating(step, node.bounds)
         delay(timing.actionDelayMillis)
@@ -278,7 +288,7 @@ class HelpSessionController(
         }
 
         val progressed = withTimeoutOrNull(timing.progressTimeoutMillis) {
-            screen.observation.first { it == null || step.expected.isMetBy(it) }
+            screen.observation.first { it == null || (it.version != base.version && step.expected.isMetBy(it)) }
         }
         if (progressed != null) return progressed
         if (screen.observation.value == null) return leftTarget()
@@ -287,7 +297,7 @@ class HelpSessionController(
     }
 
     /**
-     * AI 제안을 믿지 않고 검사한다. 대상이 정확히 하나여야 하고,
+     * 앱 규칙의 실행 단계를 다시 검사한다. 대상이 정확히 하나여야 하고,
      * 기대 조건이 이미 충족돼 있으면 누른 효과를 확인할 수 없으므로 거부한다.
      */
     private fun validTarget(target: TargetRef, expected: ExpectedChange, base: ScreenObservation): ObservedNode? {
@@ -311,26 +321,26 @@ class HelpSessionController(
         return found
     }
 
-    // ---- 공통 ----
-
-    private suspend fun ask(mode: HelpMode?, observation: ScreenObservation?): EngineResult<AssistantReply> {
-        val result = withTimeoutOrNull(timing.assistantTimeoutMillis) {
-            assistant.respond(AssistantRequest(userRequest, answers.toList(), goalConfirmed, mode, observation))
-        } ?: EngineResult.Failure(EngineError.TIMEOUT)
-        // 취소에 협조하지 않는 엔진의 늦은 응답도 여기서 버린다.
-        currentCoroutineContext().ensureActive()
-        return result
-    }
-
     private fun launchWork(block: suspend () -> Unit) {
         cancelWork()
-        work = scope.launch { block() }
+        // 즉시 완료한 음성이 여기서 다음 해석을 시작해도 새 작업 참조를 덮지 않는다.
+        val next = scope.launch(start = CoroutineStart.LAZY) { block() }
+        work = next
+        next.start()
     }
 
     private fun cancelWork() {
         work?.cancel()
         work = null
         recognition = null
+        voiceOrigin = null
+    }
+
+    private fun clearRequest() {
+        userRequest = ""
+        goalConfirmed = false
+        interpretation = null
+        confirmedConditions = null
     }
 
     private fun fail(reason: FailureReason, detail: String? = null, duringAssistance: Boolean) {

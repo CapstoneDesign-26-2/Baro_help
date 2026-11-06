@@ -15,8 +15,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.animation.ValueAnimator
 import com.barohelp.app.R
-import com.barohelp.app.engine.HelpMode
-import com.barohelp.app.engine.StepPlan
+import com.barohelp.app.session.HelpMode
+import com.barohelp.app.session.StepPlan
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.HelpSessionState.Assisting

@@ -20,6 +20,7 @@
 | OCR 엔진 선택 근거(코레일톡 실측) | [한국어 OCR 비교](projects/baro-help/reference/korean-ocr-benchmark.md) |
 | AI 담당 1차 입력·출력 제안 계약 | [AI 연결 안내](projects/baro-help/guide/ai-integration.md) |
 | OCR·STT·TTS 담당 1차 제안 계약 | [OCR·음성 연결 안내](projects/baro-help/guide/ocr-speech-integration.md) |
+| 요청 해석 계약을 사용하는 조건 수집·앱 규칙 세션 구현 범위 | [조건 수집 세션 계획](plan/trip-condition-session.md) |
 | 11월 10일 결제 실행 직전까지의 통합 목표·남은 작업·완료 기준 | [코레일톡 라이브 데모 계획](plan/korail-live-demo.md) |
 | 코레일톡 조건·열차·좌석 선택과 예매 직전 실제 관찰 | [실기기 관찰](projects/baro-help/reference/korail-flow-observation.md) |
 

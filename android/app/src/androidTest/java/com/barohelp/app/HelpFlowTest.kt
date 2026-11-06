@@ -47,10 +47,10 @@ class HelpFlowTest {
 
         waitFor(string(R.string.confirm_yes))
         click(string(R.string.confirm_yes))
-        waitFor("오전")
-        click("오전")
-        waitFor("둘이 가요")
-        click("둘이 가요")
+        waitFor("09:00 이후")
+        click("09:00 이후")
+        waitFor("어른 1명")
+        click("어른 1명")
         waitFor(string(R.string.plan_title))
         click(string(R.string.confirm_yes))
 
@@ -113,6 +113,37 @@ class HelpFlowTest {
 
         click(string(R.string.start_help))
         rule.onAllNodes(hasText("요청 글")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 조건_수정은_다른_조건과_기본값을_유지하고_재확인한다() {
+        click(string(R.string.start_help))
+        typeRequest("부산 표")
+        click(string(R.string.send_request))
+        waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
+        waitFor("시간은 상관없어요"); click("시간은 상관없어요")
+        waitFor("어른 1명"); click("어른 1명")
+        waitFor(string(R.string.plan_title))
+        rule.onNodeWithText("일반실 (기본)").performScrollTo().assertIsDisplayed()
+        click(string(R.string.plan_fix))
+        waitFor(string(R.string.condition_edit_title))
+        typeRequest("도착역은 대전")
+        click(string(R.string.send_request))
+        waitFor(string(R.string.plan_title))
+        rule.onNodeWithText("대전").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("시간 무관").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun 질문에_글로_답변할_수_있다() {
+        click(string(R.string.start_help)); typeRequest("부산 표"); click(string(R.string.send_request))
+        waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
+        waitFor("09:00 이후"); click("09:00 이후")
+        waitFor("어른 1명")
+        typeRequest("어른 2명")
+        click(string(R.string.condition_answer_send))
+        waitFor(string(R.string.plan_title))
+        rule.onNodeWithText("어른 2명 · 경로 0명").performScrollTo().assertIsDisplayed()
     }
 
     private fun typeRequest(text: String) {

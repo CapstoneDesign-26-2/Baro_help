@@ -3,11 +3,11 @@ package com.barohelp.app
 import android.app.Application
 import android.content.Context
 import com.barohelp.app.accessibility.AccessibilityScreenGateway
-import com.barohelp.app.engine.AssistantEngine
 import com.barohelp.app.engine.SpeechRecognitionEngine
 import com.barohelp.app.engine.TripInterpretationEngine
 import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.SpeechOutputEngine
+import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.session.HelpSessionController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +21,7 @@ class BaroHelpApplication : Application() {
 /** 빌드 변형별로 다른 부분. `createAppComponents`는 debug/release source set에 있다. */
 class AppComponents(
     val speech: SpeechRecognitionEngine,
-    val assistant: AssistantEngine,
-    /** 새 계약의 주입 준비. 세션 소비부 전환 전까지 assistant와 임시 공존한다. */
+    val rules: HelpFlowRules,
     val tripInterpreter: TripInterpretationEngine,
     val ocr: OcrEngine,
     val speechOutput: SpeechOutputEngine,
@@ -44,7 +43,7 @@ class AppContainer(components: AppComponents) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val devTools: DevTools? = components.devTools
-    // 소비부는 후속 연결한다. 구성된 새 엔진의 수명은 앱 컨테이너가 소유한다.
+    // OCR·TTS 소비부는 후속 연결한다. 요청 해석은 아래 세션에서 사용한다.
     val tripInterpreter = components.tripInterpreter
     val ocr = components.ocr
     val speechOutput = components.speechOutput
@@ -53,7 +52,8 @@ class AppContainer(components: AppComponents) {
     val session = HelpSessionController(
         scope = scope,
         speech = components.speech,
-        assistant = components.assistant,
+        interpreter = components.tripInterpreter,
+        rules = components.rules,
         screen = screenGateway,
     )
 }

@@ -1,8 +1,5 @@
 package com.barohelp.app
 
-import com.barohelp.app.engine.AssistantEngine
-import com.barohelp.app.engine.AssistantReply
-import com.barohelp.app.engine.AssistantRequest
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.SpeechEvent
@@ -15,6 +12,8 @@ import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.OcrRequest
 import com.barohelp.app.engine.OcrResult
 import com.barohelp.app.engine.SpeechOutputEngine
+import com.barohelp.app.session.HelpFlowRules
+import com.barohelp.app.session.RuleDecision
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -28,10 +27,7 @@ fun createAppComponents(): AppComponents = AppComponents(
             override fun finishSpeaking() = Unit
         }
     },
-    assistant = object : AssistantEngine {
-        override suspend fun respond(request: AssistantRequest): EngineResult<AssistantReply> =
-            EngineResult.Failure(EngineError.NOT_AVAILABLE)
-    },
+    rules = HelpFlowRules { _, _ -> RuleDecision.Unsupported("실제 앱 규칙은 아직 연결되지 않았어요.") },
     tripInterpreter = object : TripInterpretationEngine {
         override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> =
             EngineResult.Failure(EngineError.NOT_AVAILABLE)

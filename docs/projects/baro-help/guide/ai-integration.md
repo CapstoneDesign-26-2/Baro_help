@@ -1,6 +1,6 @@
 # AI 담당 — 1차 요청 해석 계약
 
-> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고, 담당자는 이 계약으로 구현하되 문제가 있으면 변경을 요청한다. 2026-11-04 앱에 `TripInterpretationEngine`과 자료형·대체/미연결 주입을 준비했다. **세션 전환과 실제 모델 연결은 아직 없다.** 화면 근거는 [실기기 관찰](../reference/korail-flow-observation.md)을 따른다.
+> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고, 담당자는 이 계약으로 구현하되 문제가 있으면 변경을 요청한다. 2026-11-04 앱에 `TripInterpretationEngine`과 자료형·대체/미연결 주입을 준비했다. 2026-11-05 세션의 조건 수집·확인과 테스트 화면의 앱 규칙을 연결했다. **실제 모델·코레일톡 규칙은 미연결이다.** 화면 근거는 [실기기 관찰](../reference/korail-flow-observation.md)을 따른다.
 
 ## 맡을 기능과 범위
 
@@ -108,11 +108,10 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 
 | 위치 | 현재 코드와 반영할 부분 |
 |---|---|
-| `main/…/engine/TripInterpretationEngine.kt`, `EngineResult.kt` | 새 해석 계약·조건 자료형. 날짜·시각은 문서 형식의 문자열, 열차/객실/좌석 선호는 enum. 조건 검증·기본값 적용은 앱의 후속 소비부에서 처리 |
-| `main/…/engine/AssistantEngine.kt` | 기존 `respond`·`AssistantReply`는 테스트 세션 전환까지 임시 유지. 담당자의 새 구현 대상이 아님 |
+| `main/…/engine/TripInterpretationEngine.kt`, `EngineResult.kt` | 새 해석 계약·조건 자료형. 날짜·시각은 문서 형식의 문자열, 열차/객실/좌석 선호는 enum. 형식·지원 범위 검사와 기본값 확인은 앱의 TripConditionPolicy가 처리. 실제 역 대조는 코레일톡 규칙 연결 시 검증 |
 | `main/…/session/HelpSessionController.kt` | 조건 보관·추가 질문·확인과 규칙 실행 연결은 앱 담당 영역 |
-| `main/…/BaroHelpApplication.kt` | `AppComponents.tripInterpreter`를 `AppContainer.tripInterpreter`에 보관. 세션은 전환 전까지 기존 assistant 사용 |
+| `main/…/BaroHelpApplication.kt` | `AppComponents.tripInterpreter`를 세션에 전달하고 `rules`에 앱 화면 절차를 주입 |
 | `debug/…/AppComponentsFactory.kt`, `release/…/AppComponentsFactory.kt` | 빌드별 엔진 선택. 현재 debug는 대체 구현, release는 미연결 |
-| `debug/…/dev/FakeIntegrationEngines.kt` | `FakeTripInterpretationEngine`: 지정 응답과 실패/지연/취소만 재현. 기본 응답은 전부 미지정. 자연어 해석·추가 답변 병합·모델 품질을 검증한 것이 아님 |
+| `debug/…/dev/FakeIntegrationEngines.kt` | `FakeTripInterpretationEngine`: 지정 응답과 실패/지연/취소만 재현. 기본 응답은 전부 미지정. 개발 앱은 TestTripReplies의 고정 구간·다음날·답변표를 사용. 실제 해석·모델 품질의 증거가 아님 |
 
-이 계약의 앱 자료형과 주입 준비를 앱 구현 브랜치에 반영했으며, 조건 수집·확인과 규칙 실행으로의 전환은 후속이다. AI 담당은 계약에 맞는 구현과 입력/출력 예시·실측을 전달하고, 구현상 문제가 있으면 해당 필드를 짚어 변경 요청한다. [gemma4](https://github.com/CapstoneDesign-26-2/gemma4)의 기존 5개 필드와 코드는 참고 자료이며 이 계약을 대신하지 않는다. 검증은 [검증 지침](../verification/verification.md)을 따르며 실제 모델 연결은 아직 미검증이다.
+세션은 원래 해석을 보관하고 필수 조건·unresolved·지원 범위를 검사해 질문한다. 질문의 글/음성 답변에는 이전 해석과 필드 경로를 전달하고, 일반 정정은 이전 해석과 answeringField=null로 전달한다. 미해결 항목 질문은 answeringField="unresolved"와 이전 unresolved 전체를 전달한다. 기본값을 표시한 최종 조건 확인 후에만 앱 규칙을 실행한다. 원래 조건을 유지/철회하는 자연어 해석은 엔진 책임이며 앱이 답변 문자열을 자체 파싱하지 않는다. AI 담당은 계약에 맞는 구현과 입력/출력 예시·실측을 전달하고, 구현상 문제가 있으면 해당 필드를 짚어 변경 요청한다. [gemma4](https://github.com/CapstoneDesign-26-2/gemma4)의 기존 5개 필드와 코드는 참고 자료이며 이 계약을 대신하지 않는다. 검증은 [검증 지침](../verification/verification.md)을 따르며 실제 모델 연결은 아직 미검증이다.

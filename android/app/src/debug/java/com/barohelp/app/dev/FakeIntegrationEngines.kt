@@ -18,15 +18,17 @@ import kotlinx.coroutines.flow.StateFlow
 class FakeTripInterpretationEngine(
     private val scenario: StateFlow<DevScenario>,
     private val reply: TripInterpretation = TripInterpretation(TripConditions()),
+    private val replyForRequest: ((TripInterpretationRequest) -> TripInterpretation)? = null,
 ) : TripInterpretationEngine {
     override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
         val current = scenario.value
         applyScenarioDelay(current)
         if (current == DevScenario.FAILURE) return EngineResult.Failure(EngineError.FAILED)
+        val selected = replyForRequest?.invoke(request) ?: reply
         return EngineResult.Success(
             if (current == DevScenario.UNSUPPORTED) {
-                reply.copy(unresolved = reply.unresolved + "대체 응답: 지원 범위 확인이 필요한 요청")
-            } else reply,
+                selected.copy(unresolved = selected.unresolved + "대체 응답: 지원 범위 확인이 필요한 요청")
+            } else selected,
         )
     }
 }

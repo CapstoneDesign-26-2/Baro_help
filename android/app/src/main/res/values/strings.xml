@@ -38,7 +38,6 @@
     <string name="understood_label">제가 이해한 내용이에요</string>
     <string name="confirm_yes">네, 맞아요</string>
     <string name="confirm_no">아니에요</string>
-    <string name="question_progress">여쭤볼 것 %1$d가지 중 %2$d번째</string>
     <string name="plan_title">이렇게 진행하면 될까요?</string>
     <string name="plan_fix">고칠래요</string>
     <string name="choose_mode_title">어떻게 도와드릴까요?</string>
@@ -85,4 +84,7 @@
     <string name="failure_step_limit">단계가 너무 많아 멈췄어요.</string>
 
     <string name="accessibility_service_description">다른 앱 위에 도움 버튼을 띄우고, 허용된 화면의 글자와 버튼을 읽어 누를 곳을 안내하거나 요청한 동작을 대신 수행합니다. 읽은 화면 내용은 저장하지 않습니다.</string>
+    <string name="condition_edit_title">어떤 조건을 고칠까요?</string>
+    <string name="condition_edit_note">바꾸실 조건만 말씀하거나 적어 주세요. 다른 조건은 유지할게요.</string>
+    <string name="condition_answer_send">답변 보내기</string>
 </resources>

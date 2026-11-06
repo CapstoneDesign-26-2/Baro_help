@@ -92,6 +92,12 @@ private fun TestTargetContent() {
     }
     Text(TestTargetLabels.passengers(passengers), style = MaterialTheme.typography.titleMedium)
     OutlinedButton(
+        onClick = { if (passengers > 1) passengers-- },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(TestTargetLabels.REMOVE_PASSENGER)
+    }
+    OutlinedButton(
         onClick = { if (passengers < 4) passengers++ },
         modifier = Modifier.fillMaxWidth(),
     ) {
