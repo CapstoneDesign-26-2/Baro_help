@@ -45,6 +45,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 발표 자료의 앱별 실험 관찰·한계 | `docs/projects/baro-help/reference/feasibility.md` |
 | 웹 프로토타입·출처·시연 한계 | `docs/projects/baro-help/reference/prototype/README.md` |
 | 과거 FunctionGemma 실험·평가·튜닝 | 커밋 `86d66c3`에서 `git show 86d66c3:<경로>`로 확인. main의 현재 제품 계약으로 해석하지 않는다. |
+| 팀원 엔진을 앱에 연결·구성 교체 | `docs/projects/baro-help/guide/engine-handoff.md` |
 | 앱 구조 설명 | `docs/projects/baro-help/guide/architecture.html` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |
 | 코드 수정 전 연관·소유권 확인 | `docs/projects/baro-help/code/baro-help.edges.md` |

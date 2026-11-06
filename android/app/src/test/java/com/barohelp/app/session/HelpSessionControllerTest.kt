@@ -2,6 +2,8 @@
 
 package com.barohelp.app.session
 
+import kotlinx.coroutines.delay
+
 import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import kotlinx.coroutines.CoroutineScope
@@ -370,6 +372,67 @@ class HelpSessionControllerTest {
         session.begin(); session.startVoice(); session.stop()
         gate.complete(Unit); runCurrent()
         assertEquals(HelpSessionState.Idle, session.state.value)
+    }
+
+    @Test
+    fun `자동 수행은 창 전환의 빈 관찰 뒤 새 기대 화면을 기다리고 중복 클릭하지 않는다`() = runTest {
+        val screen = FakeScreen(observation("부산"))
+        screen.onPerform = {
+            screen.show(null)
+            backgroundScope.launch {
+                delay(20)
+                screen.show(observation("도착역: 부산"))
+            }
+        }
+        val session = ready(screen = screen, rules = normalRules())
+        session.chooseMode(HelpMode.AUTOMATE); settle()
+        assertTrue(session.state.value is HelpSessionState.Completed)
+        assertEquals(1, screen.commands.size)
+    }
+
+    @Test
+    fun `후보가 없을 때 원래 조건을 보관해 다시 묻고 재확인 전에는 실행하지 않는다`() = runTest {
+        val engine = ScriptedInterpreter { TripInterpretation(COMPLETE) }
+        val screen = FakeScreen(observation("부산"))
+        val question = ConditionQuestion("conditions", "시간을 바꿀까요?")
+        val session = ready(engine, screen, HelpFlowRules { _, _ -> RuleDecision.Reconfirm(question) })
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        assertEquals(HelpSessionState.Question(question), session.state.value)
+        session.submitText("시간은 상관없어요"); runCurrent()
+        assertEquals(COMPLETE, engine.requests.last().currentInterpretation!!.conditions)
+        assertEquals("conditions", engine.requests.last().answeringField)
+        assertTrue(session.state.value is HelpSessionState.ConfirmPlan)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test
+    fun `안내와 자동 수행 모두 직접 로그인 중에는 클릭하지 않고 새 완료 화면을 기다린다`() = runTest {
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(observation("로그인"))
+            val rules = HelpFlowRules { _, o ->
+                if (o.hasText("완료")) RuleDecision.Finished("예약 완료")
+                else RuleDecision.UserAction("직접 로그인", "앱에서 처리해 주세요", ExpectedChange("완료"))
+            }
+            val session = ready(screen = screen, rules = rules)
+            session.chooseMode(mode); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.WaitingForUser)
+            assertTrue(screen.commands.isEmpty())
+            screen.show(observation("완료")); runCurrent()
+            assertEquals(HelpSessionState.Completed("예약 완료"), session.state.value)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `안내 대상이 남아 있어도 다른 화면 변화가 생기면 규칙으로 다시 대조한다`() = runTest {
+        val screen = FakeScreen(observation("부산"))
+        val rules = HelpFlowRules { _, o -> RuleDecision.Next(if (o.hasText("대전")) STEP.copy(target = TargetRef("대전")) else STEP) }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.show(observation("부산", "대전")); runCurrent()
+        assertEquals("대전", (session.state.value as HelpSessionState.Guiding).step.target.label)
+        assertTrue(screen.commands.isEmpty())
+        session.stop()
     }
 
     private fun TestScope.controller(

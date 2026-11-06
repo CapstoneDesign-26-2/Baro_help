@@ -1,0 +1,315 @@
+package com.barohelp.app.korail
+
+import com.barohelp.app.accessibility.*
+import com.barohelp.app.engine.*
+import com.barohelp.app.session.*
+
+/** 관찰한 코레일톡 정상 화면만 처리한다. 좌표 상수와 AI 화면 판단은 사용하지 않는다. */
+class KorailFlowRules(
+    private val diagnostic: (String) -> Unit = {},
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) : HelpFlowRules {
+    private var queried = false
+    private var optionsReady = false
+    private var optionTab = 0
+    private var train: KorailTrain? = null
+    private var pages = 0
+    private var partialLastNumber: String? = null
+    private val chosenSeats = linkedMapOf<String, KorailSeat>()
+    private val scannedSeatViews = mutableSetOf<String>()
+    private val checkedCars = mutableSetOf<String>()
+    private var bookingRequested = false
+    private var bookingPrepared = false
+    private var loginSeen = false
+    private var pendingSeat: ExpectedChange? = null
+    private val scannedCarViews = mutableSetOf<String>()
+    private var carScrollForward = false
+    private var seatMapOpened = false
+
+    override fun reset() {
+        queried = false; optionsReady = false; optionTab = 0; train = null; pages = 0; partialLastNumber = null
+        chosenSeats.clear(); scannedSeatViews.clear(); checkedCars.clear(); bookingRequested = false; loginSeen = false; pendingSeat = null
+        bookingPrepared = false
+        scannedCarViews.clear(); carScrollForward = false
+        seatMapOpened = false
+    }
+
+    override fun needsOcr(observation: ScreenObservation) = results(observation) && optionsReady && queried &&
+        !observation.hasText("좌석 선택") && !observation.hasText("선택된 옵션")
+
+    override fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
+        val o = observation
+        val c = conditions
+        if (o.packageName != PACKAGE) return unsupported("코레일톡 화면을 열어 주세요.")
+        if (TripConditionPolicy.question(TripInterpretation(c), nowMillis()) != null) return unsupported("요청 조건을 다시 확인해 주세요.")
+        if (bookingPrepared && (reservationComplete(o) || (o.hasText("로그인") && o.hasText("비밀번호")))) bookingRequested = true
+        if (reservationComplete(o)) return if (bookingRequested) RuleDecision.Finished("승차권 예약 완료 안내를 확인했어요. 결제는 진행하지 않았어요.")
+            else unsupported("이번 도움에서 확인한 예약 흐름이 아니어서 완료로 처리하지 않았어요.")
+        if (o.hasText("로그인") && o.hasText("비밀번호")) {
+            if (!bookingRequested) return unsupported("로그인은 직접 처리한 뒤 조회 화면에서 시작해 주세요.")
+            loginSeen = true
+            return RuleDecision.UserAction("코레일톡에 직접 로그인해 주세요", "로그인이 끝나면 예약 완료 안내를 확인할게요. B 버튼에서 도움을 멈출 수 있어요.",
+                ExpectedChange("로그인 이후 화면") { n -> reservationComplete(n) || (!n.hasText("비밀번호") && KorailSeats.count(n) != null) })
+        }
+        if (labels(o).any { it.contains("4인 동반석") || it.contains("4인동반석") }) {
+            return click(o, "확인", "동반석 이용 안내 확인", { n -> pendingSeat?.isMetBy(n) == true })
+        }
+        if (labels(o).any { it.contains("서대구정차") || it.contains("서대구 정차") }) {
+            return click(o, "확인", "열차 이용 안내 확인", { n -> KorailSeats.count(n) != null || n.hasText("바로 예매") })
+        }
+        diagnostic("nodes=${o.nodes.size} labels=${labels(o).count { it.isNotBlank() }} form=${labels(o).any { it.startsWith("좌석,") }} calendar=${o.hasText("가는날 선택")} results=${results(o)}")
+        return when {
+            o.hasText("가는날 선택") -> date(c, o)
+            o.hasText("출발역 선택") -> station(c.departureStation!!, "출발역", o)
+            o.hasText("도착역 선택") -> station(c.arrivalStation!!, "도착역", o)
+            o.hasText("인원 선택") -> passengers(c.passengers!!, o)
+            o.hasText("선택된 옵션") -> options(c, o)
+            labels(o).any { it.startsWith("좌석,") } && labels(o).any { it.startsWith("출발역 ") } -> form(c, o)
+            KorailSeats.count(o) != null -> seats(c, o)
+            o.hasText("좌석 선택") && labels(o).any { Regex("KTX|무궁화|ITX|새마을").containsMatchIn(it) } -> selectedTrain(c, o)
+            results(o) -> results(c, o)
+            labels(o).any { Regex("(?:창측|내측)\\s*(?:순방향|역방향)\\s*\\d+").containsMatchIn(it) } -> seats(c, o)
+            o.hasText("좌석 유형 선택") || o.hasText("좌석 선택") -> seatType(o)
+            else -> unsupported("아직 확인하지 않은 코레일톡 화면이라 멈췄어요. 로그인이나 인증은 직접 처리해 주세요.")
+        }
+    }
+
+    private fun form(c: TripConditions, o: ScreenObservation): RuleDecision {
+        for ((prefix, wanted) in listOf("출발역" to c.departureStation, "도착역" to c.arrivalStation)) {
+            val actual = node(o) { it.label().startsWith("$prefix ") && it.label().endsWith(" 선택됨") }
+                ?: return unsupported("$prefix 버튼을 확인할 수 없어요.")
+            if (actual.label() != "$prefix $wanted 선택됨") return step(actual, "$prefix 선택", { n -> n.hasText("$prefix 선택") })
+        }
+        val date = node(o) { it.label().startsWith("가는날,") }
+        if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
+        val people = node(o) { it.label().startsWith("인원,") } ?: return unsupported("승객 버튼을 확인할 수 없어요.")
+        if (readCounts(people.label()) != desiredCounts(c.passengers!!)) return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
+        val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.")
+        if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
+        val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.")
+        queried = true; optionsReady = false; optionTab = 0; train = null; pages = 0
+        return step(search, "확인한 조건으로 열차 조회", ::results)
+    }
+
+    private fun station(wanted: String, prefix: String, o: ScreenObservation): RuleDecision {
+        fun stationItem(n: ObservedNode) = !n.editable && (n.label().trim() == wanted || n.label() == "$wanted 가까운 역")
+        val found = node(o, ::stationItem)
+        if (found != null) return step(found, "$wanted 역 선택", { n -> labels(n).any { it == "$prefix $wanted 선택됨" } })
+        val input = o.nodes.filter { it.editable && it.enabled }.distinctBy { it.bounds }.singleOrNull()
+            ?: return unsupported("역 검색 입력란을 확인할 수 없어요.")
+        return step(input, "$wanted 역 검색", { n -> node(n, ::stationItem) != null }, ScreenAction.SetText(wanted))
+    }
+
+    private fun date(c: TripConditions, o: ScreenObservation): RuleDecision {
+        val parts = c.travelDate!!.split('-').map(String::toInt)
+        val month = labels(o).mapNotNull { Regex("^(\\d{4})년 (\\d{1,2})월$").matchEntire(it) }.firstOrNull()
+            ?: return unsupported("달력의 연월을 확인할 수 없어요.")
+        val showing = month.groupValues[1].toInt() * 12 + month.groupValues[2].toInt()
+        val wanted = parts[0] * 12 + parts[1]
+        if (showing != wanted) return click(o, if (showing < wanted) "다음달" else "이전달", "출발 월 선택", { n -> labels(n).any { it != month.value && Regex("^\\d{4}년 \\d{1,2}월$").matches(it) } })
+        val day = node(o) { it.label().startsWith("${parts[1]}월 ${parts[2]}일 (") }
+            ?: return unsupported("선택할 수 있는 출발 날짜가 없어요.")
+        if (!day.checked) return step(day, "출발 날짜 선택", { n -> node(n) { it.label() == day.label() }?.checked == true })
+        val hour = TripConditionPolicy.queryTime(c, nowMillis())!!.queryHour
+        val time = node(o) { it.label() == "${hour}시" }
+        if (time == null) return scroll(o, "시간 목록에서 ${hour}시 찾기", hour >= 12, horizontal = true)
+        fun selected(n: ScreenObservation): Boolean = node(n) { it.label() == "${hour}시" }?.checked == true &&
+            labels(n).filter { Regex("^\\d{2}:\\d{2}$").matches(it) }.all { it == "%02d:00".format(hour) }
+        if (!selected(o)) return step(time, "${hour}시 이후로 조회", ::selected)
+        return click(o, "선택 완료", "날짜와 시간 적용", { n -> !n.hasText("가는날 선택") && labels(n).any { dateMatches(it, c) } })
+    }
+
+    private fun passengers(p: PassengerCounts, o: ScreenObservation): RuleDecision {
+        val wanted = desiredCounts(p)
+        val current = wanted.keys.associateWith { name ->
+            val add = node(o) { it.label() == "$name 인원증가" } ?: return unsupported("$name 인원 버튼을 확인할 수 없어요.")
+            val numbers = o.nodes.filter { n -> n.text?.matches(Regex("[0-9]")) == true &&
+                kotlin.math.abs((n.bounds.top + n.bounds.bottom) - (add.bounds.top + add.bounds.bottom)) <= add.bounds.height }
+                .map { it.text!!.toInt() }.distinct()
+            numbers.singleOrNull() ?: return unsupported("$name 인원을 확실히 읽지 못했어요.")
+        }
+        // 총 9명 상한을 넘지 않도록 줄일 유형을 먼저 처리한다.
+        val name = wanted.keys.firstOrNull { current.getValue(it) > wanted.getValue(it) }
+            ?: wanted.keys.firstOrNull { current.getValue(it) < wanted.getValue(it) }
+        if (name != null) {
+            val adding = current.getValue(name) < wanted.getValue(name)
+            return click(o, "$name 인원${if (adding) "증가" else "감소"}", "$name 인원 맞추기", { n -> n.nodes != o.nodes })
+        }
+        return click(o, "선택 완료", "승객 구성 적용", { n -> !n.hasText("인원 선택") && labels(n).any { it.startsWith("인원,") && readCounts(it) == wanted } })
+    }
+
+    private fun seatType(o: ScreenObservation): RuleDecision {
+        val normal = node(o) { it.label() == "일반 좌석" } ?: return unsupported("일반 좌석 항목을 확인할 수 없어요.")
+        if (!normal.checked) return step(normal, "일반 좌석 선택", { n -> node(n) { it.label() == "일반 좌석" }?.checked == true })
+        return click(o, "선택 완료", "좌석 유형 적용", { labels(it).any { s -> s.startsWith("좌석, 일반 좌석") } })
+    }
+
+    private fun options(c: TripConditions, o: ScreenObservation): RuleDecision {
+        val type = when (c.trainType) {
+            TrainType.KTX -> "KTX"
+            TrainType.SAEMAEUL_ITX -> "새마을 / ITX-마음"
+            TrainType.MUGUNGHWA -> "무궁화호"
+            TrainType.ITX_CHEONGCHUN -> "ITX-청춘"
+            else -> "전체 열차"
+        }
+        when (optionTab) {
+            0 -> {
+                val desired = node(o) { it.label() == type && it.checked }
+                if (desired == null) return click(o, type, "열차 종류 적용", { n -> node(n) { it.label() == type && it.checked } != null })
+                optionTab = 1
+                return click(o, "환승 여부", "직통 설정 확인", { n -> node(n) { it.label() == "환승" } != null })
+            }
+            1 -> {
+                if (node(o) { it.label() == "직통" && it.checked } == null) return click(o, "직통", "직통 선택", { n -> node(n) { it.label() == "직통" && it.checked } != null })
+                optionTab = 2
+                return click(o, "조회옵션", "인접역과 수서 옵션 확인", { n -> node(n) { it.label() == "인접역 포함 설정" } != null })
+            }
+            else -> {
+                for (label in listOf("인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정")) {
+                    val toggle = node(o) { it.label() == label } ?: return unsupported("조회 옵션 상태를 확인할 수 없어요.")
+                    if (toggle.checked) return step(toggle, "$label 끄기", { n -> node(n) { it.label() == label }?.checked == false })
+                }
+                optionsReady = true
+                return click(o, "선택 완료", "조회 옵션 적용", { results(it) && !it.hasText("선택된 옵션") })
+            }
+        }
+    }
+
+    private fun results(c: TripConditions, o: ScreenObservation): RuleDecision {
+        if (!queried) return click(o, "수정", "기존 조회 조건부터 확인", { labels(it).any { s -> s.startsWith("출발역 ") } })
+        val dateLabel = labels(o).firstOrNull { Regex("^\\d{4}년 \\d{1,2}월 \\d{1,2}일").containsMatchIn(it) && (it.contains(':') || it.contains("시 이후")) }
+        if (dateLabel == null || !dateMatches(dateLabel, c)) return click(o, "가는날", "출발 날짜와 시간 확인", { it.hasText("가는날 선택") })
+        if (!optionsReady) return click(o, "열차 종류", "열차와 조회 옵션 설정", { it.hasText("선택된 옵션") })
+        if (!o.hasText("출발 빠른 순")) return unsupported("출발 빠른 순 정렬이 확인되지 않아 열차를 고르지 않았어요.")
+        if (o.ocr == null || o.ocr.nodes.isEmpty()) return unsupported("열차 카드 정보를 읽을 OCR 엔진이 아직 연결되지 않았거나 인식 결과를 확인할 수 없어요.")
+        val page = KorailCandidates.page(o, c, nowMillis())
+        if (partialLastNumber != null && partialLastNumber !in page.numbers) return unsupported("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.")
+        if (page.unreadable) return unsupported("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.")
+        val candidate = page.candidates.firstOrNull()
+        if (candidate != null) {
+            train = candidate
+            seatMapOpened = false
+            return RuleDecision.Next(HelpStep(candidate.target, "${candidate.number} 열차 선택", "실제 구간·시각·객실 조건을 확인한 출발편이에요.",
+                ExpectedChange("좌석 선택") { n -> n.hasText("좌석 선택") || trainNotice(n) }))
+        }
+        if (++pages > 20) return RuleDecision.Reconfirm(noTrainQuestion())
+        partialLastNumber = page.partialLastNumber
+        val next = scroll(o, "다음 열차 확인", true)
+        return if (next is RuleDecision.Next) next.copy(step = next.step.copy(onNoProgress = noTrainQuestion()))
+        else RuleDecision.Reconfirm(noTrainQuestion())
+    }
+
+    private fun selectedTrain(c: TripConditions, o: ScreenObservation): RuleDecision {
+        val selected = train ?: return unsupported("현재 선택한 열차의 조건을 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.")
+        if (labels(o).any { it.contains("예매가 불가") || it.contains("모든 좌석이 판매") }) return RuleDecision.Reconfirm(noTrainQuestion())
+        val numbers = labels(o).mapNotNull { Regex("^(?:KTX[^ ]*|무궁화호?|ITX[^ ]*|새마을)\\s+(\\d+)$").matchEntire(it)?.groupValues?.get(1) }
+        if (numbers.none { it.trimStart('0') == selected.number.trimStart('0') }) return unsupported("선택 패널의 열차 번호가 조회 결과와 달라요.")
+        if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selected.departureMillis) != true) return unsupported("선택한 열차의 출발 시각이 지났어요.")
+        val cabin = when (selected.cabin) {
+            CabinClass.STANDARD -> "일반실"
+            CabinClass.SPECIAL -> "특실"
+            CabinClass.SUPERIOR -> "우등실"
+            CabinClass.ANY -> return unsupported("선택한 객실 등급을 확인할 수 없어요.")
+        }
+        if (node(o) { it.label() == cabin && it.checked } == null) {
+            return click(o, cabin, "$cabin 확인", { n -> node(n) { it.label() == cabin && it.checked } != null })
+        }
+        seatMapOpened = true
+        return click(o, "좌석 선택", "좌석 화면 열기", { n -> KorailSeats.count(n) != null || trainNotice(n) })
+    }
+
+    private fun seats(c: TripConditions, o: ScreenObservation): RuleDecision {
+        val selectedTrain = train ?: return unsupported("현재 좌석 화면의 열차를 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.")
+        if (!seatMapOpened) return unsupported("열차와 객실 확인을 거쳐 연 좌석 화면이 아니어서 조작하지 않았어요.")
+        if (bookingRequested) return unsupported(if (loginSeen) "로그인 뒤 예약 완료 안내를 확인하지 못했어요. 중복 예매하지 않고 멈췄어요." else "예매 결과를 확인하지 못해 다시 누르지 않고 멈췄어요.")
+        val counts = KorailSeats.count(o) ?: return unsupported("좌석 선택 수를 확인할 수 없어요.")
+        val wanted = c.passengers!!.adult + c.passengers.senior
+        if (counts.first != wanted || counts.second !in 0..wanted) return unsupported("좌석 화면의 인원이 확인한 승객 수와 달라요.")
+        val cars = KorailSeats.cars(o)
+        val car = cars.singleOrNull { it.node.checked } ?: return unsupported("선택된 호차를 확인할 수 없어요.")
+        val visible = KorailSeats.seats(o)
+        for (seat in visible) {
+            val key = "${car.number}:${seat.number}"
+            if (seat.node.checked) chosenSeats[key] = seat else chosenSeats.remove(key)
+        }
+        if (chosenSeats.values.any { !it.satisfies(c) } || chosenSeats.size != counts.second) return unsupported("선택한 좌석과 요청 위치·방향·선택 수를 대조하지 못했어요.")
+        if (counts.second == wanted) {
+            if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selectedTrain.departureMillis) != true) return RuleDecision.Reconfirm(noTrainQuestion())
+            val booking = node(o) { it.label() == "예매" && it.enabled } ?: return unsupported("좌석 선택 후 예매 버튼이 활성화되지 않았어요.")
+            bookingPrepared = true
+            return step(booking, "확인한 좌석으로 예매", { n -> reservationComplete(n) || (n.hasText("로그인") && n.hasText("비밀번호")) })
+        }
+        if (car.normal) {
+            val candidate = visible.firstOrNull { it.node.clickable && it.node.enabled && !it.node.checked && it.satisfies(c) }
+            if (candidate != null) {
+                val expected = ExpectedChange("좌석 선택 수와 실제 좌석 확인") { n ->
+                    KorailSeats.count(n)?.second == counts.second + 1 &&
+                        KorailSeats.seats(n).any { it.number == candidate.number && it.node.checked && it.satisfies(c) }
+                }
+                pendingSeat = expected
+                return step(candidate.node, "${car.number}호차 ${candidate.number} 좌석 선택", { n ->
+                    expected.isMetBy(n) || labels(n).any { it.contains("4인 동반석") || it.contains("4인동반석") }
+                })
+            }
+            val view = car.number + ":" + visible.joinToString { it.number }
+            if (scannedSeatViews.add(view)) {
+                val scrolling = scroll(o, "같은 호차의 다음 좌석 확인", true)
+                if (scrolling is RuleDecision.Next) return scrolling.copy(step = scrolling.step.copy(acceptUnchangedScroll = true))
+            }
+        }
+        checkedCars += car.number
+        val nextCar = cars.firstOrNull { it.normal && it.remaining > 0 && it.number !in checkedCars }
+        if (nextCar != null) return step(nextCar.node, "${nextCar.number}호차 좌석 확인", { n -> KorailSeats.cars(n).any { it.number == nextCar.number && it.node.checked } })
+        var carView = "$carScrollForward:" + cars.joinToString { it.number }
+        if (!scannedCarViews.add(carView)) {
+            if (carScrollForward) return RuleDecision.Reconfirm(noTrainQuestion())
+            carScrollForward = true
+            carView = "true:" + cars.joinToString { it.number }
+            if (!scannedCarViews.add(carView)) return RuleDecision.Reconfirm(noTrainQuestion())
+        }
+        val moreCars = scroll(o, "다른 일반 좌석 호차 확인", carScrollForward, horizontal = true)
+        if (moreCars is RuleDecision.Next) return moreCars.copy(step = moreCars.step.copy(acceptUnchangedScroll = true))
+        return RuleDecision.Reconfirm(noTrainQuestion())
+    }
+
+    private fun dateMatches(label: String, c: TripConditions): Boolean {
+        val m = Regex("(\\d{4})년 (\\d{1,2})월 (\\d{1,2})일.*?(\\d{1,2})(?::([0-5]\\d)|시 이후)").find(label) ?: return false
+        val date = "%04d-%02d-%02d".format(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        return date == c.travelDate && m.groupValues[4].toInt() == TripConditionPolicy.queryTime(c, nowMillis())?.queryHour &&
+            m.groupValues[5] in listOf("", "00")
+    }
+
+    private fun desiredCounts(p: PassengerCounts) = linkedMapOf("어른" to p.adult, "어린이" to p.child, "유아" to p.infant,
+        "경로" to p.senior, "중증장애인" to p.severeDisability, "경증장애인" to p.mildDisability)
+    private fun readCounts(label: String): Map<String, Int> = desiredCounts(PassengerCounts()).mapValues { (name, _) ->
+        Regex("$name\\s*(\\d+)명").find(label)?.groupValues?.get(1)?.toInt() ?: 0
+    }
+
+    private fun click(o: ScreenObservation, label: String, title: String, expected: (ScreenObservation) -> Boolean): RuleDecision {
+        val n = node(o) { it.label() == label } ?: return unsupported("‘$label’ 항목을 확인할 수 없어요.")
+        return step(n, title, expected)
+    }
+    private fun step(n: ObservedNode, title: String, expected: (ScreenObservation) -> Boolean, action: ScreenAction = ScreenAction.Click): RuleDecision =
+        RuleDecision.Next(HelpStep(TargetRef(n.label(), n.bounds, n.resourceId), title, "확인한 요청 조건에 맞추는 단계예요.", ExpectedChange(title, expected), action = action))
+
+    private fun scroll(o: ScreenObservation, title: String, forward: Boolean, horizontal: Boolean = false): RuleDecision {
+        val n = o.nodes.filter { it.scrollable && it.enabled &&
+            (if (horizontal) it.bounds.width > it.bounds.height && it.bounds.height < o.windowBounds.height / 2
+            else it.bounds.height > o.windowBounds.height / 3) }.distinctBy { it.bounds }
+            .minByOrNull { it.bounds.width.toLong() * it.bounds.height } ?: return unsupported("목록을 더 확인할 수 없어요. 조건을 다시 확인해 주세요.")
+        return step(n, title, { it.version != o.version && (if (results(o)) results(it) else labels(it).count { s -> s.isNotBlank() } > 1) }, ScreenAction.Scroll(forward, horizontal))
+    }
+    private fun node(o: ScreenObservation, test: (ObservedNode) -> Boolean) = o.nodes.filter { it.enabled && (it.clickable || it.checked) && test(it) }
+        .distinctBy { it.bounds }.minByOrNull { it.bounds.width.toLong() * it.bounds.height }
+    private fun ObservedNode.label() = text?.takeIf { it.isNotBlank() } ?: description.orEmpty()
+    private fun labels(o: ScreenObservation) = o.nodes.flatMap { listOfNotNull(it.text, it.description) }
+    private fun unsupported(message: String) = RuleDecision.Unsupported(message)
+    private fun noTrainQuestion() = ConditionQuestion("conditions", "조건에 맞는 열차나 좌석을 찾지 못했어요. 어떤 조건을 바꿀까요?",
+        note = "출발 날짜나 시간, 열차 종류 등을 말씀해 주세요. 조건을 임의로 바꾸지 않아요.")
+    private fun results(o: ScreenObservation) = o.hasText("출발 빠른 순") && o.hasText("가는날")
+    private fun reservationComplete(o: ScreenObservation) = labels(o).any { it.startsWith("승차권 예약이 완료되었습니다.") } &&
+        o.hasText("결제") && o.hasText("장바구니 담기")
+    private fun trainNotice(o: ScreenObservation) = labels(o).any { it.contains("서대구정차") || it.contains("서대구 정차") }
+
+    companion object { const val PACKAGE = "com.korail.talk" }
+}

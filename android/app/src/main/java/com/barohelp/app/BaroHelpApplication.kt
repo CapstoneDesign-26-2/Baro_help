@@ -9,13 +9,14 @@ import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.SpeechOutputEngine
 import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.session.HelpSessionController
+import com.barohelp.app.session.SessionTiming
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class BaroHelpApplication : Application() {
-    val container: AppContainer by lazy { AppContainer(createAppComponents()) }
+    val container: AppContainer by lazy { AppContainer(createAppComponents(this)) }
 }
 
 /** 빌드 변형별로 다른 부분. `createAppComponents`는 debug/release source set에 있다. */
@@ -28,6 +29,9 @@ class AppComponents(
     /** 도움을 허용한 앱 패키지. */
     val targets: Set<String>,
     val devTools: DevTools?,
+    /** 실제 마이크를 사용하는 STT 구현은 true. 대체 음성만 false로 구성한다. */
+    val speechRequiresMicrophone: Boolean = true,
+    val sessionTiming: SessionTiming = SessionTiming(),
 )
 
 /** 개발 빌드에서만 있다. 값이 있으면 화면에 실제 기능 미연결을 표시한다. */
@@ -43,17 +47,19 @@ class AppContainer(components: AppComponents) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val devTools: DevTools? = components.devTools
-    // OCR·TTS 소비부는 후속 연결한다. 요청 해석은 아래 세션에서 사용한다.
+    val speechRequiresMicrophone = components.speechRequiresMicrophone
     val tripInterpreter = components.tripInterpreter
     val ocr = components.ocr
     val speechOutput = components.speechOutput
     val appForeground = MutableStateFlow(false)
-    val screenGateway = AccessibilityScreenGateway(components.targets, appForeground)
+    val screenGateway = AccessibilityScreenGateway(components.targets, appForeground, components.ocr)
     val session = HelpSessionController(
         scope = scope,
         speech = components.speech,
         interpreter = components.tripInterpreter,
         rules = components.rules,
         screen = screenGateway,
+        timing = components.sessionTiming,
+        speechOutput = components.speechOutput,
     )
 }

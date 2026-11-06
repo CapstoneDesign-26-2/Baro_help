@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="microphone_permission_needed">음성으로 입력하려면 마이크 권한이 필요해요. 글로도 입력할 수 있어요.</string>
     <string name="app_name">바로 도움</string>
     <string name="welcome_message">앱 사용이 어려울 때,\n차근차근 함께할게요.</string>
     <string name="dev_notice">개발용 빌드: 음성·AI는 실제 기능이 아닌 대체 구현입니다.</string>

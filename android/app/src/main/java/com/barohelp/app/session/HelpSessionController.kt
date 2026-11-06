@@ -10,6 +10,7 @@ import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.SpeechEvent
 import com.barohelp.app.engine.SpeechRecognition
 import com.barohelp.app.engine.SpeechRecognitionEngine
+import com.barohelp.app.engine.SpeechOutputEngine
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationEngine
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +27,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -34,7 +39,7 @@ data class SessionTiming(
     val targetWaitMillis: Long = 60_000,
     val actionDelayMillis: Long = 900,
     val progressTimeoutMillis: Long = 5_000,
-    val maxSteps: Int = 30,
+    val maxSteps: Int = 100,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -46,18 +51,33 @@ class HelpSessionController(
     private val screen: ScreenGateway,
     private val timing: SessionTiming = SessionTiming(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val speechOutput: SpeechOutputEngine? = null,
 ) {
     private val _state = MutableStateFlow<HelpSessionState>(HelpSessionState.Idle)
     val state: StateFlow<HelpSessionState> = _state.asStateFlow()
     private var work: Job? = null
     private var recognition: SpeechRecognition? = null
+    private var playback: Job? = null
     private var voiceOrigin: HelpSessionState? = null
     private var userRequest = ""
     private var goalConfirmed = false
     private var interpretation: TripInterpretation? = null
     private var confirmedConditions: TripConditions? = null
+    var targetPackage: String? = null
+        private set
 
     init {
+        scope.launch {
+            state.map(::spokenText).distinctUntilChanged().collectLatest { text ->
+                // 늦게 예약된 이전 문장은 입력이 이미 시작됐다면 재생하지 않는다.
+                if (text != null && spokenText(state.value) == text) {
+                    val current = currentCoroutineContext()[Job]!!
+                    playback = current
+                    try { withTimeoutOrNull(30_000) { speechOutput?.speak(text) } }
+                    finally { if (playback === current) playback = null }
+                }
+            }
+        }
         scope.launch {
             screen.connected.collect { connected ->
                 if (!connected && _state.value is HelpSessionState.Assisting) {
@@ -71,6 +91,8 @@ class HelpSessionController(
         if (_state.value !is HelpSessionState.Idle && _state.value !is HelpSessionState.Finished) return
         cancelWork()
         clearRequest()
+        rules.reset()
+        targetPackage = screen.observation.value?.packageName
         _state.value = HelpSessionState.Input(isRetry = false)
     }
 
@@ -94,6 +116,8 @@ class HelpSessionController(
         launchWork {
             voiceOrigin = origin
             recognition = started
+            // start()는 세션 객체만 만든다. 실제 인식 수집은 이전 발화 중단 완료 뒤 시작한다.
+            playback?.cancelAndJoin()
             listen(started, origin)
         }
     }
@@ -151,6 +175,7 @@ class HelpSessionController(
             return
         }
         _state.value = HelpSessionState.WaitingForTarget(mode)
+        rules.reset()
         launchWork { assist(mode, conditions) }
     }
 
@@ -230,7 +255,9 @@ class HelpSessionController(
                 return
             }
             _state.value = HelpSessionState.Thinking(mode)
-            val decision = rules.nextStep(conditions, observation)
+            val reading = if (rules.needsOcr(observation)) screen.readOcr(observation) else observation
+            currentCoroutineContext().ensureActive()
+            val decision = rules.nextStep(conditions, reading)
             currentCoroutineContext().ensureActive()
             val latest = screen.observation.value
             if (latest == null) {
@@ -250,9 +277,17 @@ class HelpSessionController(
                     fail(FailureReason.UNSUPPORTED_REQUEST, decision.reason, true)
                     return
                 }
+                is RuleDecision.Reconfirm -> {
+                    requestConditions(decision.question)
+                    return
+                }
+                is RuleDecision.UserAction -> {
+                    _state.value = HelpSessionState.WaitingForUser(mode, decision.title, decision.body)
+                    observation = screen.observation.first { it != null && decision.expected.isMetBy(it) }!!
+                }
                 is RuleDecision.Next -> observation = when (mode) {
-                    HelpMode.GUIDE -> guide(decision.step, observation)
-                    HelpMode.AUTOMATE -> act(decision.step, observation)
+                    HelpMode.GUIDE -> guide(decision.step, reading)
+                    HelpMode.AUTOMATE -> act(decision.step, reading)
                 } ?: return
             }
         }
@@ -262,13 +297,30 @@ class HelpSessionController(
     /** 대상을 강조하고 사용자가 눌러 화면이 바뀔 때까지 기다린다. */
     private suspend fun guide(step: HelpStep, base: ScreenObservation): ScreenObservation? {
         validTarget(step.target, step.expected, base) ?: return null
-        var current = base
+        val watchVisual = step.target.ocrFrameId != null || step.action is com.barohelp.app.accessibility.ScreenAction.Scroll
+        if (watchVisual) {
+            if (!screen.refreshVisual(base)) {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "현재 화면을 다시 확인할 수 없어 이전 좌표 안내를 멈췄어요.", true)
+                return null
+            }
+            val current = screen.observation.value ?: return awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT)
+            if (current.version != base.version) return current
+        }
+        _state.value = HelpSessionState.Guiding(step, base.findUnique(step.target)!!.bounds)
         while (true) {
-            val node = current.findUnique(step.target)
-            if (node == null || step.expected.isMetBy(current)) return current
-            _state.value = HelpSessionState.Guiding(step, node.bounds)
-            val changed = screen.observation.first { it?.version != current.version }
-            current = changed ?: awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT) ?: return null
+            val changed = withTimeoutOrNull(1_000) { screen.observation.first { it?.version != base.version } }
+            if (changed == null && screen.observation.value != null) {
+                if (watchVisual) {
+                    if (!screen.refreshVisual(base)) {
+                        fail(FailureReason.UNSUPPORTED_REQUEST, "현재 화면을 다시 확인할 수 없어 이전 좌표 안내를 멈췄어요.", true)
+                        return null
+                    }
+                    screen.observation.value?.takeIf { it.version != base.version }?.let { return it }
+                }
+                continue
+            }
+            // 사용자가 기대와 다른 곳을 눌렀어도 이전 안내를 유지하지 않고 조건부터 다시 대조한다.
+            return changed ?: awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT)
         }
     }
 
@@ -278,7 +330,7 @@ class HelpSessionController(
         _state.value = HelpSessionState.Automating(step, node.bounds)
         delay(timing.actionDelayMillis)
 
-        when (screen.tap(step.target, base.version)) {
+        when (screen.perform(step.action, step.target, base.version)) {
             TapResult.SENT -> Unit
             TapResult.SCREEN_CHANGED -> return screen.observation.value ?: leftTarget()
             TapResult.FAILED -> {
@@ -288,10 +340,14 @@ class HelpSessionController(
         }
 
         val progressed = withTimeoutOrNull(timing.progressTimeoutMillis) {
-            screen.observation.first { it == null || (it.version != base.version && step.expected.isMetBy(it)) }
+            // 코레일톡 시트 전환에서 기존 창의 노드가 잠시 0개가 된다. 한 번 누른 뒤
+            // 재조작 없이 제한 시간 안에 새 대상 창의 기대 상태를 기다린다.
+            screen.observation.first { it != null && it.version != base.version && step.expected.isMetBy(it) }
         }
         if (progressed != null) return progressed
         if (screen.observation.value == null) return leftTarget()
+        if (step.acceptUnchangedScroll && step.action is com.barohelp.app.accessibility.ScreenAction.Scroll) return screen.observation.value
+        step.onNoProgress?.let { requestConditions(it); return null }
         fail(FailureReason.NO_PROGRESS, duringAssistance = true)
         return null
     }
@@ -341,6 +397,25 @@ class HelpSessionController(
         goalConfirmed = false
         interpretation = null
         confirmedConditions = null
+    }
+
+    private fun requestConditions(question: ConditionQuestion) {
+        cancelWork()
+        confirmedConditions = null
+        _state.value = HelpSessionState.Question(question)
+    }
+
+    /** 새 상태·입력 시작·종료로 이동하면 collectLatest가 이전 실제 재생을 취소한다. */
+    private fun spokenText(state: HelpSessionState): String? = when (state) {
+        is HelpSessionState.Input -> if (state.editing) "고칠 조건을 말씀하시거나 입력해 주세요." else "어디로 가실지 말씀하시거나 입력해 주세요."
+        is HelpSessionState.ConfirmGoal -> state.summary.summary
+        is HelpSessionState.Question -> state.question.question + state.question.note.orEmpty()
+        is HelpSessionState.ConfirmPlan -> "조건을 확인해 주세요." + state.plan.rows.joinToString(" · ") { it.label + " " + it.value }
+        HelpSessionState.ChooseMode -> "안내받기와 자동 수행 중 골라 주세요."
+        is HelpSessionState.Guiding -> state.step.title + " " + state.step.body
+        is HelpSessionState.Automating -> state.step.description
+        is HelpSessionState.WaitingForUser -> state.title + " " + state.body
+        else -> null
     }
 
     private fun fail(reason: FailureReason, detail: String? = null, duringAssistance: Boolean) {

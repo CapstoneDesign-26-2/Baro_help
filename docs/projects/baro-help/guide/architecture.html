@@ -120,7 +120,7 @@ ul.plain li { margin-bottom: 6px; }
 <header>
   <h1>Baro Help 앱 구조</h1>
   <p class="lead prose">고령층이 다른 앱을 쓸 때, 그 앱 위에 떠서 누를 곳을 짚어 주거나 대신 눌러 주는 Android 앱입니다.</p>
-  <p class="meta">기준: 조건 수집 세션 전환 코드, 2026-11-05. 개발 빌드의 테스트 화면에서만 동작합니다. 실제 음성 인식과 AI는 아직 연결하지 않았습니다.</p>
+  <p class="meta">기준: 코레일톡 앱 규칙·엔진 소비부 코드, 2026-11-06. 실제 담당 엔진을 넣은 최종 실기기 전체 흐름은 아직 미검증입니다.</p>
   <nav class="toc" aria-label="목차">
     <a href="#talk">1분 설명</a>
     <a href="#map">구조</a>
@@ -175,7 +175,7 @@ ul.plain li { margin-bottom: 6px; }
       <rect class="box" x="680" y="40" width="220" height="92" rx="8"/>
       <text class="t" x="790" y="72" text-anchor="middle">엔진 계약</text>
       <text class="m" x="790" y="94" text-anchor="middle">engine/</text>
-      <text class="s" x="790" y="115" text-anchor="middle">음성 인식과 AI의 입출력 약속</text>
+      <text class="s" x="790" y="115" text-anchor="middle">요청 해석·OCR·음성 입출력</text>
 
       <rect class="box" x="680" y="300" width="220" height="92" rx="8"/>
       <text class="t" x="790" y="332" text-anchor="middle">접근성</text>
@@ -184,7 +184,7 @@ ul.plain li { margin-bottom: 6px; }
 
       <rect class="box-side" x="680" y="470" width="220" height="70" rx="8"/>
       <text class="t" x="790" y="500" text-anchor="middle">대상 앱 화면</text>
-      <text class="s" x="790" y="522" text-anchor="middle">지금은 개발용 테스트 화면만</text>
+      <text class="s" x="790" y="522" text-anchor="middle">코레일톡과 개발용 테스트 화면</text>
 
       <path class="arrow-a" d="M240 72 L350 175" marker-end="url(#ah-a)"/>
       <path class="arrow" d="M350 205 L240 110" marker-end="url(#ah)"/>
@@ -219,7 +219,7 @@ ul.plain li { margin-bottom: 6px; }
 
 <section id="packages">
   <h2>패키지</h2>
-  <p class="prose">코드는 이 다섯 폴더와 개발 빌드 전용 폴더가 전부입니다. "하지 않는 일"을 함께 기억하면 어느 파일을 고칠지 바로 정할 수 있습니다.</p>
+  <p class="prose">코드는 이 여섯 폴더와 개발 빌드 전용 폴더가 전부입니다. "하지 않는 일"을 함께 기억하면 어느 파일을 고칠지 바로 정할 수 있습니다.</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>폴더</th><th>하는 일</th><th>하지 않는 일</th><th>주요 파일</th></tr></thead>
@@ -228,6 +228,7 @@ ul.plain li { margin-bottom: 6px; }
       <tr><td><code>ui</code></td><td>시작, 설정, 패널 화면을 그리고 입력을 세션에 넘깁니다.</td><td>단계를 스스로 바꾸지 않습니다.</td><td><code>BaroHelpApp</code>, <code>HelpPanel</code></td></tr>
       <tr><td><code>overlay</code></td><td>다른 앱 위에 B 버튼, 강조, 카드, 토스트 창을 띄웁니다.</td><td>다음에 뭘 할지 결정하지 않습니다.</td><td><code>OverlayController</code>, <code>OverlayViews</code></td></tr>
       <tr><td><code>accessibility</code></td><td>허용된 화면을 값으로 복사하고, 실행 직전에 재확인한 뒤 누릅니다.</td><td>노드 객체를 밖으로 내보내지 않습니다. 허용 밖 앱의 내용을 읽지 않습니다.</td><td><code>AccessibilityScreenGateway</code>, <code>BaroAccessibilityService</code></td></tr>
+      <tr><td><code>korail</code></td><td>조건 입력, 실제 카드·좌석 대조와 예약 완료 정지를 결정합니다.</td><td>AI/OCR 엔진 내부를 구현하거나 결제를 누르지 않습니다.</td><td><code>KorailFlowRules</code>, <code>KorailCandidates</code>, <code>KorailSeats</code></td></tr>
       <tr><td><code>engine</code></td><td>음성 인식과 AI의 입력과 출력을 정합니다.</td><td>실제 구현이 없습니다. 약속만 있습니다.</td><td><code>TripInterpretationEngine</code>, <code>SpeechRecognitionEngine</code></td></tr>
       <tr><td><code>dev</code> (debug)</td><td>대체 엔진과 테스트 화면입니다.</td><td>release에 들어가지 않습니다.</td><td><code>FakeEngines</code>, <code>TestTripReplies</code>, <code>TestTargetRules</code></td></tr>
     </tbody>
@@ -296,7 +297,7 @@ ul.plain li { margin-bottom: 6px; }
       <path class="arrow" d="M430 138 L170 138 L170 148" marker-end="url(#ah)"/>
       <text class="lbl" x="214" y="132">안내 중 화면을 벗어남</text>
       <path class="arrow" d="M550 173 L586 173 L586 234 L320 234 L320 194" marker-end="url(#ah)"/>
-      <text class="lbl" x="598" y="178">화면이 기대대로 바뀌면 다음 단계 (최대 30회)</text>
+      <text class="lbl" x="598" y="178">화면이 기대대로 바뀌면 다음 단계 (최대 100회)</text>
 
       <text class="s" x="50" y="282">끝난 상태</text>
       <rect class="box-main" x="230" y="296" width="110" height="46" rx="6"/><text class="m" x="285" y="324" text-anchor="middle">Completed</text>
@@ -314,7 +315,7 @@ ul.plain li { margin-bottom: 6px; }
       <text class="lbl" x="40" y="312">결과 확인 뒤 대기로</text>
     </svg>
     </div>
-    <figcaption>상태는 <code>HelpSessionState.kt</code> 한 파일에 있고, 화면과 오버레이는 이 값만 보고 그립니다. 글로 보내면 Listening을 건너뜁니다. 질문 답변은 Understanding을 거쳐 필요한 질문/확인으로 돌아가며, 수정은 Input으로 돌아가 기존 조건을 전달하고 다시 확인합니다. 멈추기와 실패는 어느 단계에서든 일어납니다. 패널 단계에서 닫으면 바로 Idle로 갑니다.</figcaption>
+    <figcaption>주요 상태는 <code>HelpSessionState.kt</code>에 있고, 로그인은 별도 <code>WaitingForUser</code>로 대기하며 화면을 가리지 않습니다.  화면과 오버레이는 이 값만 보고 그립니다. 글로 보내면 Listening을 건너뜁니다. 질문 답변은 Understanding을 거쳐 필요한 질문/확인으로 돌아가며, 수정은 Input으로 돌아가 기존 조건을 전달하고 다시 확인합니다. 멈추기와 실패는 어느 단계에서든 일어납니다. 패널 단계에서 닫으면 바로 Idle로 갑니다.</figcaption>
   </figure>
   <p class="prose">세션 코드는 두 규칙만 기억하면 읽을 수 있습니다.</p>
   <ul class="plain">
@@ -335,7 +336,7 @@ ul.plain li { margin-bottom: 6px; }
       <tr><td>누른 뒤 새 화면으로 확인</td><td>전달 성공을 완료로 착각</td><td><code>ExpectedChange</code></td></tr>
       <tr><td>이미 충족된 기대 조건은 거부</td><td>같은 버튼을 계속 누름</td><td><code>validTarget()</code></td></tr>
       <tr><td>화면 버전 비교</td><td>옛 화면 기준으로 누름</td><td><code>assist()</code>, <code>tap()</code></td></tr>
-      <tr><td>단계 상한 30회, 시간 제한</td><td>끝나지 않는 반복</td><td><code>SessionTiming</code></td></tr>
+      <tr><td>단계 상한 100회, 시간 제한</td><td>끝나지 않는 반복</td><td><code>SessionTiming</code></td></tr>
       <tr><td>질문과 진행 내용 확인</td><td>AI의 임의 선택</td><td><code>ConfirmGoal</code>, <code>Question</code>, <code>ConfirmPlan</code></td></tr>
       <tr><td>허용 목록 밖은 읽지 않음</td><td>다른 앱의 개인정보 수집</td><td><code>activeTargetRoot()</code>, <code>AppComponents.targets</code></td></tr>
       <tr><td>로그, 저장, 외부 전송 없음</td><td>화면 내용 유출</td><td>코드에 로그 호출 없음, 관찰값은 메모리만</td></tr>
@@ -352,16 +353,16 @@ ul.plain li { margin-bottom: 6px; }
   <table>
     <thead><tr><th>기능</th><th>현재</th><th>실제로 하려면</th></tr></thead>
     <tbody>
-      <tr><td>접근성 읽기, 누르기</td><td>진짜입니다. 단, 허용 대상은 테스트 화면뿐입니다.</td><td>첫 지원 앱인 코레일톡을 <code>targets</code>에 추가하고 그 앱에서 검증합니다.</td></tr>
+      <tr><td>접근성 읽기, 누르기</td><td>코레일톡을 추가했습니다. 최종 구현의 전체 실기기 흐름은 미검증입니다.</td><td>실제 엔진과 다양한 조건의 최종 빌드를 실기기에서 검증합니다.</td></tr>
       <tr><td>오버레이</td><td>진짜입니다.</td><td>실기기와 외부 앱에서 검증합니다.</td></tr>
       <tr><td>세션 제어</td><td>진짜입니다. 시간 값은 임시입니다.</td><td>시나리오에서 측정해 정합니다.</td></tr>
       <tr><td>음성 인식</td><td>가짜입니다. 정해진 문장을 냅니다.</td><td><code>SpeechRecognitionEngine</code>을 구현합니다.</td></tr>
       <tr><td>AI</td><td>가짜입니다. 개발용 응답표로 조건을 반환합니다. 화면 단계는 별도 앱 규칙입니다.</td><td><code>TripInterpretationEngine</code>의 실제 구현을 연결합니다. 기존 <code>AssistantEngine</code>은 제거했습니다.</td></tr>
-      <tr><td>OCR, 음성 출력</td><td>계약·대체 구현·주입만 준비했습니다. 세션과 실제 엔진은 미연결입니다.</td><td><code>OcrEngine</code>·<code>SpeechOutputEngine</code> 담당 구현과 앱의 캡처·재생 수명을 연결합니다.</td></tr>
+      <tr><td>OCR, 음성 출력</td><td>앱의 캡처/OCR 검증과 TTS 호출/취소를 연결했습니다. 실제 엔진은 미연결입니다.</td><td>담당 구현과 의존성/자산을 구성에 연결하고 실측합니다.</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="prose">새 엔진은 <code>createAppComponents()</code>에서 구성해 <code>AppContainer</code>가 보관합니다. 요청 조건 수집과 테스트 화면 규칙은 연결했습니다. 실제 코레일톡 규칙·캡처와 OCR·TTS 소비부는 후속입니다. release 빌드는 "아직 연결되지 않았어요"를 돌려주는 구현을 쓰고, 어떤 화면도 대상으로 허용하지 않습니다.</p>
+  <p class="prose">새 엔진은 <code>createAppComponents(context)</code>에서 구성합니다. 코레일톡 규칙과 캡처/OCR·음성 소비부를 작성했습니다. debug는 대체 엔진, release는 NOT_AVAILABLE입니다. 구성 교체와 실제 엔진 검증은 <a href="engine-handoff.md">연결 안내</a>를 따릅니다.</p>
 </section>
 
 <section id="why">
@@ -395,17 +396,17 @@ ul.plain li { margin-bottom: 6px; }
     <dt>왜 접근성 서비스를 쓰나요?</dt>
     <dd>다른 앱의 글자와 버튼을 구조로 읽고 누를 수 있는 Android의 공식 경로이기 때문입니다. 화면을 이미지로 보는 것보다 대상을 정확히 찾을 수 있습니다. 대신 사용자가 시스템 설정에서 직접 켜야 합니다.</dd>
     <dt>AI가 잘못 판단하면 어떻게 되나요?</dt>
-    <dd>AI가 반환한 조건은 앱이 질문·확인합니다. 정상 실행 대상은 앱 규칙이 정하고 유일성·화면 버전·실행 결과를 확인합니다. 실제 역과 열차·좌석 대조는 코레일톡 연결 시 검증해야 합니다.</dd>
+    <dd>AI가 반환한 조건은 앱이 질문·확인합니다. 정상 실행 대상은 앱 규칙이 정하고 유일성·화면 버전·실행 결과를 확인합니다. 코레일톡 대조 규칙을 작성했으며 실제 OCR을 넣은 전체 검증은 남아 있습니다.</dd>
     <dt>개인정보는요?</dt>
     <dd>허용된 화면만 값으로 복사해 메모리에 두고, 저장, 로그, 외부 전송을 하지 않습니다. 허용 밖 앱은 패키지 이름만 비교합니다. 다만 대상 앱을 늘리고 AI를 연결할 때 어떤 값을 넘길지는 다시 정해야 합니다.</dd>
     <dt>결제까지 대신 하나요?</dt>
-    <dd>결제는 실행하지 않습니다. 11월 10일 데모 목표는 결제 실행 직전까지이며 예매 이후의 실제 화면과 정확한 정지 기준은 추가 실기기 관찰이 필요합니다.</dd>
+    <dd>결제는 실행하지 않습니다. 2026-11-06 팀장 확정 종료 지점은 예약 완료 팝업입니다. 결제 화면 진입 전이며 결제 확정 버튼 직전까지 검증한 것은 아닙니다.</dd>
     <dt>어디까지 동작하나요?</dt>
-    <dd>API 36 에뮬레이터의 개발용 테스트 화면에서 요청부터 완료까지 동작합니다. 음성과 AI는 대체 구현입니다. 실기기와 외부 앱은 아직 검증하지 않았습니다.</dd>
+    <dd>개발용 테스트 화면의 두 모드와 SM-X520의 접근성/창 캡처, 수동 예매 이후 경로를 확인했습니다. 실제 네 엔진과 최종 빌드의 코레일톡 전체 자동 수행은 미검증입니다.</dd>
     <dt>AI 담당자는 무엇을 만들면 되나요?</dt>
     <dd><code>TripInterpretationEngine.interpret()</code>입니다. 발화·기준 시각·이전 해석·질문 필드를 받아 구조화된 조건과 미해결 항목을 반환합니다. 질문·기본값 확인·화면별 선택과 실행은 앱이 맡습니다. 앱의 세션은 이 계약을 사용하며 기존 결합 계약은 제거했습니다.</dd>
     <dt>테스트는 어떻게 했나요?</dt>
-    <dd>검증 결과와 항목은 검증 지침의 2026-11-05 기록을 따릅니다. 조건 수집·수정·시간 계산과 규칙 실행의 Unit 및 에뮬레이터 화면 테스트를 구분합니다. 접근성과 오버레이는 자동 테스트가 없어 에뮬레이터에서 직접 조작해 확인했습니다.</dd>
+    <dd>검증 결과와 항목은 검증 지침의 2026-11-06 기록을 따릅니다. 조건 수집·수정·시간 계산과 규칙 실행의 Unit 및 에뮬레이터 화면 테스트를 구분합니다. 접근성과 오버레이는 자동 테스트가 없어 에뮬레이터에서 직접 조작해 확인했습니다.</dd>
   </dl>
 </section>
 
@@ -425,9 +426,9 @@ ul.plain li { margin-bottom: 6px; }
 <section id="todo">
   <h2>남은 일</h2>
   <ul class="plain">
-    <li>결정된 코레일톡 정상 범위를 실제 화면에 연결하고 예매 이후 결제 직전 정지 기준을 확인.</li>
-    <li>실제 음성 인식, 음성 출력, OCR, AI 구현을 정해진 계약으로 연결.</li>
-    <li>실기기와 외부 앱 검증. 최소 OS 결정.</li>
+    <li>작성한 코레일톡 정상 규칙을 실제 엔진과 최종 실기기에서 전체 검증.</li>
+    <li>실제 음성 인식, 음성 출력, OCR, AI 구현을 정해진 계약으로 연결하고 실측.</li>
+    <li>S23·휴대전화 화면·다인원/다호차·API 30~33·권한·실제 발화 중단을 검증.</li>
     <li>접근성 읽기가 메인 스레드 동기 호출이라, 큰 화면과 느린 앱에서 B와 중단이 늦어지는지 측정.</li>
     <li>글자 확대, TalkBack, 화면 잠금, 프로세스 종료 후 동작 확인.</li>
     <li>앱 이름 결정. 지금은 앱이 "바로 도움", 패널이 "B 도우미"입니다.</li>

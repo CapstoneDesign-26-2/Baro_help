@@ -1,6 +1,6 @@
 # OCR·음성 담당 — 1차 앱 연결 계약
 
-> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고 담당자는 이 계약으로 구현하되, 문제가 있으면 변경을 요청한다. OCR·TTS 계약·대체 구현·주입을 2026-11-04 앱에 준비했고 STT는 현행 계약을 유지한다. STT의 기존 입력 흐름을 질문 중 답변에도 연결했다. **실제 엔진과 OCR·TTS 소비부는 아직 미연결이다.**
+> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고 담당자는 이 계약으로 구현하되, 문제가 있으면 변경을 요청한다. OCR·TTS 계약·대체 구현·주입을 2026-11-04 앱에 준비했고 STT는 현행 계약을 유지한다. STT의 기존 입력 흐름을 질문 중 답변에도 연결했다. 2026-11-06 앱의 캡처/OCR 소비부·마이크 권한·TTS 호출/취소를 작성했다. **실제 담당 엔진과 최종 실기기 전체 흐름은 미검증이다.** 구성 교체와 OS/시간 제한은 [엔진 전달·연결 안내](engine-handoff.md)를 따른다.
 
 ## 맡을 기능
 
@@ -10,7 +10,7 @@
 | STT | 사용자 음성을 한국어 요청 문장으로 변환. 엔진은 담당자가 선정 | 마이크 권한·사용자 입력 흐름, 확정문을 AI 요청 해석에 전달 |
 | TTS | 전달받은 한국어 안내 문장 재생·중단. 엔진은 담당자가 선정 | 읽을 문장·호출 시점 결정, 세션 종료·중단과 연결 |
 
-앱의 1차 목표는 정상 흐름으로 열차·좌석 선택과 필요한 예매 단계를 진행하고 **결제 실행 직전**에 멈추는 것이다(2026-11-05 변경). 예매 이후 화면·정지 기준은 추가 실기기 확인이 필요하며, 2026-11-10 데모 연결·검증은 [라이브 데모 계획](../../../plan/korail-live-demo.md)을 따른다. 상세 목표 계약은 [AI 담당 안내](ai-integration.md)의 제안 범위를 따른다. 엔진 선정·인식과 후처리·자원 관리 등 내부 설계는 담당자가 맡는다. 엔진이 직접 열차 선택이나 예약을 실행하지 않는다.
+앱의 1차 목표는 정상 흐름으로 열차·좌석 선택과 필요한 예매 단계를 진행하고 **결제 실행 직전**에 멈추는 것이다(2026-11-05 변경). 2026-11-06 실기기 관찰 후 팀장이 예약 완료 팝업에서 종료하고 ‘결제’/‘장바구니 담기’를 누르지 않는 것으로 확정했다. 결제 화면 진입 전이며 실제 결제 확정 버튼 직전까지 검증한 것은 아니다. 2026-11-10 데모 연결·검증은 [라이브 데모 계획](../../../plan/korail-live-demo.md)을 따른다. 상세 목표 계약은 [AI 담당 안내](ai-integration.md)의 제안 범위를 따른다. 엔진 선정·인식과 후처리·자원 관리 등 내부 설계는 담당자가 맡는다. 엔진이 직접 열차 선택이나 예약을 실행하지 않는다.
 
 ## OCR — 앱 계약 준비
 
@@ -60,9 +60,9 @@
 | `main/…/engine/SpeechRecognitionEngine.kt`, `EngineResult.kt` | 현행 STT 이벤트와 공통 결과·오류 |
 | `main/…/accessibility/ScreenObservation.kt` | 현행 `ScreenBounds` 좌표 자료형 |
 | `main/…/engine/OcrEngine.kt`, `SpeechOutputEngine.kt` | 이미지·frameId·줄별 원문/좌표, 발화 완료/취소 계약 |
-| `main/…/BaroHelpApplication.kt` | 현행 speech 주입. ocr·speechOutput을 빌드별로 구성해 컨테이너에 보관했으며 캡처/세션 소비부는 후속 |
+| `main/…/BaroHelpApplication.kt` | createAppComponents(context)의 엔진을 캡처/OCR·음성 세션 소비부에 주입. 실제 구현·의존성·자산은 전달 후 교체 |
 | debug/release의 `…/AppComponentsFactory.kt` | 빌드별 엔진 선택. 현재 STT는 대체/미연결 구현 |
-| `main/…/session/HelpSessionController.kt` | STT의 `startVoice`·`finishVoice`·`cancelVoice`·`listen`. TTS 호출·취소와 OCR 화면 연결은 앱에서 반영할 대상 |
+| `main/…/session/HelpSessionController.kt` | STT의 `startVoice`·`finishVoice`·`cancelVoice`·`listen`. TTS 문장 선택/취소 연결. OCR은 접근성 게이트웨이의 캡처/검증 소비부가 담당 |
 | `debug/…/dev/FakeEngines.kt`, `FakeIntegrationEngines.kt` | 현행 STT와 새 OCR/TTS 대체 구현. 이미지를 인식하거나 소리를 재생하지 않으며 테스트 지정 값·지연·실패·취소만 재현 |
 
 공통 `EngineError`는 `NOT_AVAILABLE`(사용 불가), `TIMEOUT`(시간 초과), `FAILED`(처리 실패)를 사용하고 코루틴 취소를 실패값으로 바꾸지 않는다. 엔진 구현과 의존성·준비 조건, 입출력 예시, 실기기 확인 결과를 전달한다. 앱 쪽 계약 반영과 연결은 앱 담당이 한다.

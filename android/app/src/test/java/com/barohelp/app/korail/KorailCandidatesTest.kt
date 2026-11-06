@@ -1,0 +1,67 @@
+package com.barohelp.app.korail
+
+import com.barohelp.app.accessibility.*
+import com.barohelp.app.engine.*
+import com.barohelp.app.session.TripConditionPolicy
+import org.junit.Assert.*
+import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class KorailCandidatesTest {
+    private val c = TripConditionPolicy.plan(TripConditions("부산", "서울", "2026-11-07", "09:30", PassengerCounts(adult = 1))).conditions
+    private val now = instant("2026-11-06 13:20")
+
+    @Test fun `정수 시각 조회에 섞인 이전 열차와 다른 실제 역 및 매진을 제외한다`() {
+        val o = screen(row(0, "001", "09:10") + row(200, "002", "09:35", destination = "수서") +
+            row(400, "003", "09:40", status = "매진") + row(600, "004", "09:50"))
+        assertEquals(listOf("004"), KorailCandidates.read(o, c, now).map { it.number })
+    }
+    @Test fun `읽은 순서가 뒤섞여도 조건을 만족하는 가장 이른 출발편을 고른다`() {
+        val o = screen((row(0, "024", "10:30") + row(200, "026", "09:40")).reversed())
+        assertEquals("026", KorailCandidates.read(o, c, now).first().number)
+        val specific = c.copy(trainNumber = "00024")
+        assertEquals("024", KorailCandidates.read(o, specific, now).single().number)
+        assertEquals(42L, KorailCandidates.read(o, c, now).first().target.ocrFrameId)
+    }
+    @Test fun `가격과 실제 역을 확인하지 못한 카드는 헤더로 보충하지 않는다`() {
+        val missing = screen(row(0, "024", "10:30").filterNot { it.text == "서울" })
+        assertTrue(KorailCandidates.read(missing, c, now).isEmpty())
+        for (status in listOf("예약 대기", "입석+좌석 25,000원", "좌석 없음", "판매 종료")) {
+            assertTrue(KorailCandidates.read(screen(row(0, "024", "10:30", status = status)), c, now).isEmpty())
+        }
+    }
+    @Test fun `오늘의 현재 시각과 명시 객실 조건을 선택 직전에 다시 검사한다`() {
+        val today = c.copy(travelDate = "2026-11-06", departureAfter = "00:00")
+        val o = screen(row(0, "024", "13:10") + row(200, "026", "13:30"))
+        assertEquals("026", KorailCandidates.read(o, today, now).single().number)
+        assertTrue(KorailCandidates.read(o, today, instant("2026-11-06 13:31")).isEmpty())
+        assertTrue(KorailCandidates.read(o, c.copy(cabinClass = CabinClass.SPECIAL), now).isEmpty())
+    }
+    @Test fun `배지와 번호가 별도 OCR 줄이어도 같은 행의 카드로 대조하고 원문은 유지한다`() {
+        val original = row(0, "024", "10:30").drop(1) +
+            line("KTX", 0, 0).copy(bounds = ScreenBounds(0, 0, 40, 20)) + line("024", 50, 0)
+        assertEquals("024", KorailCandidates.read(screen(original), c, now).single().number)
+        assertTrue(original.any { it.text == "KTX" })
+        assertTrue(original.any { it.text == "024" })
+    }
+    @Test fun `앞 카드가 불확실하면 뒤 편을 고르지 않고 뒤의 잘린 카드는 이어 확인한다`() {
+        val badFirst = row(0, "024", "09:40").filterNot { it.text == "서울" }
+        val blocked = KorailCandidates.page(screen(badFirst + row(200, "026", "10:30")), c, now)
+        assertTrue(blocked.unreadable)
+        assertTrue(blocked.candidates.isEmpty())
+        val earlier = KorailCandidates.page(screen(row(0, "024", "09:40") + line("KTX 026", 0, 1900)), c, now)
+        assertEquals("024", earlier.candidates.first().number)
+    }
+    private fun screen(nodes: List<ObservedNode>) = ScreenObservation(1, KorailFlowRules.PACKAGE, emptyList(), 7,
+        ScreenBounds(0, 0, 1000, 2000), ScreenOcr(42, nodes))
+    private fun row(y: Int, number: String, departure: String, destination: String = "서울", status: String = "59,800원") = listOf(
+        line("KTX $number", 0, y), line(departure, 0, y + 30), line("12:00", 150, y + 30),
+        line("부산", 0, y + 60), line(destination, 150, y + 60), line("일반실", 700, y + 90), line(status, 800, y + 90),
+    )
+    private fun line(text: String, x: Int, y: Int) = ObservedNode(text, null, true, true, ScreenBounds(x, y, x + 90, y + 20))
+    private fun instant(s: String) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Seoul")
+    }.parse(s)!!.time
+}

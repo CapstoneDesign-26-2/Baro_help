@@ -1,6 +1,11 @@
 package com.barohelp.app.ui
 
 import androidx.activity.compose.BackHandler
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
@@ -152,25 +157,28 @@ private fun PanelHeader(canClose: Boolean, onClose: () -> Unit) {
 private fun PanelContent(container: AppContainer, state: HelpSessionState, onLeave: () -> Unit) {
     val session = container.session
     val context = LocalContext.current
+    val startVoice = rememberVoiceStart(session, container.speechRequiresMicrophone)
     when (state) {
         HelpSessionState.Idle -> Unit
-        is HelpSessionState.Input -> InputContent(state, session)
+        is HelpSessionState.Input -> InputContent(state, session, startVoice)
         is HelpSessionState.Listening -> ListeningContent(state, session)
         HelpSessionState.Understanding -> ThinkingContent()
         is HelpSessionState.ConfirmGoal -> GoalContent(state, session)
-        is HelpSessionState.Question -> QuestionContent(state.question, session)
+        is HelpSessionState.Question -> QuestionContent(state.question, session, startVoice)
         is HelpSessionState.ConfirmPlan -> PlanContent(state.plan, session)
         HelpSessionState.ChooseMode -> ModeContent { mode ->
             session.chooseMode(mode)
             if (session.state.value is HelpSessionState.Assisting) {
-                container.devTools?.openTestTarget?.invoke(context)
+                if (session.targetPackage == null || session.targetPackage == context.packageName) {
+                    container.devTools?.openTestTarget?.invoke(context)
+                }
                 onLeave()
             }
         }
         is HelpSessionState.Assisting -> {
-            PanelTitle(stringResource(R.string.assisting_title))
+            PanelTitle(if (state is HelpSessionState.WaitingForUser) state.title else stringResource(R.string.assisting_title))
             Spacer(Modifier.height(8.dp))
-            BodyText(stringResource(R.string.assisting_body))
+            BodyText(if (state is HelpSessionState.WaitingForUser) state.body else stringResource(R.string.assisting_body))
             Spacer(Modifier.height(16.dp))
             OutlineAction(stringResource(R.string.stop_help), session::stop)
         }
@@ -202,7 +210,7 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
 }
 
 @Composable
-private fun InputContent(state: HelpSessionState.Input, session: HelpSessionController) {
+private fun InputContent(state: HelpSessionState.Input, session: HelpSessionController, startVoice: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     val example = stringResource(R.string.request_example)
     val speakLabel = stringResource(R.string.speak_request)
@@ -223,7 +231,7 @@ private fun InputContent(state: HelpSessionState.Input, session: HelpSessionCont
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Button(
-            onClick = session::startVoice,
+            onClick = startVoice,
             modifier = Modifier
                 .size(112.dp)
                 .semantics { contentDescription = speakLabel },
@@ -474,7 +482,7 @@ private fun GoalContent(state: HelpSessionState.ConfirmGoal, session: HelpSessio
 }
 
 @Composable
-private fun QuestionContent(state: ConditionQuestion, session: HelpSessionController) {
+private fun QuestionContent(state: ConditionQuestion, session: HelpSessionController, startVoice: () -> Unit) {
     var draft by rememberSaveable(state.field) { mutableStateOf("") }
     PanelTitle(state.question)
     state.note?.let {
@@ -490,7 +498,28 @@ private fun QuestionContent(state: ConditionQuestion, session: HelpSessionContro
     Spacer(Modifier.height(8.dp))
     FilledAction(stringResource(R.string.condition_answer_send), { session.submitText(draft) })
     Spacer(Modifier.height(8.dp))
-    OutlineAction(stringResource(R.string.speak_request), session::startVoice)
+    OutlineAction(stringResource(R.string.speak_request), startVoice)
+}
+
+@Composable
+private fun rememberVoiceStart(session: HelpSessionController, requiresMicrophone: Boolean): () -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<HelpSessionState?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (session.state.value === pending) {
+            if (granted) session.startVoice()
+            else Toast.makeText(context, R.string.microphone_permission_needed, Toast.LENGTH_LONG).show()
+        }
+        pending = null
+    }
+    return {
+        if (!requiresMicrophone || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            session.startVoice()
+        } else {
+            pending = session.state.value
+            launcher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 }
 
 @Composable

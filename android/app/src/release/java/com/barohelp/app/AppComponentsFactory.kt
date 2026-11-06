@@ -1,5 +1,7 @@
 package com.barohelp.app
 
+import android.content.Context
+
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.SpeechEvent
@@ -12,13 +14,12 @@ import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.OcrRequest
 import com.barohelp.app.engine.OcrResult
 import com.barohelp.app.engine.SpeechOutputEngine
-import com.barohelp.app.session.HelpFlowRules
-import com.barohelp.app.session.RuleDecision
+import com.barohelp.app.korail.KorailFlowRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** 실제 엔진이 연결되기 전 release는 미연결을 알리고, 어떤 화면도 도움 대상으로 허용하지 않는다. */
-fun createAppComponents(): AppComponents = AppComponents(
+/** 코레일톡 규칙은 구성하되 담당 엔진 미연결은 NOT_AVAILABLE로 알린다. */
+fun createAppComponents(context: Context): AppComponents = AppComponents(
     speech = object : SpeechRecognitionEngine {
         override fun start(): SpeechRecognition = object : SpeechRecognition {
             override val events: Flow<SpeechEvent> =
@@ -27,7 +28,7 @@ fun createAppComponents(): AppComponents = AppComponents(
             override fun finishSpeaking() = Unit
         }
     },
-    rules = HelpFlowRules { _, _ -> RuleDecision.Unsupported("실제 앱 규칙은 아직 연결되지 않았어요.") },
+    rules = KorailFlowRules(),
     tripInterpreter = object : TripInterpretationEngine {
         override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> =
             EngineResult.Failure(EngineError.NOT_AVAILABLE)
@@ -40,6 +41,7 @@ fun createAppComponents(): AppComponents = AppComponents(
         override suspend fun speak(text: String): EngineResult<Unit> =
             EngineResult.Failure(EngineError.NOT_AVAILABLE)
     },
-    targets = emptySet(),
+    speechRequiresMicrophone = false,
+    targets = setOf(KorailFlowRules.PACKAGE),
     devTools = null,
 )

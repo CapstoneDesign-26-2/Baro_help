@@ -68,7 +68,7 @@
 
 ## 앱 기반 도입과 미결정 기술
 
-본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 전용 값(입력 글, 설정 화면 여부)은 `rememberSaveable`, 도움 세션은 프로세스 수명의 StateFlow 소유자, 구성은 수동 주입이다. 보관할 화면 상태가 늘면 ViewModel 도입을 다시 판단한다. 오버레이는 `TYPE_ACCESSIBILITY_OVERLAY`와 View로 구현했다. 앱 패널은 투명 Activity로 현재 화면 위에 띄운다. 번들 폰트 없이 시스템 글꼴을 쓰고 밝은 화면만 지원한다. 현재 도움 흐름은 개발용 음성·해석 대체 구현을 사용한다. 2026-11-04 요청 해석 전용 `TripInterpretationEngine`과 `OcrEngine`·`SpeechOutputEngine`의 자료형·대체 구현·빌드별 주입을 먼저 준비했다. 2026-11-05 새 요청 해석 경계를 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 앱이 질문·기본값 확인·조건 수정을 처리하며 화면 진행은 별도 앱 규칙으로 결정한다. 현재 규칙은 개발용 테스트 화면만 지원하고 실제 역·열차·좌석 대조는 후속이다. OCR·TTS 소비부도 아직 없다. 실제 ML Kit·모델·STT·TTS 구현은 연결하지 않았으며 엔진 내부 설계는 각 담당자가 맡는다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
+본 앱은 `android/`의 단일 app 모듈, Kotlin·Jetpack Compose·Material 3로 시작한다. 화면 전용 값(입력 글, 설정 화면 여부)은 `rememberSaveable`, 도움 세션은 프로세스 수명의 StateFlow 소유자, 구성은 수동 주입이다. 보관할 화면 상태가 늘면 ViewModel 도입을 다시 판단한다. 오버레이는 `TYPE_ACCESSIBILITY_OVERLAY`와 View로 구현했다. 앱 패널은 투명 Activity로 현재 화면 위에 띄운다. 번들 폰트 없이 시스템 글꼴을 쓰고 밝은 화면만 지원한다. 현재 도움 흐름은 개발용 음성·해석 대체 구현을 사용한다. 2026-11-04 요청 해석 전용 `TripInterpretationEngine`과 `OcrEngine`·`SpeechOutputEngine`의 자료형·대체 구현·빌드별 주입을 먼저 준비했다. 2026-11-05 새 요청 해석 경계를 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 앱이 질문·기본값 확인·조건 수정을 처리하며 화면 진행은 별도 앱 규칙으로 결정한다. 2026-11-05 당시 규칙은 개발용 테스트 화면만 지원했고 실제 역·열차·좌석 대조와 OCR·TTS 소비부는 후속이었다. 실제 ML Kit·모델·STT·TTS 구현은 연결하지 않았으며 엔진 내부 설계는 각 담당자가 맡는다. 실제 코드 도입을 확정 설계 전체의 구현 완료로 해석하지 않는다.
 
 초기 버전은 AGP 9.5.0 / Gradle 9.6.0 / 내장 Kotlin 및 Compose Compiler 2.2.10, Compose BOM 2025.10.01 / Activity Compose 1.11.0이다. API 36 SDK·Build Tools 36.0.0을 사용하고, 확인한 빌드 JVM은 Studio 내장 JBR 25다. Java/Kotlin 바이트코드 타깃은 17이다. 2026-11-02 Coroutines 1.10.2와 테스트용 JUnit 4.13.2, AndroidX Test Runner 1.7.0 / Ext JUnit 1.3.0, Compose UI Test(BOM)를 추가했다. AGP의 [호환 표](https://developer.android.com/build/releases/agp-9-5-0-release-notes)와 [내장 Kotlin 안내](https://developer.android.com/build/migrate-to-built-in-kotlin), [Compose BOM](https://developer.android.com/develop/ui/compose/bom)을 참고했다.
 
@@ -84,3 +84,6 @@
 - 화면·실험별 근거와 한계: [기술 타당성 관찰](../reference/feasibility.md)
 
 출처는 `Baro Help.pptx`의 1쪽 발표자 노트, 8쪽, 14~19쪽, 20~31쪽이다. 세부 외부 API·권한·모델 사양은 구현 시 공식 문서로 별도 확인한다.
+
+
+2026-11-06 앱 소비부 확장: 코레일톡 규칙은 실제 역/조건·카드/좌석을 대조하고 예약 완료 팝업에서 멈춘다(팀장 확정). 로그인은 사용자 직접 처리다. 캡처·frameId/창/좌표 검증과 OCR 직전/실행 전 화면 비교, 마이크 권한 요청, TTS 수명/취소를 연결했다. API 34+ 창 캡처와 API 30~33 오버레이 숨김/창 자르기 경로를 구분하며 후자는 미검증이다. 담당 엔진·의존성/자산 전달 후 구성에 연결하고 S23에서 최종 검증한다. [연결 안내](engine-handoff.md)와 [검증 기록](../verification/verification.md)을 따른다.

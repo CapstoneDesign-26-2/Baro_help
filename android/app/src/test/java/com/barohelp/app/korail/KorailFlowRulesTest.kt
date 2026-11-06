@@ -1,0 +1,66 @@
+package com.barohelp.app.korail
+
+import com.barohelp.app.accessibility.*
+import com.barohelp.app.engine.*
+import com.barohelp.app.session.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class KorailFlowRulesTest {
+    private val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Seoul")
+    }.parse("2026-11-06 13:20")!!.time
+    private val c = TripConditionPolicy.plan(TripConditions("서울", "부산", "2026-11-07", "09:30", PassengerCounts(adult = 1))).conditions
+
+    @Test fun `다른 패키지 미확인 화면과 예약 이후 화면에서 임의 조작하지 않는다`() {
+        val rules = KorailFlowRules { now }
+        for (o in listOf(screen("로그인"), screen("결제하기"), screen("서울").copy(packageName = "other"))) {
+            assertTrue(rules.nextStep(c, o) is RuleDecision.Unsupported)
+        }
+    }
+    @Test fun `실제 폼과 요청의 역이 다르면 역 선택부터 진행한다`() {
+        val o = screen("출발역 부산 선택됨", "도착역 서울 선택됨", "좌석, 일반 좌석, 버튼", "인원, 어른 1명, 버튼", "열차 조회")
+        val step = (KorailFlowRules { now }.nextStep(c, o) as RuleDecision.Next).step
+        assertEquals("출발역 부산 선택됨", step.target.label)
+        assertFalse(step.expected.isMetBy(o))
+        assertTrue(step.expected.isMetBy(screen("출발역 선택")))
+    }
+    @Test fun `달력은 요청한 날짜와 정수 시각을 선택한 뒤 적용한다`() {
+        val rules = KorailFlowRules { now }
+        val o = screen("가는날 선택", "2026년 11월", "11월 7일 (토)", "9시", "선택 완료")
+        val date = (rules.nextStep(c, o) as RuleDecision.Next).step
+        assertEquals("11월 7일 (토)", date.target.label)
+        val selectedDate = o.copy(nodes = o.nodes.map { if (it.text == "11월 7일 (토)") it.copy(checked = true) else it })
+        assertEquals("9시", (rules.nextStep(c, selectedDate) as RuleDecision.Next).step.target.label)
+        val both = selectedDate.copy(nodes = selectedDate.nodes.map { if (it.text == "9시") it.copy(checked = true) else it })
+        assertEquals("선택 완료", (rules.nextStep(c, both) as RuleDecision.Next).step.target.label)
+        assertEquals("09:30", c.departureAfter)
+    }
+    @Test fun `새 세션에서 기존 결과나 선택 패널을 완료로 재사용하지 않는다`() {
+        val rules = KorailFlowRules { now }
+        assertEquals("수정", (rules.nextStep(c, screen("출발 빠른 순", "가는날", "수정")) as RuleDecision.Next).step.target.label)
+        assertTrue(rules.nextStep(c, screen("KTX 024", "좌석 선택", "바로 예매")) is RuleDecision.Unsupported)
+        rules.reset()
+        assertFalse(rules.needsOcr(screen("출발 빠른 순", "가는날")))
+    }
+    @Test fun `역 검색창에 입력한 글자를 실제 역 검색 결과로 착각하지 않는다`() {
+        val input = ObservedNode("부산", null, true, true, ScreenBounds(0, 0, 100, 30), editable = true)
+        val result = ObservedNode("부산", null, true, true, ScreenBounds(0, 40, 100, 80))
+        val o = screen("도착역 선택").copy(nodes = screen("도착역 선택").nodes + input + result)
+        val step = (KorailFlowRules { now }.nextStep(c, o) as RuleDecision.Next).step
+        assertEquals(result.bounds, step.target.bounds)
+    }
+    @Test fun `이미 선택돼 클릭 불가인 라디오 항목도 상태로 읽고 다음 옵션으로 진행한다`() {
+        val o = screen("선택된 옵션", "전체 열차", "환승 여부").let { s ->
+            s.copy(nodes = s.nodes.map { if (it.text == "전체 열차") it.copy(clickable = false, checked = true) else it })
+        }
+        val step = (KorailFlowRules { now }.nextStep(c, o) as RuleDecision.Next).step
+        assertEquals("환승 여부", step.target.label)
+    }
+    private fun screen(vararg labels: String) = ScreenObservation(1, KorailFlowRules.PACKAGE, labels.mapIndexed { i, s ->
+        ObservedNode(s, null, true, true, ScreenBounds(0, i * 40, 200, i * 40 + 30))
+    })
+}

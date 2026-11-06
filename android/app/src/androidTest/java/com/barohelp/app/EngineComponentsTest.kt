@@ -2,6 +2,7 @@ package com.barohelp.app
 
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.dev.FakeOcrEngine
 import com.barohelp.app.engine.EngineError
@@ -26,7 +27,7 @@ import org.junit.runner.RunWith
 class EngineComponentsTest {
     @Test
     fun 새_엔진은_debug_구성에서_대체_구현으로_호출된다() = runBlocking {
-        val components = createAppComponents()
+        val components = createAppComponents(InstrumentationRegistry.getInstrumentation().targetContext)
         assertEquals(
             EngineResult.Success(TripInterpretation(TripConditions(
                 departureStation = "서울", arrivalStation = "부산", travelDate = "2026-11-05",

@@ -48,6 +48,8 @@ class OverlayController(
     private var card: OverlayCard? = null
     private var cardFrame: FrameLayout? = null
     private var toast: View? = null
+    private var captureHidden = false
+    private var lastUserAction: String? = null
 
     private val removeHint = Runnable { removeHintWindow() }
     private val finishStopped = Runnable {
@@ -61,10 +63,15 @@ class OverlayController(
         val result = resultCard(state)
         val stopped = state is HelpSessionState.Stopped
 
-        val showHelp = onTargetScreen && assisting == null && result == null && !stopped
+        val userAction = state as? HelpSessionState.WaitingForUser
+        val showHelp = onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
-        if (onTargetScreen && assisting != null) showSpotlight(assisting) else removeSpotlight()
+        if (onTargetScreen && assisting != null && userAction == null) showSpotlight(assisting) else removeSpotlight()
+        if (userAction != null && lastUserAction != userAction.title) {
+            lastUserAction = userAction.title
+            android.widget.Toast.makeText(context, userAction.title + "\n" + userAction.body, android.widget.Toast.LENGTH_LONG).show()
+        } else if (userAction == null) lastUserAction = null
 
         // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
         val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null
@@ -80,6 +87,19 @@ class OverlayController(
         } else {
             handler.removeCallbacks(finishStopped)
             removeToast()
+        }
+        applyCaptureVisibility()
+    }
+
+    /** API 30~33의 디스플레이 캡처 동안만 우리 창을 숨기고 같은 상태로 복원한다. */
+    fun setCaptureHidden(hidden: Boolean) {
+        captureHidden = hidden
+        applyCaptureVisibility()
+    }
+
+    private fun applyCaptureVisibility() {
+        listOfNotNull(helpButton, hint, spotlight, cardFrame, toast).forEach {
+            it.visibility = if (captureHidden) View.INVISIBLE else View.VISIBLE
         }
     }
 
@@ -104,7 +124,8 @@ class OverlayController(
         else -> null
     }
 
-    private fun assistingCard(state: Assisting): CardContent = when (state) {
+    private fun assistingCard(state: Assisting): CardContent? = when (state) {
+        is HelpSessionState.WaitingForUser -> null
         is HelpSessionState.Guiding -> CardContent(
             label = stepLabel(state.step.plan) ?: context.getString(R.string.overlay_guide_label),
             title = state.step.title,

@@ -30,6 +30,7 @@ class BaroAccessibilityService : AccessibilityService() {
 
     private var scope: CoroutineScope? = null
     private var overlay: OverlayController? = null
+    private var lastRenderedState: HelpSessionState = HelpSessionState.Idle
 
     override fun onServiceConnected() {
         val session = container.session
@@ -47,7 +48,7 @@ class BaroAccessibilityService : AccessibilityService() {
             onResultConfirmed = session::reset,
         )
         overlay = controller
-        container.screenGateway.bind(this)
+        container.screenGateway.bind(this, controller::setCaptureHidden)
 
         val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = serviceScope
@@ -58,6 +59,13 @@ class BaroAccessibilityService : AccessibilityService() {
                 container.screenGateway.observation.map { it != null }.distinctUntilChanged(),
             ) { state, foreground, supported -> Triple(state, foreground, supported) }
                 .collect { (state, foreground, supported) ->
+                    val reopen = !foreground && state is HelpSessionState.Question && lastRenderedState is HelpSessionState.Assisting
+                    lastRenderedState = state
+                    if (reopen) {
+                        startActivity(Intent(this@BaroAccessibilityService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(MainActivity.EXTRA_FROM_OVERLAY, true))
+                    }
                     controller.render(state, foreground, supported)
                     scheduleRefresh()
                 }

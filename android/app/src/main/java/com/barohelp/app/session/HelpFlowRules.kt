@@ -2,6 +2,7 @@ package com.barohelp.app.session
 
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TargetRef
+import com.barohelp.app.accessibility.ScreenAction
 import com.barohelp.app.engine.TripConditions
 
 enum class HelpMode { GUIDE, AUTOMATE }
@@ -9,12 +10,16 @@ enum class HelpMode { GUIDE, AUTOMATE }
 /** 앱이 화면별로 다음 단계를 결정한다. 요청 해석 엔진을 호출하지 않는다. */
 fun interface HelpFlowRules {
     fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision
+    fun needsOcr(observation: ScreenObservation): Boolean = false
+    fun reset() = Unit
 }
 
 sealed interface RuleDecision {
     data class Next(val step: HelpStep) : RuleDecision
     data class Finished(val message: String) : RuleDecision
     data class Unsupported(val reason: String) : RuleDecision
+    data class Reconfirm(val question: ConditionQuestion) : RuleDecision
+    data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
 }
 
 data class HelpStep(
@@ -23,15 +28,23 @@ data class HelpStep(
     val body: String,
     val expected: ExpectedChange,
     val plan: StepPlan? = null,
+    val action: ScreenAction = ScreenAction.Click,
+    val onNoProgress: ConditionQuestion? = null,
+    /** 목록 끝을 읽고 다른 호차를 확인할 때만 사용한다. 클릭의 결과 검증은 생략하지 않는다. */
+    val acceptUnchangedScroll: Boolean = false,
 ) {
-    val description: String get() = "‘${target.label}’ 누르는 중이에요."
+    val description: String get() = when (action) {
+        ScreenAction.Click -> "‘${target.label}’ 누르는 중이에요."
+        is ScreenAction.SetText -> "‘${action.value}’ 입력하는 중이에요."
+        is ScreenAction.Scroll -> "목록을 더 확인하는 중이에요."
+    }
 }
 
 data class StepPlan(val labels: List<String>, val currentIndex: Int)
 
-/** 테스트 화면용 진척 조건. 실제 코레일톡의 복합 상태 판정은 후속이다. */
-data class ExpectedChange(val visibleText: String) {
-    fun isMetBy(observation: ScreenObservation): Boolean = observation.hasText(visibleText)
+/** 단순 글자와 앱 소유 복합 대조로 단계의 기대 상태를 확인한다. */
+data class ExpectedChange(val visibleText: String, val check: ((ScreenObservation) -> Boolean)? = null) {
+    fun isMetBy(observation: ScreenObservation): Boolean = check?.invoke(observation) ?: observation.hasText(visibleText)
 }
 
 data class GoalSummary(val summary: String, val emphasized: List<String> = emptyList())

@@ -1,6 +1,6 @@
 # Baro Help 코드맵
 
-`android/`에 본 앱의 Kotlin·Compose 뼈대가 있다. 개발 빌드에서 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작하며, 실제 음성 인식·OCR·AI는 대체 구현이다. FunctionGemma 실험은 커밋 `86d66c3`에서 확인한다.
+`android/`에 본 앱의 Kotlin·Compose 뼈대가 있다. 개발 빌드에서 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작하며, 코레일톡 규칙/캡처/OCR·음성 소비부를 작성했다. 실제 담당 엔진과 최종 실기기 전체 통합은 미검증이다. FunctionGemma 실험은 커밋 `86d66c3`에서 확인한다.
 
 ## Android 본 앱
 
@@ -29,19 +29,21 @@
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
 | 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt` |
+| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`, `reset`; `KorailCandidates.kt`: `page`, `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars` |
+| 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`; `OcrFrameMapping.kt`: `map` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef` |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`, `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
-| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답; `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
+| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답; `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
-| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt` |
-| 화면-세션 연결 테스트 | `androidTest/.../HelpFlowTest.kt` |
+| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt`, `test/.../accessibility/OcrFrameMappingTest.kt`, `test/.../korail/`, `test/.../session/SessionSpeechOutputTest.kt` |
+| 화면-세션 연결 테스트 | `androidTest/.../HelpFlowTest.kt`, `EngineComponentsTest.kt`, 명시 실행용 `KorailDeviceProbeTest.kt` |
 
 전체 구조와 요청 흐름 설명은 `docs/projects/baro-help/guide/architecture.html`에 있다.
 
-앱 ID/namespace는 `com.barohelp.app`이다. 인터페이스는 구현을 교체할 엔진·화면 경계에만 둔다. `AppComponents`와 `AppContainer`에 `tripInterpreter`·`ocr`·`speechOutput`을 준비했다. 요청 해석은 세션에 연결했고 기존 `AssistantEngine`·`FakeAssistantEngine`을 제거했다. 화면 단계는 `AppComponents.rules`가 결정한다. OCR·TTS의 실제 소비부는 후속이다. 개발용 해석 응답표는 서울→부산과 다음날을 고정하며 범용 파서가 아니다. 테스트 화면은 총인원·도착역·정해진 시각만 재현하므로 실제 날짜·유형별 인원·열차·좌석 검증을 대표하지 않는다. OCR의 `ScreenBounds`는 입력 이미지 좌표이며 접근성의 실제 화면 좌표와 구분한다. SDK 로컬 경로·IDE·Gradle 캐시·APK는 `.gitignore`로 제외한다.
+앱 ID/namespace는 `com.barohelp.app`이다. `AppComponents`의 네 엔진과 앱 규칙을 `AppContainer`에 수동 주입한다. debug는 자체 테스트 화면/코레일톡을, release는 코레일톡을 허용하되 실제 엔진은 NOT_AVAILABLE다. 실제 마이크를 쓰는 구성만 `speechRequiresMicrophone=true`다. 요청 해석과 기본값 사본은 세션/정책, 정상 화면 판단은 `rules` 소유다. 코레일톡 종료 지점은 예약 완료 팝업이며 결제 버튼을 누르지 않는다. 담당자 연결과 시간/OS 제한은 `guide/engine-handoff.md`를 따른다. 자체 테스트 화면의 날짜/승객/열차/좌석 검증 한계는 유지된다. OCR 원본은 입력 이미지 좌표, 검증 사본은 창의 실제 화면 좌표다. SDK 경로·IDE·캐시·APK는 Git 제외다.
 
 ## 개발 하네스
 
@@ -82,3 +84,4 @@
 | `android/app/src/main/` Activity·UI·manifest·리소스 | 개요, 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
 | `session/`, `accessibility/`, `overlay/`, `engine/` | 기술 방향, 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 | `android/app/src/debug/`, `release/`, 테스트 | 이 코드맵, 엣지맵, 검증 지침 |
+| `korail/`, `AppComponentsFactory.kt`, `OcrFrameMapping.kt` | 엔진 전달 안내, AI/OCR·음성 연결 안내, 개요·기술 방향·아키텍처·이 코드맵·엣지맵·검증 지침 |

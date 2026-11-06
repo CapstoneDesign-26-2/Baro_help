@@ -114,3 +114,21 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - App(E2E): 같은 에뮬레이터에서 글 예시 → 앱 질문(09:00 이후·어른 1명) → 기본값 표시/최종 확인 → 두 모드를 확인했다. 자동 수행은 직접 조작 없이 부산·09:00·1명 조회 결과와 완료 카드에 도달했다. 안내는 초기화한 테스트 화면에서 부산·09:00·조회하기를 `adb input`으로 직접 눌러 강조/단계 변경과 결과/완료 카드를 캡처로 확인했다. 이미 같은 조건의 결과에 있을 때 즉시 완료하는 것도 관찰했다.
 - 수동 검증 초기에는 진행 중 `uiautomator dump` 이후 서비스 해제 실패 카드가 나타났다. 해당 덤프를 제외하고 입력·화면 캡처만 사용한 두 모드는 통과했다. 도구 영향 여부를 단정해 앱을 수정하지 않았다. 기존 접근성 설정을 복원하고 이번에 실행한 AVD를 종료했다. 화면 캡처는 팀 소유 합성 테스트 화면만이며 저장소에 추가하지 않았다.
 - 현재 한계: 실제 모델/STT·OCR·TTS 소비부, 코레일톡 규칙/실제 역 대조/날짜·유형별 인원·열차·좌석 선택, 예매 이후 결제 직전 정지, S23 실기기는 미검증이다. 조회 하한 계산은 Unit으로 확인했으며 실제 후보 필터에 연결한 결과가 아니다. 개발용 응답표의 고정 구간/다음날과 정해진 답변을 실제 자연어 해석으로 기록하지 않는다. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+
+### 2026-11-06 코레일톡 규칙·엔진 소비부 검증
+
+`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
+
+- Unit: `:app:testDebugUnitTest` 76개 통과, 실패/오류/생략 0. 새 요청/재질문·안내 재판정·사용자 직접 로그인 중 양 모드 클릭 0회·일시 빈 창·원본 보존·시간 하한·OCR 프레임/창/범위·카드 실제 역/판매 상태/선택 순서·별도 OCR 배지/번호·좌석 checked/인원/선호·새 예약 흐름 완료/중복 예매 금지·TTS 취소를 검증한다. 합성 노드/OCR이므로 실제 인식 성능/모든 레이아웃 증거가 아니다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 13개. minSdk 23에서 canPerformGestures(API 24+)/canTakeScreenshot(API 30+) 속성이 쓰이지 않는다는 경고 2개와 의존성/SDK/저장 정책 경고가 남아 있다. 숨기는 설정은 추가하지 않았다. 캡처는 API 30+로 검사하고 낮은 버전은 미지원으로 처리한다.
+- 기기 연결 회귀: `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest`로 API 36 Capstone_Play_API36에서 10개 통과·명시 실행 전용 1개 생략, 실패/오류 0. 실기기 상태와 분리했다. 기존 조건 수집/수정/음성 대체/UI/주입 회귀다.
+- 명시 창 캡처 점검: `KorailDeviceProbeTest`에 `-e korailProbe true`를 주고 SM-X520/API 36의 코레일톡에서 본 앱의 허용 창·노드·기하와 캡처/OCR frameId 연결을 확인했다(1개 통과). 대체 OCR의 빈 줄 응답이며 ML Kit 인식 성공이 아니다. 캡처 소비부는 API 36 에뮬레이터에서 `-e ownScreenProbe true`로 자체 테스트 화면의 창 캡처·픽셀 지문 재확인·정지 화면 버전 유지를 별도 확인했다(1개 통과). 최종 변경의 코레일톡 전체 실기기 검증으로 대신하지 않는다.
+- 위 명시 테스트는 접근성 서비스가 테스트 프로세스 시작 후 연결돼야 한다. 초기 두 번은 연결 대기 8초 초과로 실패했다. UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES를 사용하고 테스트 시작 후 서비스를 다시 연결해 통과했다. 일반 UiAutomation은 기본적으로 접근성 서비스를 억제하므로 진행 중 uiautomator dump를 섞지 않는다([공식 문서](https://developer.android.com/reference/android/app/UiAutomation#FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)).
+- APK: `apkanalyzer`로 release 개발 패키지 없음 확인. 권한은 앱 전용 signature permission과 이번에 추가한 RECORD_AUDIO다. 실제/대체 여부를 speechRequiresMicrophone으로 구분해 대체/미연결 구성에서는 권한을 요청하지 않는다. 실제 STT를 붙인 권한 허용/거부·실제 발화 중단은 아직 미검증이다.
+- App(E2E)/실기기: SM-X520/API 36에서 본 앱의 B/접근성/ACTION_CLICK·검색 입력과 역·날짜·시각 변경/조회 옵션을 점검했다. 발견한 빈 창, 입력란과 검색 결과의 동일 문구, 클릭 불가 selected radio, 옵션 닫기 뒤 노드 1개의 로딩을 기록하고 각 원인에 맞춰 보완했다. 최종 로딩 상태의 긍정 대조 보완과 이후 좌석/예매 규칙은 Unit으로 확인했으며 그 최종 APK의 전체 흐름을 실기기에서 재실행하지 않았다.
+- 별도 수동 관찰: 팀장 승인 조건으로 좌석 선택→예매 1회→사용자 직접 로그인→예약 완료 팝업을 확인했다. 팀장은 팝업에서 종료하고 결제/장바구니 버튼을 자동으로 누르지 않도록 확정했다. 승인한 테스트 예약 한 건은 취소 확인 후 빈 장바구니/대상 카드 없음/예약취소 버튼 0개로 정리했다. 결제는 없었다. 앱 OCR/자동 선택으로 수행한 예매 결과가 아니다.
+- 기기 분리 후: 최종 변경은 로컬에서 마무리했으므로 갤탭에 남은 APK는 중간 검증 빌드다. 다시 연결할 때 최종 APK를 재설치한다. 이번 검증용 에뮬레이터는 종료하며 기기 화면·접근성 원본/개인정보는 저장소에 추가하지 않는다.
+
+남은 검증: 실제 AI/ML Kit/STT/TTS 구현·의존성·자산 연결, 최종 APK의 코레일톡 양 모드 전체 리허설, S23 성능·휴대전화 화면, API 30~33 숨김/자르기 경로, 다양한 열차/객실·다인원/여러 호차·권한·실제 음성/취소. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 실행하지 않은 항목은 통과로 간주하지 않는다.
+
+- review에서 TTS 취소 완료 전에 STT 수집이 시작될 수 있는 순서 경계를 발견해, 이전 재생의 cancelAndJoin 뒤에만 인식을 수집하도록 보완했다. 늦게 예약된 이전 문장도 현재 상태와 대조한다. 취소 정리가 지연되는 모의 엔진으로 중단 완료→인식 시작 순서를 확인하고 해당 Unit/기기 회귀를 재실행했다.
