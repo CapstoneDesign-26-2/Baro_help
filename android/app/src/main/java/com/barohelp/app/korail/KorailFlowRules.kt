@@ -12,7 +12,6 @@ class KorailFlowRules(
     private var passengerCountsReady = false
     private var queried = false
     private var optionsReady = false
-    private var optionTab = 0
     private var train: KorailTrain? = null
     private var pages = 0
     private var partialLastNumber: String? = null
@@ -29,7 +28,7 @@ class KorailFlowRules(
 
     override fun reset() {
         passengerCountsReady = false
-        queried = false; optionsReady = false; optionTab = 0; train = null; pages = 0; partialLastNumber = null
+        queried = false; optionsReady = false; train = null; pages = 0; partialLastNumber = null
         chosenSeats.clear(); scannedSeatViews.clear(); checkedCars.clear(); bookingRequested = false; loginSeen = false; pendingSeat = null
         bookingPrepared = false
         scannedCarViews.clear(); carScrollForward = false
@@ -92,7 +91,7 @@ class KorailFlowRules(
         val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.")
-        queried = true; optionsReady = false; optionTab = 0; train = null; pages = 0
+        queried = true; optionsReady = false; train = null; pages = 0
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
 
@@ -164,27 +163,33 @@ class KorailFlowRules(
             TrainType.ITX_CHEONGCHUN -> "ITX-청춘"
             else -> "전체 열차"
         }
-        when (optionTab) {
-            0 -> {
-                val desired = node(o) { it.label() == type && it.checked }
-                if (desired == null) return click(o, type, "열차 종류 적용", { n -> node(n) { it.label() == type && it.checked } != null })
-                optionTab = 1
-                return click(o, "환승 여부", "직통 설정 확인", { n -> node(n) { it.label() == "환승" } != null })
+        // 안내 제안만으로 단계를 앞당기지 않는다. 사용자가 실제로 연 탭의 항목을 보고 판단한다.
+        val adjacent = node(o) { it.label() == "인접역 포함 설정" }
+        val suseo = node(o) { it.label() == "서울·용산 - 수서 함께 보기 포함 설정" }
+        if (adjacent != null || suseo != null) {
+            if (adjacent == null || suseo == null) return RuleDecision.Unrecognized("조회 옵션 화면을 확인하지 못했어요.")
+            for (toggle in listOf(adjacent, suseo)) {
+                if (toggle.checked) return step(toggle, "${toggle.label()} 끄기", { n -> node(n) { it.label() == toggle.label() }?.checked == false })
             }
-            1 -> {
-                if (node(o) { it.label() == "직통" && it.checked } == null) return click(o, "직통", "직통 선택", { n -> node(n) { it.label() == "직통" && it.checked } != null })
-                optionTab = 2
-                return click(o, "조회옵션", "인접역과 수서 옵션 확인", { n -> node(n) { it.label() == "인접역 포함 설정" } != null })
-            }
-            else -> {
-                for (label in listOf("인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정")) {
-                    val toggle = node(o) { it.label() == label } ?: return unsupported("조회 옵션 상태를 확인할 수 없어요.")
-                    if (toggle.checked) return step(toggle, "$label 끄기", { n -> node(n) { it.label() == label }?.checked == false })
-                }
-                optionsReady = true
-                return click(o, "선택 완료", "조회 옵션 적용", { results(it) && !it.hasText("선택된 옵션") })
-            }
+            optionsReady = true
+            return click(o, "선택 완료", "조회 옵션 적용", { results(it) && !it.hasText("선택된 옵션") })
         }
+        if (node(o) { it.label() == "직통" || it.label() == "환승" } != null) {
+            if (node(o) { it.label() == "직통" && it.checked } == null) {
+                return click(o, "직통", "직통 선택", { n -> node(n) { it.label() == "직통" && it.checked } != null })
+            }
+            return click(o, "조회옵션", "인접역과 수서 옵션 확인", { n ->
+                node(n) { it.label() == "인접역 포함 설정" } != null &&
+                    node(n) { it.label() == "서울·용산 - 수서 함께 보기 포함 설정" } != null
+            })
+        }
+        if (node(o) { it.label() == type } != null) {
+            if (node(o) { it.label() == type && it.checked } == null) {
+                return click(o, type, "열차 종류 적용", { n -> node(n) { it.label() == type && it.checked } != null })
+            }
+            return click(o, "환승 여부", "직통 설정 확인", { n -> node(n) { it.label() == "환승" } != null })
+        }
+        return RuleDecision.Unrecognized("조회 옵션 화면을 확인하지 못했어요.")
     }
 
     private fun results(c: TripConditions, o: ScreenObservation): RuleDecision {

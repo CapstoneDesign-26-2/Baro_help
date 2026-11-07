@@ -83,6 +83,26 @@ class KorailFlowRulesTest {
         rules.reset()
         assertTrue(rules.nextStep(c, screen("인원 선택", "선택 완료")) is RuleDecision.Unsupported)
     }
+    @Test fun `안내 제안만으로 옵션 탭을 앞당기지 않고 실제 전환 전에는 같은 안내를 유지한다`() {
+        val rules = KorailFlowRules { now }
+        val o = screen("선택된 옵션", "전체 열차", "환승 여부").let { s ->
+            s.copy(nodes = s.nodes.map { if (it.text == "전체 열차") it.copy(checked = true) else it })
+        }
+        repeat(2) { assertEquals("환승 여부", (rules.nextStep(c, o) as RuleDecision.Next).step.target.label) }
+        val transit = screen("선택된 옵션", "직통", "환승", "조회옵션").let { s ->
+            s.copy(nodes = s.nodes.map { if (it.text == "직통") it.copy(checked = true) else it })
+        }
+        repeat(2) { assertEquals("조회옵션", (rules.nextStep(c, transit) as RuleDecision.Next).step.target.label) }
+    }
+
+    @Test fun `조회 옵션 전환은 두 토글이 모두 보일 때까지 기다린다`() {
+        val rules = KorailFlowRules { now }
+        val partial = screen("선택된 옵션", "인접역 포함 설정", "선택 완료")
+        assertTrue(rules.nextStep(c, partial) is RuleDecision.Unrecognized)
+        val complete = screen("선택된 옵션", "인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정", "선택 완료")
+        assertEquals("선택 완료", (rules.nextStep(c, complete) as RuleDecision.Next).step.target.label)
+    }
+
     private fun screen(vararg labels: String) = ScreenObservation(1, KorailFlowRules.PACKAGE, labels.mapIndexed { i, s ->
         ObservedNode(s, null, true, true, ScreenBounds(0, i * 40, 200, i * 40 + 30))
     })
