@@ -193,7 +193,7 @@ class KorailFlowRules(
         if (dateLabel == null || !dateMatches(dateLabel, c)) return click(o, "가는날", "출발 날짜와 시간 확인", { it.hasText("가는날 선택") })
         if (!optionsReady) return click(o, "열차 종류", "열차와 조회 옵션 설정", { it.hasText("선택된 옵션") })
         if (!o.hasText("출발 빠른 순")) return unsupported("출발 빠른 순 정렬이 확인되지 않아 열차를 고르지 않았어요.")
-        if (o.ocr == null || o.ocr.nodes.isEmpty()) return unsupported("열차 카드 정보를 읽을 OCR 엔진이 아직 연결되지 않았거나 인식 결과를 확인할 수 없어요.")
+        if (o.ocr == null || o.ocr.nodes.isEmpty()) return unsupported("열차 정보를 읽지 못했어요.")
         val page = KorailCandidates.page(o, c, nowMillis())
         if (partialLastNumber != null && partialLastNumber !in page.numbers) return unsupported("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.")
         if (page.unreadable) return unsupported("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.")
@@ -302,7 +302,7 @@ class KorailFlowRules(
         return step(n, title, expected)
     }
     private fun step(n: ObservedNode, title: String, expected: (ScreenObservation) -> Boolean, action: ScreenAction = ScreenAction.Click): RuleDecision =
-        RuleDecision.Next(HelpStep(TargetRef(n.label(), n.bounds, n.resourceId), title, "확인한 요청 조건에 맞추는 단계예요.", ExpectedChange(title, expected), action = action))
+        RuleDecision.Next(HelpStep(TargetRef(n.label(), n.bounds, n.resourceId), title, "", ExpectedChange(title, expected), action = action))
 
     private fun scroll(o: ScreenObservation, title: String, forward: Boolean, horizontal: Boolean = false): RuleDecision {
         val n = o.nodes.filter { it.scrollable && it.enabled &&
@@ -317,7 +317,7 @@ class KorailFlowRules(
     private fun labels(o: ScreenObservation) = o.nodes.flatMap { listOfNotNull(it.text, it.description) }
     private fun unsupported(message: String) = RuleDecision.Unsupported(message)
     private fun noTrainQuestion() = ConditionQuestion("conditions", "조건에 맞는 열차나 좌석을 찾지 못했어요. 어떤 조건을 바꿀까요?",
-        note = "출발 날짜나 시간, 열차 종류 등을 말씀해 주세요. 조건을 임의로 바꾸지 않아요.")
+        note = "출발 날짜나 시간, 열차 종류 등을 말씀해 주세요.")
     private fun results(o: ScreenObservation) = o.hasText("출발 빠른 순") && o.hasText("가는날")
     private fun reservationComplete(o: ScreenObservation) = labels(o).any { it.startsWith("승차권 예약이 완료되었습니다.") } &&
         o.hasText("결제") && o.hasText("장바구니 담기")

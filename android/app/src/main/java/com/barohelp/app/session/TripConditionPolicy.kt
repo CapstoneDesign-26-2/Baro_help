@@ -36,13 +36,11 @@ object TripConditionPolicy {
         if (!validTime(c.departureAfter)) return ConditionQuestion(
             "departureAfter", "몇 시 이후에 출발하세요?",
             listOf(QuestionOption("09:00 이후"), QuestionOption("시간은 상관없어요")),
-            "시간을 정하지 않으셔도 괜찮아요. 시간 무관이라고 말씀해 주세요.",
         )
         val p = c.passengers
         if (p == null || !validPassengers(p)) return ConditionQuestion(
             "passengers", "어른과 경로 승객은 각각 몇 분인가요?",
             listOf(QuestionOption("어른 1명"), QuestionOption("경로 1명")),
-            "이번에는 어른·경로 승객의 지정석을 총 1~9명까지 지원해요. 나이 유형을 임의로 정하지 않아요.",
         )
         if (c.trainNumber != null && !c.trainNumber.matches(Regex("[0-9]+"))) {
             return ConditionQuestion("trainNumber", "열차 번호를 다시 알려 주세요")

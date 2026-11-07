@@ -118,7 +118,6 @@ internal fun PanelFrame(container: AppContainer, state: HelpSessionState, onLeav
                     .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 22.dp),
             ) {
                 PanelHeader(canClose = state !is HelpSessionState.Finished, onClose = close)
-                DevNotice(container)
                 Spacer(Modifier.height(16.dp))
                 PanelContent(container, state, onLeave)
             }

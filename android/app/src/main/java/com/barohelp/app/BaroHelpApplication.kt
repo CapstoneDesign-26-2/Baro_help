@@ -36,7 +36,7 @@ class AppComponents(
     val sessionTiming: SessionTiming = SessionTiming(),
 )
 
-/** 개발 빌드에서만 있다. 값이 있으면 화면에 실제 기능 미연결을 표시한다. */
+/** 개발 빌드의 테스트 화면 진입과 대체 응답 선택에 사용한다. */
 class DevTools(
     val scenario: MutableStateFlow<DevScenario>,
     val openTestTarget: (Context) -> Unit,

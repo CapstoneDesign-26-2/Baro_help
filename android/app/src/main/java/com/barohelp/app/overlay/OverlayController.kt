@@ -129,7 +129,7 @@ class OverlayController(
         is HelpSessionState.Guiding -> CardContent(
             label = stepLabel(state.step.plan) ?: context.getString(R.string.overlay_guide_label),
             title = state.step.title,
-            body = state.step.body,
+            body = state.step.body.takeIf { it.isNotBlank() },
             bottomAction = CardAction(context.getString(R.string.overlay_guide_stop), onStopTapped),
             bottomIsLink = true,
         )

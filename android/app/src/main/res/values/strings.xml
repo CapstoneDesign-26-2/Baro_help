@@ -2,8 +2,6 @@
 <resources>
     <string name="microphone_permission_needed">음성으로 입력하려면 마이크 권한이 필요해요. 글로도 입력할 수 있어요.</string>
     <string name="app_name">Baro Help</string>
-    <string name="welcome_message">앱 사용이 어려울 때,\n차근차근 함께할게요.</string>
-    <string name="dev_notice">개발용 빌드: 음성·AI는 실제 기능이 아닌 대체 구현입니다.</string>
 
     <string name="floating_button_enable">플로팅 버튼 켜기</string>
     <string name="floating_button_disable">플로팅 버튼 끄기</string>
@@ -14,7 +12,7 @@
     <string name="service_disconnected">화면 도움 기능이 꺼져 있어요.</string>
 
     <string name="settings_title">설정</string>
-    <string name="accessibility_explanation">화면을 함께 보고 누를 곳을 짚어드리려면 접근성 설정에서 ‘Baro Help’을 켜야 해요. 끄면 화면 안내와 대신 누르기만 쓸 수 없어요.</string>
+    <string name="accessibility_explanation">화면을 함께 보고 누를 곳을 짚어드리려면 접근성 설정에서 ‘Baro Help’를 켜야 해요. 끄면 화면 안내와 대신 누르기만 쓸 수 없어요.</string>
     <string name="open_accessibility_settings">접근성 설정 열기</string>
     <string name="back">돌아가기</string>
     <string name="dev_scenario_title">개발용 대체 응답</string>
@@ -38,7 +36,7 @@
     <string name="finish_speaking">다 말했어요</string>
     <string name="cancel">취소</string>
     <string name="understanding_title">말씀을 이해하는 중이에요</string>
-    <string name="understood_label">제가 이해한 내용이에요</string>
+    <string name="understood_label">요청 확인</string>
     <string name="confirm_yes">네, 맞아요</string>
     <string name="confirm_no">아니에요</string>
     <string name="plan_title">이렇게 진행하면 될까요?</string>
@@ -47,7 +45,7 @@
     <string name="mode_guide">알려주세요</string>
     <string name="mode_guide_detail">누를 곳을 제가 짚어드려요. 직접 하나씩 눌러보세요.</string>
     <string name="mode_automate">대신 해주세요</string>
-    <string name="mode_automate_detail">제가 하나씩 눌러드릴게요. 지금은 테스트 화면에서만 할 수 있어요.</string>
+    <string name="mode_automate_detail">제가 하나씩 눌러드릴게요.</string>
     <string name="assisting_title">도와드리는 중이에요</string>
     <string name="assisting_body">도움을 받는 화면으로 돌아가면 이어서 안내해 드려요.</string>
     <string name="stop_help">그만하기</string>
@@ -55,7 +53,7 @@
 
     <string name="overlay_help_letter">B</string>
     <string name="overlay_help_description">도움 요청하기</string>
-    <string name="overlay_supported_hint">이 앱은 제가 도와드릴 수 있어요</string>
+    <string name="overlay_supported_hint">도움을 받을 수 있는 앱이에요</string>
     <string name="overlay_step_label">%1$d / %2$d단계</string>
     <string name="overlay_guide_label">알려드리는 중이에요</string>
     <string name="overlay_guide_stop">안내 그만하기</string>
@@ -68,7 +66,7 @@
     <string name="overlay_stopped_toast">멈췄어요. 필요하면 B를 눌러주세요.</string>
     <string name="overlay_finished_label">안내 끝</string>
 
-    <string name="result_completed_title">잘하셨어요! 다 됐어요</string>
+    <string name="result_completed_title">완료했어요</string>
     <string name="result_stopped_title">멈췄어요</string>
     <string name="result_stopped_body">필요하면 다시 요청해 주세요.</string>
     <string name="result_failed_title">더 진행하지 못했어요</string>
@@ -78,7 +76,7 @@
     <string name="failure_engine_failed">처리하지 못했어요. 글로 다시 요청해 주세요.</string>
     <string name="failure_unsupported">아직 도와드릴 수 없는 요청이에요.</string>
     <string name="failure_invalid_proposal">안전하게 진행할 수 없어 멈췄어요.</string>
-    <string name="failure_accessibility_off">접근성 설정에서 ‘Baro Help’을 먼저 켜 주세요.</string>
+    <string name="failure_accessibility_off">접근성 설정에서 ‘Baro Help’를 먼저 켜 주세요.</string>
     <string name="failure_service_lost">화면 도움 기능이 꺼져서 멈췄어요.</string>
     <string name="failure_target_not_available">도움을 받을 화면을 찾지 못했어요.</string>
     <string name="failure_target_left">도움을 받던 화면을 벗어나서 멈췄어요.</string>
