@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barohelp.app.AppContainer
 import com.barohelp.app.R
+import com.barohelp.app.session.PlanRow
 import com.barohelp.app.session.ConfirmedPlan
 import com.barohelp.app.session.ConditionQuestion
 import com.barohelp.app.session.QuestionOption
@@ -482,6 +483,10 @@ private fun GoalContent(state: HelpSessionState.ConfirmGoal, session: HelpSessio
 
 @Composable
 private fun QuestionContent(state: ConditionQuestion, session: HelpSessionController, startVoice: () -> Unit) {
+    if (state.field == "passengers") {
+        PassengerContent(session)
+        return
+    }
     var draft by rememberSaveable(state.field) { mutableStateOf("") }
     PanelTitle(state.question)
     state.note?.let {
@@ -498,6 +503,46 @@ private fun QuestionContent(state: ConditionQuestion, session: HelpSessionContro
     FilledAction(stringResource(R.string.condition_answer_send), { session.submitText(draft) })
     Spacer(Modifier.height(8.dp))
     OutlineAction(stringResource(R.string.speak_request), startVoice)
+}
+
+@Composable
+private fun PassengerContent(session: HelpSessionController) {
+    val initial = session.passengers
+    val validInitial = initial?.let { it.adult in 0..9 && it.senior in 0..9 && it.adult + it.senior <= 9 } == true
+    var adult by rememberSaveable { mutableStateOf(if (validInitial) initial!!.adult else 0) }
+    var senior by rememberSaveable { mutableStateOf(if (validInitial) initial!!.senior else 0) }
+    val total = adult + senior
+    PanelTitle("승객 수를 선택해 주세요")
+    Spacer(Modifier.height(18.dp))
+    PassengerCounter("어른", adult, total) { adult = it }
+    Spacer(Modifier.height(12.dp))
+    PassengerCounter("경로", senior, total) { senior = it }
+    Spacer(Modifier.height(16.dp))
+    BodyText(stringResource(R.string.passenger_total, total))
+    Spacer(Modifier.height(16.dp))
+    Button(
+        onClick = { session.submitPassengers(adult, senior) },
+        enabled = total in 1..9,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+        shape = RoundedCornerShape(18.dp),
+    ) { Text(stringResource(R.string.passenger_confirm), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun PassengerCounter(label: String, count: Int, total: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f), fontSize = 23.sp, color = Palette.Ink)
+        val removeLabel = stringResource(R.string.passenger_remove, label)
+        Button(onClick = { onChange(count - 1) }, enabled = count > 0,
+            modifier = Modifier.size(64.dp).semantics { contentDescription = removeLabel },
+            contentPadding = PaddingValues(0.dp)) { Text("−", fontSize = 28.sp) }
+        Text("${count}명", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Palette.Ink)
+        val addLabel = stringResource(R.string.passenger_add, label)
+        Button(onClick = { onChange(count + 1) }, enabled = total < 9,
+            modifier = Modifier.size(64.dp).semantics { contentDescription = addLabel },
+            contentPadding = PaddingValues(0.dp)) { Text("+", fontSize = 28.sp) }
+    }
 }
 
 @Composable
@@ -542,20 +587,7 @@ private fun OptionButton(option: QuestionOption, onClick: () -> Unit) {
 private fun PlanContent(state: ConfirmedPlan, session: HelpSessionController) {
     PanelTitle(stringResource(R.string.plan_title))
     Spacer(Modifier.height(16.dp))
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(20.dp))
-            .padding(horizontal = 18.dp, vertical = 6.dp),
-    ) {
-        state.rows.forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = Palette.Divider)
-            Row(Modifier.padding(vertical = 14.dp)) {
-                Text(row.label, modifier = Modifier.width(78.dp), fontSize = 19.sp, color = Palette.Muted)
-                Text(row.value, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Palette.Ink)
-            }
-        }
-    }
+    PlanRows(state.rows)
     Spacer(Modifier.height(18.dp))
     TwoChoices(
         secondary = stringResource(R.string.plan_fix),
@@ -563,6 +595,20 @@ private fun PlanContent(state: ConfirmedPlan, session: HelpSessionController) {
         primary = stringResource(R.string.confirm_yes),
         onPrimary = { session.confirmPlan(true) },
     )
+}
+
+@Composable
+private fun PlanRows(rows: List<PlanRow>) {
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(20.dp))
+        .padding(horizontal = 18.dp, vertical = 6.dp)) {
+        rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = Palette.Divider)
+            Row(Modifier.padding(vertical = 14.dp)) {
+                Text(row.label, modifier = Modifier.width(78.dp), fontSize = 19.sp, color = Palette.Muted)
+                Text(row.value, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Palette.Ink)
+            }
+        }
+    }
 }
 
 @Composable

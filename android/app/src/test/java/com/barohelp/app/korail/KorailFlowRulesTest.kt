@@ -18,7 +18,8 @@ class KorailFlowRulesTest {
     @Test fun `다른 패키지 미확인 화면과 예약 이후 화면에서 임의 조작하지 않는다`() {
         val rules = KorailFlowRules { now }
         for (o in listOf(screen("로그인"), screen("결제하기"), screen("서울").copy(packageName = "other"))) {
-            assertTrue(rules.nextStep(c, o) is RuleDecision.Unsupported)
+            val decision = rules.nextStep(c, o)
+            assertTrue(decision is RuleDecision.Unsupported || decision is RuleDecision.Unrecognized)
         }
     }
     @Test fun `실제 폼과 요청의 역이 다르면 역 선택부터 진행한다`() {

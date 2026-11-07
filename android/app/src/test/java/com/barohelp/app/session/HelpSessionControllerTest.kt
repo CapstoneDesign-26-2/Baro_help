@@ -52,7 +52,6 @@ class HelpSessionControllerTest {
         val plan = (session.state.value as HelpSessionState.ConfirmPlan).plan
         assertEquals("00:00", plan.conditions.departureAfter)
         assertEquals(TrainType.ALL, plan.conditions.trainType)
-        assertTrue(plan.rows.any { it.value == "전체 열차 (기본)" })
         session.confirmPlan(true)
         assertEquals(HelpSessionState.ChooseMode, session.state.value)
     }
@@ -435,13 +434,82 @@ class HelpSessionControllerTest {
         session.stop()
     }
 
+    @Test
+    fun `승객 직접 입력은 AI 없이 원본과 다른 조건을 보존하고 잘못된 합계를 거부한다`() = runTest {
+        val reply = TripInterpretation(COMPLETE.copy(passengers = null))
+        val engine = ScriptedInterpreter { reply }
+        val session = controller(engine)
+        session.begin(); session.submitText("부산 표"); runCurrent(); session.confirmGoal(true)
+        for ((adult, senior) in listOf(0 to 0, -1 to 2, 10 to 0, 5 to 5)) {
+            session.submitPassengers(adult, senior)
+            assertTrue(session.state.value is HelpSessionState.Question)
+        }
+        session.submitPassengers(2, 1)
+        val plan = (session.state.value as HelpSessionState.ConfirmPlan).plan
+        assertEquals(PassengerCounts(adult = 2, senior = 1), plan.conditions.passengers)
+        assertEquals(COMPLETE.arrivalStation, plan.conditions.arrivalStation)
+        assertNull(reply.conditions.passengers)
+        assertEquals(1, engine.requests.size)
+        session.submitPassengers(9, 0) // 승객 질문 밖에서는 입력을 받지 않는다
+        assertEquals(plan, (session.state.value as HelpSessionState.ConfirmPlan).plan)
+        session.stop(); session.begin(); session.submitText("다시 요청"); runCurrent(); session.confirmGoal(true)
+        session.submitPassengers(4, 5)
+        assertEquals(9, (session.state.value as HelpSessionState.ConfirmPlan).plan.conditions.passengers!!.let { it.adult + it.senior })
+        assertEquals(2, engine.requests.size)
+    }
+
+    @Test
+    fun `미분류 전환 뒤 빈 관찰과 정상 화면으로 복원되면 양 모드 모두 클릭 없이 이어간다`() = runTest {
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(observation("전환중"))
+            val rules = HelpFlowRules { _, o ->
+                if (o.hasText("정상 화면")) RuleDecision.Finished("끝") else RuleDecision.Unrecognized("화면 대기")
+            }
+            val session = ready(screen = screen, rules = rules)
+            session.chooseMode(mode); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.Thinking)
+            advanceTimeBy(100); screen.show(null); runCurrent()
+            advanceTimeBy(100); screen.show(observation("정상 화면")); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.Completed)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `미분류 관찰이 계속 바뀌어도 대기 상한은 갱신하지 않고 명시적 실패는 바로 끝낸다`() = runTest {
+        val screen = FakeScreen(observation("전환중"))
+        val session = HelpSessionController(backgroundScope, ControlledSpeech(), ScriptedInterpreter { TripInterpretation(COMPLETE) },
+            HelpFlowRules { _, _ -> RuleDecision.Unrecognized("화면 대기") }, screen,
+            timing.copy(maxSteps = 100), { NOW }, monotonicMillis = { testScheduler.currentTime })
+        session.begin(); session.submitText("요청"); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        repeat(4) { advanceTimeBy(100); screen.show(observation("전환중$it")); runCurrent() }
+        advanceTimeBy(101); runCurrent()
+        assertEquals(HelpSessionState.Failed(FailureReason.UNSUPPORTED_REQUEST, "화면 대기", true), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+        val explicit = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unsupported("열차 정보를 읽지 못했어요.") })
+        explicit.chooseMode(HelpMode.GUIDE); runCurrent()
+        assertEquals(HelpSessionState.Failed(FailureReason.UNSUPPORTED_REQUEST, "열차 정보를 읽지 못했어요.", true), explicit.state.value)
+    }
+
+    @Test
+    fun `미분류 대기 중 중단하면 늦은 정상 화면으로도 재개하지 않는다`() = runTest {
+        val screen = FakeScreen(observation("전환중"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unrecognized("화면 대기") })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        session.stop(); screen.show(observation("정상 화면")); settle()
+        assertEquals(HelpSessionState.Stopped, session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
         rules: HelpFlowRules = HelpFlowRules { _, _ -> RuleDecision.Finished("끝") },
         speech: SpeechRecognitionEngine = ControlledSpeech(),
         clock: () -> Long = { NOW },
-    ) = HelpSessionController(backgroundScope, speech, interpreter, rules, screen, timing, clock)
+    ) = HelpSessionController(backgroundScope, speech, interpreter, rules, screen, timing, clock,
+        monotonicMillis = { testScheduler.currentTime })
 
     private fun TestScope.ready(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },

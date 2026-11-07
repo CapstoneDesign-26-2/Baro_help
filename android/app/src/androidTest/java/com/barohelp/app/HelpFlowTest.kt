@@ -2,6 +2,7 @@ package com.barohelp.app
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -49,8 +50,7 @@ class HelpFlowTest {
         click(string(R.string.confirm_yes))
         waitFor("09:00 이후")
         click("09:00 이후")
-        waitFor("어른 1명")
-        click("어른 1명")
+        selectPassengers()
         waitFor(string(R.string.plan_title))
         click(string(R.string.confirm_yes))
 
@@ -122,28 +122,49 @@ class HelpFlowTest {
         click(string(R.string.send_request))
         waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
         waitFor("시간은 상관없어요"); click("시간은 상관없어요")
-        waitFor("어른 1명"); click("어른 1명")
+        selectPassengers()
         waitFor(string(R.string.plan_title))
-        rule.onNodeWithText("일반실 (기본)").performScrollTo().assertIsDisplayed()
+        rule.onAllNodes(hasText("일반실 (기본)")).assertCountEquals(0)
         click(string(R.string.plan_fix))
         waitFor(string(R.string.condition_edit_title))
         typeRequest("도착역은 대전")
         click(string(R.string.send_request))
         waitFor(string(R.string.plan_title))
-        rule.onNodeWithText("대전").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("시간 무관").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("서울 → 대전").performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText("시간 무관", substring = true)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun 질문에_글로_답변할_수_있다() {
+    fun 승객_직접_입력은_합계_제한을_지키고_확인에는_추가_버튼이_없다() {
         click(string(R.string.start_help)); typeRequest("부산 표"); click(string(R.string.send_request))
         waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
         waitFor("09:00 이후"); click("09:00 이후")
-        waitFor("어른 1명")
-        typeRequest("어른 2명")
-        click(string(R.string.condition_answer_send))
+        waitFor("승객 수를 선택해 주세요")
+        rule.onNodeWithText(string(R.string.passenger_confirm)).assertIsNotEnabled()
+        repeat(8) { changePassenger("어른", true) }
+        changePassenger("경로", true)
+        rule.onNodeWithContentDescription(app.getString(R.string.passenger_add, "어른")).assertIsNotEnabled()
+        rule.onNodeWithContentDescription(app.getString(R.string.passenger_add, "경로")).assertIsNotEnabled()
+        click(string(R.string.passenger_confirm))
         waitFor(string(R.string.plan_title))
-        rule.onNodeWithText("어른 2명 · 경로 0명").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("어른 8명 · 경로 1명").performScrollTo().assertIsDisplayed()
+        rule.onAllNodes(hasText("일반실 (기본)")).assertCountEquals(0)
+        rule.onAllNodes(hasText("승객 수 변경")).assertCountEquals(0)
+        rule.onAllNodes(hasText("세부 조건 보기")).assertCountEquals(0)
+        rule.onNodeWithText(string(R.string.plan_fix)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.confirm_yes)).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun changePassenger(label: String, add: Boolean) {
+        val id = if (add) R.string.passenger_add else R.string.passenger_remove
+        rule.onNodeWithContentDescription(app.getString(id, label)).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun selectPassengers() {
+        waitFor("승객 수를 선택해 주세요")
+        changePassenger("어른", true)
+        click(string(R.string.passenger_confirm))
     }
 
     private fun typeRequest(text: String) {

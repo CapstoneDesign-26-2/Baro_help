@@ -63,7 +63,6 @@ class TripConditionPolicyTest {
         assertEquals(CabinClass.STANDARD, plan.conditions.cabinClass)
         assertEquals(SeatPosition.ANY, plan.conditions.seatPosition)
         assertEquals(SeatDirection.ANY, plan.conditions.seatDirection)
-        assertTrue(plan.rows.any { it.value == "일반실 (기본)" })
         val explicit = complete.copy(trainType = TrainType.KTX, cabinClass = CabinClass.ANY,
             seatPosition = SeatPosition.WINDOW, seatDirection = SeatDirection.BACKWARD, trainNumber = "0024")
         assertEquals(explicit, TripConditionPolicy.plan(explicit).conditions)
@@ -87,7 +86,7 @@ class TripConditionPolicyTest {
         assertFalse(query.allows(now - 1))
         assertTrue(query.allows(now))
         assertEquals("00:00", c.departureAfter)
-        assertEquals("시간 무관", TripConditionPolicy.plan(c).rows.first { it.label == "시간" }.value)
+        assertEquals("시간 무관", TripConditionPolicy.plan(c).rows.first { it.label == "출발" }.value.substringAfter(" · "))
     }
 
     @Test
@@ -99,6 +98,21 @@ class TripConditionPolicyTest {
         assertTrue(before.allows(candidate))
         assertFalse(later.allows(candidate))
         assertNull(TripConditionPolicy.queryTime(c, instant("2026-11-06 00:00:00")))
+    }
+
+    @Test
+    fun `확인은 핵심 세 줄과 명시 조건만 보여주고 기본값은 실행 조건에 보존한다`() {
+        val basic = TripConditionPolicy.plan(complete)
+        assertEquals(listOf("구간", "출발", "승객"), basic.rows.map { it.label })
+        assertEquals("서울 → 부산", basic.rows[0].value)
+        assertEquals("11월 6일 금요일 · 오전 9시 30분 이후", basic.rows[1].value)
+        assertEquals("어른 1명", basic.rows[2].value)
+        assertEquals(CabinClass.STANDARD, basic.conditions.cabinClass)
+        assertFalse(basic.rows.any { it.label in listOf("조회", "인접역", "수서", "객실") })
+        val explicit = TripConditionPolicy.plan(complete.copy(trainType = TrainType.KTX, seatPosition = SeatPosition.WINDOW))
+        assertTrue(explicit.rows.any { it.value == "KTX" })
+        assertTrue(explicit.rows.any { it.value == "창측" })
+        assertNull(complete.trainType)
     }
 
     private fun question(c: TripConditions) = TripConditionPolicy.question(TripInterpretation(c), now)

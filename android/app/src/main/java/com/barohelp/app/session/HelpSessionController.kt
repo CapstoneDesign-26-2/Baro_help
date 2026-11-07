@@ -11,6 +11,7 @@ import com.barohelp.app.engine.SpeechEvent
 import com.barohelp.app.engine.SpeechRecognition
 import com.barohelp.app.engine.SpeechRecognitionEngine
 import com.barohelp.app.engine.SpeechOutputEngine
+import com.barohelp.app.engine.PassengerCounts
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationEngine
@@ -52,6 +53,7 @@ class HelpSessionController(
     private val timing: SessionTiming = SessionTiming(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val speechOutput: SpeechOutputEngine? = null,
+    private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _state = MutableStateFlow<HelpSessionState>(HelpSessionState.Idle)
     val state: StateFlow<HelpSessionState> = _state.asStateFlow()
@@ -106,6 +108,20 @@ class HelpSessionController(
         val current = _state.value as? HelpSessionState.Question ?: return
         if (current.question.options.none { it.label == option }) return
         interpretText(option, current)
+    }
+
+    val passengers: PassengerCounts? get() = interpretation?.conditions?.passengers
+
+    fun submitPassengers(adult: Int, senior: Int) {
+        val current = _state.value as? HelpSessionState.Question ?: return
+        if (current.question.field != "passengers") return
+        val selected = PassengerCounts(adult = adult, senior = senior)
+        if (!TripConditionPolicy.validPassengers(selected)) return
+        val previous = interpretation ?: return
+        cancelWork()
+        confirmedConditions = null
+        interpretation = previous.copy(conditions = previous.conditions.copy(passengers = selected))
+        collectConditions()
     }
 
     fun startVoice() {
@@ -249,6 +265,7 @@ class HelpSessionController(
     /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
     private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
         var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE) ?: return
+        var unrecognizedUntil: Long? = null
         repeat(timing.maxSteps) {
             if (TripConditionPolicy.queryTime(conditions, nowMillis()) == null) {
                 fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true)
@@ -268,7 +285,21 @@ class HelpSessionController(
                 observation = latest
                 return@repeat
             }
+            if (decision !is RuleDecision.Unrecognized) unrecognizedUntil = null
             when (decision) {
+                is RuleDecision.Unrecognized -> {
+                    val deadline = unrecognizedUntil ?: (monotonicMillis() + timing.progressTimeoutMillis)
+                        .also { unrecognizedUntil = it }
+                    val remaining = deadline - monotonicMillis()
+                    val changed = if (remaining > 0) withTimeoutOrNull(remaining) {
+                        screen.observation.first { it != null && it.version != reading.version }
+                    } else null
+                    if (changed == null) {
+                        fail(FailureReason.UNSUPPORTED_REQUEST, decision.reason, true)
+                        return
+                    }
+                    observation = changed
+                }
                 is RuleDecision.Finished -> {
                     _state.value = HelpSessionState.Completed(decision.message)
                     return

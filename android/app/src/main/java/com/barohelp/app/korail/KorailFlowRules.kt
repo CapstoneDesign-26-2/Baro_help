@@ -72,7 +72,7 @@ class KorailFlowRules(
             results(o) -> results(c, o)
             labels(o).any { Regex("(?:창측|내측)\\s*(?:순방향|역방향)\\s*\\d+").containsMatchIn(it) } -> seats(c, o)
             o.hasText("좌석 유형 선택") || o.hasText("좌석 선택") -> seatType(o)
-            else -> unsupported("아직 확인하지 않은 코레일톡 화면이라 멈췄어요. 로그인이나 인증은 직접 처리해 주세요.")
+            else -> RuleDecision.Unrecognized("현재 코레일톡 화면을 확인하지 못했어요.")
         }
     }
 

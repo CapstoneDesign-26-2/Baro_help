@@ -18,6 +18,7 @@ sealed interface RuleDecision {
     data class Next(val step: HelpStep) : RuleDecision
     data class Finished(val message: String) : RuleDecision
     data class Unsupported(val reason: String) : RuleDecision
+    data class Unrecognized(val reason: String) : RuleDecision
     data class Reconfirm(val question: ConditionQuestion) : RuleDecision
     data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
 }

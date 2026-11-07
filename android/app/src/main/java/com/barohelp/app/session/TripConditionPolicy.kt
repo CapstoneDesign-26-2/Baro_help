@@ -38,10 +38,7 @@ object TripConditionPolicy {
             listOf(QuestionOption("09:00 이후"), QuestionOption("시간은 상관없어요")),
         )
         val p = c.passengers
-        if (p == null || !validPassengers(p)) return ConditionQuestion(
-            "passengers", "어른과 경로 승객은 각각 몇 분인가요?",
-            listOf(QuestionOption("어른 1명"), QuestionOption("경로 1명")),
-        )
+        if (p == null || !validPassengers(p)) return passengerQuestion()
         if (c.trainNumber != null && !c.trainNumber.matches(Regex("[0-9]+"))) {
             return ConditionQuestion("trainNumber", "열차 번호를 다시 알려 주세요")
         }
@@ -67,23 +64,35 @@ object TripConditionPolicy {
             seatPosition = c.seatPosition ?: SeatPosition.ANY,
             seatDirection = c.seatDirection ?: SeatDirection.ANY,
         )
-        fun value(label: String, defaulted: Boolean) = label + if (defaulted) " (기본)" else ""
-        return ConfirmedPlan(effective, listOfNotNull(
-            PlanRow("출발", effective.departureStation.orEmpty()),
-            PlanRow("도착", effective.arrivalStation.orEmpty()),
-            PlanRow("날짜", effective.travelDate.orEmpty()),
-            PlanRow("시간", if (effective.departureAfter == "00:00") "시간 무관" else "${effective.departureAfter} 이후"),
-            effective.passengers?.let { PlanRow("승객", "어른 ${it.adult}명 · 경로 ${it.senior}명") },
-            PlanRow("열차", value(trainName(effective.trainType!!), c.trainType == null)),
+        val explicit = listOfNotNull(
+            c.trainType?.let { PlanRow("열차", trainName(it)) },
             c.trainNumber?.let { PlanRow("열차번호", it) },
-            PlanRow("객실", value(cabinName(effective.cabinClass!!), c.cabinClass == null)),
-            PlanRow("위치", value(positionName(effective.seatPosition!!), c.seatPosition == null)),
-            PlanRow("방향", value(directionName(effective.seatDirection!!), c.seatDirection == null)),
-            PlanRow("조회", "편도 · 직통 · 일반 좌석"),
-            PlanRow("인접역", "포함 안 함"),
-            PlanRow("수서", "함께 보기 끔"),
-        ))
+            c.cabinClass?.let { PlanRow("객실", cabinName(it)) },
+            c.seatPosition?.let { PlanRow("위치", positionName(it)) },
+            c.seatDirection?.let { PlanRow("방향", directionName(it)) },
+        )
+        val time = if (effective.departureAfter == "00:00") "시간 무관" else {
+            val hour = effective.departureAfter!!.take(2).toInt()
+            val minute = effective.departureAfter.takeLast(2).toInt()
+            "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}시" +
+                (if (minute == 0) "" else " ${minute}분") + " 이후"
+        }
+        val date = parseDate(effective.travelDate)?.let {
+            SimpleDateFormat("M월 d일 E요일", Locale.KOREAN).apply { timeZone = korea }.format(it)
+        } ?: effective.travelDate.orEmpty()
+        return ConfirmedPlan(effective,
+            listOfNotNull(
+                PlanRow("구간", "${effective.departureStation} → ${effective.arrivalStation}"),
+                PlanRow("출발", "$date · $time"),
+                effective.passengers?.let { p -> PlanRow("승객", listOfNotNull(
+                    p.adult.takeIf { it > 0 }?.let { "어른 ${it}명" },
+                    p.senior.takeIf { it > 0 }?.let { "경로 ${it}명" },
+                ).joinToString(" · ")) },
+            ) + explicit,
+        )
     }
+
+    fun passengerQuestion() = ConditionQuestion("passengers", "승객 수를 선택해 주세요")
 
     /** 실제 조회 시점에 계산한다. 원래 날짜·시간은 그대로 둔다. */
     fun queryTime(c: TripConditions, nowMillis: Long): QueryTime? {
@@ -100,7 +109,7 @@ object TripConditionPolicy {
         return QueryTime(calendar.get(Calendar.HOUR_OF_DAY), notBefore)
     }
 
-    private fun validPassengers(p: PassengerCounts): Boolean {
+    fun validPassengers(p: PassengerCounts): Boolean {
         val values = listOf(p.adult, p.child, p.infant, p.senior, p.severeDisability, p.mildDisability)
         return values.all { it in 0..9 } && values.sum() in 1..9 &&
             p.child == 0 && p.infant == 0 && p.severeDisability == 0 && p.mildDisability == 0
