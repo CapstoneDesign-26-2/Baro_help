@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
+import org.junit.Ignore
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -568,6 +569,25 @@ class HelpSessionControllerTest {
         assertEquals(2, screen.ocrReads)
         assertTrue(session.state.value is HelpSessionState.Failed)
         assertTrue(screen.commands.isEmpty())
+    }
+
+    @Ignore("F03 재현: 현재 전환 미분류의 남은 시간이 다음 화면의 첫 OCR 호출을 자른다. 단계 2에서 수정 후 해제한다.")
+    @Test fun `F03 전환 대기 뒤 새 화면의 첫 OCR은 이전 미분류 마감으로 잘리지 않는다`() = runTest {
+        val transition = observation("전환")
+        val results = observation("조회")
+        val screen = FakeScreen(transition)
+        screen.onReadOcr = { delay(1_000); it }
+        val rules = object : HelpFlowRules {
+            override fun needsOcr(observation: ScreenObservation) = observation.hasText("조회")
+            override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                if (observation.hasText("조회")) RuleDecision.Finished("끝") else RuleDecision.Unrecognized("전환 중")
+        }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.show(results)
+        settle()
+        assertEquals(1, screen.ocrReads)
+        assertEquals(HelpSessionState.Completed("끝"), session.state.value)
     }
 
     private fun TestScope.controller(

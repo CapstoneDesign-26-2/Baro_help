@@ -4,6 +4,7 @@ import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import com.barohelp.app.session.TripConditionPolicy
 import org.junit.Assert.*
+import org.junit.Ignore
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -78,6 +79,12 @@ class KorailCandidatesTest {
             if (it.text == "10:30") it.copy(text = "10:30 부산 안내") else it
         }
         assertTrue(KorailCandidates.read(screen(merged), c, now).isEmpty())
+    }
+    @Ignore("F14 재현: 현재 같은 y행의 특실 운임이 일반실 판매 상태로 합쳐져 후보가 된다. 단계 4에서 수정 후 해제한다.")
+    @Test fun `F14 같은 행의 다른 객실 운임으로 일반실 판매 상태를 보충하지 않는다`() {
+        val standardFareMissing = row(0, "024", "10:30").filterNot { it.text == "59,800원" } +
+            line("특실 120,000원", 900, 90)
+        assertTrue(KorailCandidates.read(screen(standardFareMissing), c, now).isEmpty())
     }
     private fun screen(nodes: List<ObservedNode>) = ScreenObservation(1, KorailFlowRules.PACKAGE, emptyList(), 7,
         ScreenBounds(0, 0, 1000, 2000), ScreenOcr(42, nodes))

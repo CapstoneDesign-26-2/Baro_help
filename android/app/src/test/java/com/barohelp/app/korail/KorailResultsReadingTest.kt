@@ -4,6 +4,7 @@ import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import com.barohelp.app.session.*
 import org.junit.Assert.*
+import org.junit.Ignore
 import org.junit.Test
 
 class KorailResultsReadingTest {
@@ -62,5 +63,14 @@ class KorailResultsReadingTest {
         assertTrue(r.nextStep(c, top()) is RuleDecision.Unrecognized)
         assertTrue(r.nextStep(c, top().copy(ocrFailure = EngineError.TIMEOUT)) is RuleDecision.Unrecognized)
         assertTrue(r.nextStep(c, top().copy(ocrFailure = EngineError.NOT_AVAILABLE)) is RuleDecision.Unsupported)
+    }
+    @Ignore("F09 재현: 현재 평가만 반복해도 pages가 증가해 21번째가 Reconfirm이 된다. 단계 3에서 수정 후 해제한다.")
+    @Test fun `F09 같은 매진 관찰을 실제 스크롤 없이 반복 평가해도 탐색 횟수를 소비하지 않는다`() {
+        val r = primed()
+        val same = top().copy(ocr = card("매진"))
+        val decisions = (1..21).map { r.nextStep(c, same) }
+        assertTrue(decisions.all { it is RuleDecision.Next && it.step.title == "다음 열차 확인" })
+        val shifted = (1..21).map { r.nextStep(c, same.copy(version = 1L + it)) }
+        assertTrue(shifted.all { it is RuleDecision.Next && it.step.title == "다음 열차 확인" })
     }
 }
