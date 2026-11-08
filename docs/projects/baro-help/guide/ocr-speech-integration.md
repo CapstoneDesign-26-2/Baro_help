@@ -68,3 +68,6 @@
 공통 `EngineError`는 `NOT_AVAILABLE`(사용 불가), `TIMEOUT`(시간 초과), `FAILED`(처리 실패)를 사용하고 코루틴 취소를 실패값으로 바꾸지 않는다. 엔진 구현과 의존성·준비 조건, 입출력 예시, 실기기 확인 결과를 전달한다. 앱 쪽 계약 반영과 연결은 앱 담당이 한다.
 
 [OCR 비교](../reference/korean-ocr-benchmark.md)·[기존 TTS 구현 기록](https://github.com/CapstoneDesign-26-2/gemma4/blob/main/docs/voice-guidance-guide.md)은 참고 자료다. 검증은 [검증 지침](../verification/verification.md)을 따르고 성능 기준 기기는 S23이다. 원본 화면·음성의 무단 저장·전송은 하지 않으며, 외부 처리가 필요한 엔진은 적용 전에 앱 담당에게 알린다.
+
+
+2026-11-08 앱 소비부 보완: OCR 시간 설정은 `AppComponents.ocrTiming`, 발화 대기는 `sessionTiming.speechOutputTimeoutMillis`로 전달한다. TTS 실패/시간 초과는 화면 진행을 유지하면서 세션당 한 번 알리고 완료·실패 결과도 읽는다. OCR 원문/좌표·엔진 계약은 그대로이며 시각/역명 줄 결합 차이는 앱에서 해석한다. 구성·테스트 구분과 실측 한계는 [연결 안내](engine-handoff.md)의 2026-11-08 항목을 따른다.

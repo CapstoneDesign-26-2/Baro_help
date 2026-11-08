@@ -2,8 +2,9 @@ package com.barohelp.app
 
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.barohelp.app.accessibility.ScreenBounds
+import com.barohelp.app.dev.FakeTripInterpretationEngine
+import com.barohelp.app.dev.FakeSpeechOutputEngine
 import com.barohelp.app.dev.FakeOcrEngine
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
@@ -26,22 +27,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class EngineComponentsTest {
     @Test
-    fun 새_엔진은_debug_구성에서_대체_구현으로_호출된다() = runBlocking {
-        val components = createAppComponents(InstrumentationRegistry.getInstrumentation().targetContext)
+    fun 대체_엔진의_계약을_실제_앱_구성과_독립적으로_검증한다() = runBlocking {
+        val scenario = MutableStateFlow(DevScenario.SUCCESS)
+        val reply = TripInterpretation(TripConditions())
+        val interpreter = FakeTripInterpretationEngine(scenario, reply)
         assertEquals(
-            EngineResult.Success(TripInterpretation(TripConditions(
-                departureStation = "서울", arrivalStation = "부산", travelDate = "2026-11-05",
-            ))),
-            components.tripInterpreter.interpret(
+            EngineResult.Success(reply),
+            interpreter.interpret(
                 TripInterpretationRequest("요청", "2026-11-04T09:00:00+09:00"),
             ),
         )
-        assertEquals(EngineResult.Success(Unit), components.speechOutput.speak("대체 안내"))
+        assertEquals(EngineResult.Success(Unit), FakeSpeechOutputEngine(scenario).speak("대체 안내"))
         val image = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
         try {
             assertEquals(
                 EngineResult.Success(OcrResult(7, emptyList())),
-                components.ocr.recognize(OcrRequest(7, image)),
+                FakeOcrEngine(scenario).recognize(OcrRequest(7, image)),
             )
             assertFalse(image.isRecycled)
         } finally {

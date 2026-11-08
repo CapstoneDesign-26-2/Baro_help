@@ -3,6 +3,9 @@ package com.barohelp.app
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.widget.Toast
+import com.barohelp.app.accessibility.OcrTiming
+import com.barohelp.app.engine.EngineError
 import com.barohelp.app.accessibility.AccessibilityScreenGateway
 import com.barohelp.app.engine.SpeechRecognitionEngine
 import com.barohelp.app.engine.TripInterpretationEngine
@@ -18,7 +21,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class BaroHelpApplication : Application() {
-    val container: AppContainer by lazy { AppContainer(createAppComponents(this), getSharedPreferences("app_settings", Context.MODE_PRIVATE)) }
+    val container: AppContainer by lazy {
+        AppContainer(createAppComponents(this), getSharedPreferences("app_settings", Context.MODE_PRIVATE)) {
+            Toast.makeText(this, R.string.speech_output_failed, Toast.LENGTH_LONG).show()
+        }
+    }
 }
 
 /** 빌드 변형별로 다른 부분. `createAppComponents`는 debug/release source set에 있다. */
@@ -34,6 +41,7 @@ class AppComponents(
     /** 실제 마이크를 사용하는 STT 구현은 true. 대체 음성만 false로 구성한다. */
     val speechRequiresMicrophone: Boolean = true,
     val sessionTiming: SessionTiming = SessionTiming(),
+    val ocrTiming: OcrTiming = OcrTiming(),
 )
 
 /** 개발 빌드의 테스트 화면 진입과 대체 응답 선택에 사용한다. */
@@ -45,7 +53,11 @@ class DevTools(
 enum class DevScenario { SUCCESS, DELAY, TIMEOUT, FAILURE, UNSUPPORTED }
 
 /** 앱 전체에서 하나만 있는 객체들. Activity와 접근성 서비스가 함께 쓴다. */
-class AppContainer(components: AppComponents, private val preferences: SharedPreferences? = null) {
+class AppContainer(
+    components: AppComponents,
+    private val preferences: SharedPreferences? = null,
+    onSpeechOutputFailure: (EngineError) -> Unit = {},
+) {
     private val floatingButtonPreference = MutableStateFlow(preferences?.getBoolean("floating_button_enabled", true) ?: true)
     val floatingButtonEnabled = floatingButtonPreference.asStateFlow()
 
@@ -62,7 +74,7 @@ class AppContainer(components: AppComponents, private val preferences: SharedPre
     val ocr = components.ocr
     val speechOutput = components.speechOutput
     val appForeground = MutableStateFlow(false)
-    val screenGateway = AccessibilityScreenGateway(components.targets, appForeground, components.ocr)
+    val screenGateway = AccessibilityScreenGateway(components.targets, appForeground, components.ocr, components.ocrTiming)
     val session = HelpSessionController(
         scope = scope,
         speech = components.speech,
@@ -71,5 +83,6 @@ class AppContainer(components: AppComponents, private val preferences: SharedPre
         screen = screenGateway,
         timing = components.sessionTiming,
         speechOutput = components.speechOutput,
+        onSpeechOutputFailure = onSpeechOutputFailure,
     )
 }

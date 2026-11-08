@@ -177,3 +177,14 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - debug/release 빌드·lintDebug 성공. 일반 엔진 구성과 계약은 유지한다.
 - 이번 정리 후 실기기 안내 전체 흐름은 재검증하지 않았다. OCR 이후 코레일톡 전체 자동 E2E 명령 미정의.
 - 코드맵의 공개 심볼·엔진 계약·아키텍처 계층에는 변경이 없어 별도 갱신하지 않는다. 옵션 단계의 소유권 경계와 오류 근거만 edges/오류 보고에 반영했다.
+
+
+### 2026-11-08 엔진 연결 전 앱 소비부 보완
+
+- Unit `:app:testDebugUnitTest`: 92개 통과, 실패/오류/생략 0. 기존 85개에 시각/역명 결합 OCR·불확실 카드, OCR 유효 시간 경계/잘못된 설정, TTS 실패/시간 초과/취소·세션별 알림·완료/실패 발화 7개를 추가했다. 원본 OCR·좌표, 미확정 앞 카드 거부, 화면 검증과 실제 발화 중단 대기 회귀를 유지했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. 새 엔진 의존성·권한·모델 자산은 추가하지 않았다.
+- API 36 Capstone_Play_API36 에뮬레이터에서 `ANDROID_SERIAL=emulator-5554 :app:connectedDebugAndroidTest`: 10개 통과, 명시 프로브 1개 생략, 실패/오류 0. 대체 엔진 테스트는 팩토리의 고정 응답을 단정하지 않고 대체 구현을 직접 생성한다. HelpFlowTest는 계속 대체 구성 전용이다.
+- 갤탭의 앱 설치/데이터는 변경하지 않았으며 이번 검증용 에뮬레이터는 스냅샷 저장 없이 종료했다. 스크린샷과 실제 예약 생성은 없었다.
+- App(E2E) 실제 코레일톡/ML Kit·AI·STT·TTS 전체 흐름과 실제 토스트/발화는 미검증. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 실제 성능에 맞춘 시간값은 엔진 전달 후 결정한다.
+- review: 화면 지문·frameId·이미지 수명/취소, AI 원본 조건, 예약 완료 정지와 조작 주체를 유지하는지 점검했다. 추가 수정 발견 없음.
+- 문서 역방향 매핑에 따라 코드맵·edges·OCR/음성 연결 안내·엔진 인계·개요·기술 방향·아키텍처를 갱신했다. AI 해석 계약의 필드·기본값·정책은 바꾸지 않아 AI 계약 문서는 유지했다.

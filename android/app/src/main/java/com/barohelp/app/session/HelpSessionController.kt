@@ -41,6 +41,7 @@ data class SessionTiming(
     val actionDelayMillis: Long = 900,
     val progressTimeoutMillis: Long = 5_000,
     val maxSteps: Int = 100,
+    val speechOutputTimeoutMillis: Long = 30_000,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -54,12 +55,14 @@ class HelpSessionController(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val speechOutput: SpeechOutputEngine? = null,
     private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val onSpeechOutputFailure: (EngineError) -> Unit = {},
 ) {
     private val _state = MutableStateFlow<HelpSessionState>(HelpSessionState.Idle)
     val state: StateFlow<HelpSessionState> = _state.asStateFlow()
     private var work: Job? = null
     private var recognition: SpeechRecognition? = null
     private var playback: Job? = null
+    private var speechFailureNotified = false
     private var voiceOrigin: HelpSessionState? = null
     private var userRequest = ""
     private var goalConfirmed = false
@@ -75,7 +78,17 @@ class HelpSessionController(
                 if (text != null && spokenText(state.value) == text) {
                     val current = currentCoroutineContext()[Job]!!
                     playback = current
-                    try { withTimeoutOrNull(30_000) { speechOutput?.speak(text) } }
+                    try {
+                        val result = speechOutput?.let { engine ->
+                            withTimeoutOrNull(timing.speechOutputTimeoutMillis) { engine.speak(text) }
+                                ?: EngineResult.Failure(EngineError.TIMEOUT)
+                        }
+                        currentCoroutineContext().ensureActive()
+                        if (result is EngineResult.Failure && !speechFailureNotified) {
+                            speechFailureNotified = true
+                            onSpeechOutputFailure(result.error)
+                        }
+                    }
                     finally { if (playback === current) playback = null }
                 }
             }
@@ -94,6 +107,7 @@ class HelpSessionController(
         cancelWork()
         clearRequest()
         rules.reset()
+        speechFailureNotified = false
         targetPackage = screen.observation.value?.packageName
         _state.value = HelpSessionState.Input(isRetry = false)
     }
@@ -446,6 +460,8 @@ class HelpSessionController(
         is HelpSessionState.Guiding -> state.step.title + " " + state.step.body
         is HelpSessionState.Automating -> state.step.description
         is HelpSessionState.WaitingForUser -> state.title + " " + state.body
+        is HelpSessionState.Completed -> state.message
+        is HelpSessionState.Failed -> "더 진행하지 못했어요. " + state.detail.orEmpty()
         else -> null
     }
 

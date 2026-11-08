@@ -18,19 +18,19 @@
 
 | 기능 | 경로·심볼 |
 |---|---|
-| 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호), `AppComponents`, `DevTools`, `DevScenario` |
+| 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호), `AppComponents`(`ocrTiming`: OCR 시간 구성), `DevTools`, `DevScenario` |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent`, `PassengerContent`, `PassengerCounter`, `PlanContent`, `PlanRows` |
-| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `submitPassengers`, `interpretText`, `collectConditions`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
+| 도움 세션 전이·취소·진척 확인 | `main/.../session/HelpSessionController.kt`: `begin`, `submitText`, `submitPassengers`, `interpretText`, `collectConditions`, `confirmPlan`, `chooseMode`, `stop`, `assist`, `guide`, `act`; `onSpeechOutputFailure`(세션당 한 번 알림), `SessionTiming.speechOutputTimeoutMillis`; `session/HelpSessionState.kt`: `HelpSessionState`, `FailureReason` |
 | STT와 공통 엔진 결과 | `main/.../engine/SpeechRecognitionEngine.kt`: `SpeechEvent`; `engine/EngineResult.kt` |
 | 앱 조건 검사·질문·확인·조회 시각 | `main/.../session/TripConditionPolicy.kt`: `question`, `passengerQuestion`, `validPassengers`, `summary`, `plan`(핵심 요약 rows), `queryTime`, `QueryTime` |
 | 앱 규칙·단계·표시값 | `main/.../session/HelpFlowRules.kt`: `HelpFlowRules`, `RuleDecision`, `HelpStep`, `HelpMode`, `ExpectedChange`, `ConditionQuestion`, `ConfirmedPlan` |
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
-| 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt` |
+| 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt`(팩토리와 독립적인 대체 엔진 계약 테스트) |
 | 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`, `reset`, `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars` |
-| 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`; `OcrFrameMapping.kt`: `map` |
+| 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`; `OcrFrameMapping.kt`: `map`; `OcrTiming.kt`: 캡처/인식 대기·결과 유효 기간/간격, `isFresh` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`, `TapResult`; `accessibility/ScreenObservation.kt`: `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
@@ -38,7 +38,7 @@
 | 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답; `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
-| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt`, `test/.../accessibility/OcrFrameMappingTest.kt`, `test/.../korail/`, `test/.../session/SessionSpeechOutputTest.kt` |
+| Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt`, `test/.../accessibility/OcrFrameMappingTest.kt`, `OcrTimingTest.kt`, `test/.../korail/`, `test/.../session/SessionSpeechOutputTest.kt` |
 | 화면-세션 연결 테스트 | `androidTest/.../HelpFlowTest.kt`, `EngineComponentsTest.kt`, 명시 실행용 `KorailDeviceProbeTest.kt` |
 
 전체 구조와 요청 흐름 설명은 `docs/projects/baro-help/guide/architecture.html`에 있다.

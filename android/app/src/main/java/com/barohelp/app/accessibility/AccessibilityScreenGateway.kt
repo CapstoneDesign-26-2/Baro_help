@@ -41,6 +41,7 @@ class AccessibilityScreenGateway(
     private val targetPackages: Set<String>,
     private val ownUiVisible: StateFlow<Boolean>,
     private val ocrEngine: OcrEngine? = null,
+    private val ocrTiming: OcrTiming = OcrTiming(),
 ) : ScreenGateway {
     private val _connected = MutableStateFlow(false)
     override val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -165,7 +166,7 @@ class AccessibilityScreenGateway(
     private fun gestureTap(target: TargetRef, version: Long, action: ScreenAction): TapResult {
         if (Build.VERSION.SDK_INT < 24 || action != ScreenAction.Click) return TapResult.FAILED
         val cached = cachedOcr?.takeIf { it.version == version } ?: return TapResult.SCREEN_CHANGED
-        if (SystemClock.elapsedRealtime() - capturedAt > 5_000) return TapResult.SCREEN_CHANGED
+        if (!ocrTiming.isFresh(capturedAt, SystemClock.elapsedRealtime())) return TapResult.SCREEN_CHANGED
         val node = cached.findUnique(target) ?: return TapResult.FAILED
         if (!cached.windowBounds.contains(node.bounds)) return TapResult.FAILED
         val path = Path().apply { moveTo((node.bounds.left + node.bounds.right) / 2f, (node.bounds.top + node.bounds.bottom) / 2f) }
@@ -187,13 +188,13 @@ class AccessibilityScreenGateway(
             refresh()
             if (_observation.value?.version != base.version) return base
             val digest = fingerprint(image)
-            val result = withTimeoutOrNull(10_000) { engine.recognize(OcrRequest(id, image)) }
+            val result = withTimeoutOrNull(ocrTiming.recognitionTimeoutMillis) { engine.recognize(OcrRequest(id, image)) }
             currentCoroutineContext().ensureActive()
             refresh()
             val ocr = (result as? EngineResult.Success)?.let {
                 OcrFrameMapping.map(it.value, id, image.width, image.height, base, _observation.value)
             } ?: return base
-            if (SystemClock.elapsedRealtime() - capturedAt > 5_000) return base
+            if (!ocrTiming.isFresh(capturedAt, SystemClock.elapsedRealtime())) return base
             visualVersion = base.version
             visualDigest = digest
             return base.copy(ocr = ocr).also { cachedOcr = it }
@@ -225,14 +226,14 @@ class AccessibilityScreenGateway(
         if (Build.VERSION.SDK_INT < 30) return@withLock null
         val hide = setCaptureHidden
         try {
-            val remaining = 400 - (SystemClock.elapsedRealtime() - lastCaptureAt)
+            val remaining = ocrTiming.captureIntervalMillis - (SystemClock.elapsedRealtime() - lastCaptureAt)
             if (remaining > 0) delay(remaining)
             if (Build.VERSION.SDK_INT < 34) { hide(true); delay(120) }
             refresh()
             if (_observation.value?.version != base.version) null
             else {
                 lastCaptureAt = SystemClock.elapsedRealtime()
-                withTimeoutOrNull(3_000) { capture(connectedService, base) }
+                withTimeoutOrNull(ocrTiming.captureTimeoutMillis) { capture(connectedService, base) }
             }
         } finally { hide(false) }
     }

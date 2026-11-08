@@ -63,8 +63,8 @@ object KorailCandidates {
             val stationRow = row.filter { n ->
                 n.bounds.top >= timeNodes.minOf { it.bounds.top } && n.bounds.bottom <= timeBottom + timeHeight * 3 &&
                     n.bounds.left <= timeNodes.maxOf { it.bounds.right } &&
-                    n.text?.trim()?.matches(Regex("[가-힣]+(?:\\s+[가-힣]+)?")) == true
-            }.sortedBy { it.bounds.left }.flatMap { it.text!!.trim().split(Regex("\\s+")) }
+                    stationNames(n.text).isNotEmpty()
+            }.sortedBy { it.bounds.left }.flatMap { stationNames(it.text) }
             if (stationRow.size != 2) { unknown += index; return@mapIndexedNotNull null }
             if (stationRow != listOf(c.departureStation, c.arrivalStation)) return@mapIndexedNotNull null
             val type = when {
@@ -110,6 +110,12 @@ object KorailCandidates {
             return KorailPage(emptyList(), false, numbers.lastOrNull(), numbers)
         }
         return KorailPage(emptyList(), headers.isEmpty() || unknown.isNotEmpty(), numbers = numbers)
+    }
+
+    // 줄 분할 차이는 소비부에서 해석하고 원본 OCR과 클릭 영역은 유지한다.
+    private fun stationNames(text: String?): List<String> {
+        val names = time.replace(text.orEmpty(), " ").trim()
+        return if (names.matches(Regex("[가-힣]+(?:\\s+[가-힣]+)?"))) names.split(Regex("\\s+")) else emptyList()
     }
 
     private fun instant(date: String, time: String): Long? = runCatching {

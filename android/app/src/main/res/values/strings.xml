@@ -92,4 +92,5 @@
     <string name="passenger_total">합계 %1$d명 / 최대 9명</string>
     <string name="passenger_add">%1$s 인원 늘리기</string>
     <string name="passenger_remove">%1$s 인원 줄이기</string>
+    <string name="speech_output_failed">음성 안내를 재생하지 못했어요. 화면을 확인해 주세요.</string>
 </resources>

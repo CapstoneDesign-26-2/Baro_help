@@ -234,6 +234,7 @@ ul.plain li { margin-bottom: 6px; }
     </tbody>
   </table>
   </div>
+  <p class="prose">2026-11-08: OCR 대기·유효 기간은 <code>AppComponents.ocrTiming</code>으로 전달합니다. TTS 실패/시간 초과는 세션당 한 번 알리고 화면 진행은 유지하며 완료·실패 결과도 읽습니다. 실제 엔진 검증은 별도입니다.</p>
   <p class="prose">객체 연결은 <code>BaroHelpApplication.kt</code>의 <code>AppContainer</code> 한 곳에서 합니다. 프레임워크 없이 생성자로 넘깁니다. 빌드별로 다른 부분은 <code>createAppComponents()</code> 하나이고, debug와 release에 같은 이름의 파일이 있습니다.</p>
 </section>
 

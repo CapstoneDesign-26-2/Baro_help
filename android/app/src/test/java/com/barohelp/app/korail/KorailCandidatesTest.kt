@@ -54,6 +54,31 @@ class KorailCandidatesTest {
         val earlier = KorailCandidates.page(screen(row(0, "024", "09:40") + line("KTX 026", 0, 1900)), c, now)
         assertEquals("024", earlier.candidates.first().number)
     }
+    @Test fun `시각과 역명이 같은 OCR 줄에 있어도 원문과 영역을 보존해 대조한다`() {
+        val original = row(0, "024", "10:30")
+        for (reverse in listOf(false, true)) {
+            val merged = original.filterNot { it.text == "부산" || it.text == "서울" }.map { node ->
+                when (node.text) {
+                    "10:30" -> node.copy(text = if (reverse) "부산 10:30" else "10:30 부산")
+                    "12:00" -> node.copy(text = if (reverse) "서울 12:00" else "12:00 서울")
+                    else -> node
+                }
+            }
+            assertEquals("024", KorailCandidates.read(screen(merged), c, now).single().number)
+            assertTrue(merged.any { it.text == if (reverse) "부산 10:30" else "10:30 부산" })
+            assertTrue(KorailCandidates.read(screen(merged), c.copy(arrivalStation = "수서"), now).isEmpty())
+        }
+        val together = original.filterNot { it.text in listOf("부산", "서울", "12:00") }.map {
+            if (it.text == "10:30") it.copy(text = "10:30 부산 12:00 서울") else it
+        }
+        assertEquals("024", KorailCandidates.read(screen(together), c, now).single().number)
+    }
+    @Test fun `합쳐진 OCR 줄에서도 역명 누락과 다른 글자를 임의 보충하지 않는다`() {
+        val merged = row(0, "024", "10:30").filterNot { it.text == "부산" || it.text == "서울" }.map {
+            if (it.text == "10:30") it.copy(text = "10:30 부산 안내") else it
+        }
+        assertTrue(KorailCandidates.read(screen(merged), c, now).isEmpty())
+    }
     private fun screen(nodes: List<ObservedNode>) = ScreenObservation(1, KorailFlowRules.PACKAGE, emptyList(), 7,
         ScreenBounds(0, 0, 1000, 2000), ScreenOcr(42, nodes))
     private fun row(y: Int, number: String, departure: String, destination: String = "서울", status: String = "59,800원") = listOf(
