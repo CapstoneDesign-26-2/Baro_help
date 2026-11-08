@@ -29,6 +29,8 @@
 | 직접 로그인/인증 | 사용자와 코레일톡 | 앱이 자격 증명을 입력하지 않는다. WaitingForUser로 화면을 가리지 않고 대기하며 B에서 중단한다. |
 | 예약 완료 판정 | 앱 규칙과 이번 세션 | 조건/열차/객실/좌석을 확인한 예매 진행 뒤 새 예약 완료 팝업을 확인한다. 과거 팝업을 새 완료로 처리하지 않는다. 결제/장바구니 버튼은 누르지 않는다(2026-11-06 팀장 확정). |
 | 대체 엔진·테스트 화면 | debug source set | release에 포함하지 않는다. 결과를 실제 기능 성능으로 기록하지 않는다. |
+| 진단 진행 값(단계·재시도·횟수·마지막 종료) | `SessionDiagnostics`(세션이 갱신, 게이트웨이는 캡처/OCR 호출만 보고) | 상태 전이를 결정하지 않는다. HUD·writer는 별도 카운터·타이머를 두지 않고 이 스냅샷만 표시·기록한다. 결과 확인·Idle 전환으로 마지막 종료를 지우지 않는다. |
+| 진단 로그 파일 | debug `DiagnosticFileWriter`, 앱 내부 `files/diagnostics/` | 2026-11-08 사용자가 디버그 메타데이터 지속 기록을 승인했다. 고정 코드·수치만 기록하고 화면/OCR/요청/음성 원문·대상 밖 패키지 이름은 기록하지 않는다. 외부 전송 없음. 용량·보존 기간은 제안값이다. release는 기록하지 않는다. |
 | SDK 경로·JDK 경로·에뮬레이터 | 개발자 로컬 환경 | SDK 경로는 Git 제외 `local.properties`/환경 변수로 제공한다. 전역 설정·가상 기기 데이터를 자동 덮어쓰지 않는다. |
 
 ## B. 연관
@@ -43,7 +45,8 @@
 | 프로토타입 사본·해석 | 출처·SHA-256·서비스 범위·기술 방향 | 외부 원문을 보존하고 시연 기능을 확정 요구사항으로 해석하지 않는다. |
 | Android 빌드 도구·SDK·UI 버전 | Wrapper 체크섬·JDK/AGP/Kotlin 호환·검증 명령 | IDE 설치 여부와 실제 Gradle 빌드 성공은 별도로 확인한다. |
 | 본 앱 Activity·앱 화면 | manifest의 런처·테마·문자열·시스템 insets·`appForeground` | 에뮬레이터 실행과 UI 표시를 확인하며 실제 기능 구현 완료로 표현하지 않는다. |
-| 세션 상태 추가·전이 | 앱 화면의 `when`, `OverlayController`의 카드·B·토스트 표시 규칙, Unit 테스트 | 같은 상태를 앱과 오버레이가 함께 표시한다. `Assisting`·`Finished.duringAssistance`가 오버레이 표시를 결정한다. |
+| 세션 상태 추가·전이 | 앱 화면의 `when`, `OverlayController`의 카드·B·토스트 표시 규칙, `HelpSessionController.move`의 진단 기록·종료 판정, Unit 테스트 | 같은 상태를 앱과 오버레이가 함께 표시한다. `Assisting`·`Finished.duringAssistance`가 오버레이 표시를 결정한다. 상태 변경은 `move`를 거쳐야 진단 파일에 남는다. |
+| 진단 이벤트·HUD·이유 코드 | `SessionDiagnostics`, `HelpFlowRules.screenKind`, `RuleDecision.code`, debug `DiagnosticFileWriter`·`DiagnosticHud`, 패널/오버레이 HUD 자리, release DEX 확인, 원문 sentinel Unit | 화면 원문을 넣으면 `REDACTED`가 되지만 코드 형식의 값은 그대로 기록되므로 규칙 작성자가 사용자 값을 코드에 넣지 않는다. HUD 숫자는 세션의 실제 재시도 상한을 따른다. |
 | 프로토타입 색·문구 | 앱의 `Palette`, 오버레이의 `OverlayColors`, HTML 원본 | Compose와 View가 같은 값을 따로 갖는다. |
 | 요청 해석 계약 | 대체 구현·release 미연결 구현·세션 조건 수집·AI 담당 구현 | 같은 입출력·취소 계약을 사용한다. 조건 지원 범위와 확인은 앱 책임이다. |
 | 새 해석·OCR·TTS 계약 | `AppComponents`·`AppContainer`·양 빌드 팩토리·대체 엔진·Unit/기기 테스트 | 해석·OCR·STT·TTS 소비부를 작성했고 실제 담당 엔진을 연결한 최종 검증은 남아 있다. 담당자는 앱의 계약으로 구현하고 문제가 있으면 변경을 요청한다. |
@@ -95,3 +98,8 @@
 
 - 2026-11-08 조회 조건/날짜/정렬은 KorailFlowRules가 동일 창·동일 조건에만 보관한다. 헤더 없는 중간 목록은 수정 버튼·스크롤 목록과 화면 제외 조건을 함께 확인한다. 새 조회/reset/조건 변경은 폐기하고 다시 보이는 날짜·정렬은 재검사한다.
 - ScreenObservation.ocrFailure는 앱 소비부 오류 메타데이터다. 팀원 OcrResult의 원문/좌표를 바꾸지 않으며 NOT_AVAILABLE와 일시 읽기 실패를 구분한다. 읽기 재시도에는 ScreenGateway.refresh와 새 캡처를 사용한다.
+
+- 2026-11-08 진단: frameId는 성공 캡처 번호이지 OCR 호출 수가 아니다. 엔진 호출은 `ocr.started`/`ocr.finished`, 캡처는 요청/성공/실패를 따로 센다. HUD의 재시도 i/N은 최초 읽기를 제외한 추가 재시도이며 N은 `SessionTiming.screenReadRetryCount`다.
+- 진단 스냅샷 갱신·HUD 표시 주기는 `HelpSessionState`를 바꾸지 않는다. 음성 재발화·관찰 버전·읽기 예산을 초기화하는 신호로 쓰지 않는다.
+- release APK에는 debug writer·HUD 문구 생성기·대체 엔진이 없다. 기록하지 않는 `SessionDiagnostics`와 빈 HUD 표시 자리(패널 Compose 함수, 오버레이 TextView)는 main에 있어 포함되며 표시되지 않는다(2026-11-08 사용자 결정).
+- 단계 0 재현 테스트(F09/F14/F03)는 수정 후 기대 동작을 단정하므로 현재 코드에서는 실패한다. 그래서 `@Ignore`로 둔다. Unit의 생략 3개는 이 재현분이며 해당 단계 수정 때 해제한다.

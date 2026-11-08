@@ -39,10 +39,11 @@
 
 | 계층 | 명령·절차 | 기준과 한계 |
 |---|---|---|
-| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. |
+| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(F09/F14/F03)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
 | Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
-| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. 마이크 등 민감 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스가 없어야 한다. |
+| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
+| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 파일은 저장소에 올리지 않는다. |
 | App(E2E) 도움 흐름 | 아래 수동 절차 | 자동화하지 않았다. `adb input`과 화면 캡처로 수행한다. |
 
 ```sh
@@ -198,3 +199,15 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - review: 조회 검증은 동일 창/조건에 한정하고 헤더 재등장 시 재검사한다. 날짜/정렬 검증과 후보의 실제 구간·시각/판매 상태 대조를 생략하지 않는다. 엔진 계약은 불변이며 읽기 복구만 반복한다. 추가 수정 발견 없음.
 - App(E2E): 최종 APK는 갤탭에 배포하지 않았으며 실제 엔진/코레일톡 전체 흐름은 미검증이다. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 기본 OCR 호출 상한과 첫 실패 뒤의 복구 마감은 구분한다.
 - 역방향 매핑에 따라 코드맵·edges·연결 안내·OCR/음성 안내·개요·기술 방향·아키텍처를 갱신했다. AI 자료형·정책은 불변이므로 AI 계약 문서는 유지했다.
+
+
+### 2026-11-08 진단 로그·HUD(리팩토링 단계 0·1)
+
+- 계획: [app-resilience-refactor](../../../plan/app-resilience-refactor.md) 단계 0(F09/F14/F03 결함 재현)과 단계 1(F01/F02/F15 진단 이벤트·파일·HUD). 재시도/대기 정책·규칙 동작은 바꾸지 않았다.
+- 단계 0: 세 재현 테스트는 `@Ignore`를 뺀 상태에서 모두 실패했다. F03은 `Failed(UNSUPPORTED_REQUEST, "전환 중")`로 이전 미분류 사유가 첫 OCR 마감에 재사용됐다. 다시 `@Ignore`로 둔다.
+- Unit `:app:testDebugUnitTest`: 116개, 실패/오류 0, 생략 3(위 재현분). 기존 101개 유지. 3회 재실행 결과 같음. 세션 재시도 번호/상한 설정 반영·결과 확인 뒤 마지막 종료 보존·seq 연속·Thinking 반복 기록·원문 sentinel 미기록·회복 후 표시 초기화, writer JSONL/회전·용량·기간/저장 실패 1회 알림/큐 포화 유실 요약/중단 세션 표식, HUD 문구를 검증했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개는 모두 기존 코드 위치다.
+- APK: release DEX(dexdump)에 `DiagnosticFileWriter`·`DiagnosticHud`·대체 엔진·`TestTargetActivity`가 없다. 기록하지 않는 `SessionDiagnostics`와 빈 HUD 자리는 포함된다(사용자 결정). 권한은 기존 RECORD_AUDIO와 앱 전용 signature permission뿐이다.
+- 기기(SM-X520/API 36, 무선 ADB, 사용자 승인 후 debug APK `install -r`): 접근성 서비스는 설치 뒤에도 켜진 상태로 연결됐다. 테스트 화면에서 패널 HUD(`요청 확인 중`)·오버레이 HUD(`사용자 조작 기다림 · testtarget.guide`)를 확인했다. 홈으로 이탈하면 `대상 화면 기다림 · x/60.0초 · TARGET_LEFT`, 60초 뒤 실패 카드에 `직전 종료 FAILED · TARGET_WAIT_TIMEOUT`가 표시됐다. 결과 확인 후 Idle에서도 파일에 `session.end`(TARGET_WAIT_TIMEOUT, WAIT_TARGET)·`result.confirmed`가 남았고 heartbeat가 약 10초 간격이었다. 파일에 한글·요청 글·패키지 이름이 없음을 확인했다. 확인용 화면 캡처는 로컬 임시 파일로만 보고 저장소에 넣지 않았다.
+- 미실행: `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음, 갤탭 미사용), 코레일톡 OCR 재시도 경로·프로세스 재시작 `session.abandoned`·저장 실패의 실기기 확인, release APK 설치 확인. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+- review: 재시도 끝 성공 뒤 이전 이유 코드가 HUD에 남는 문제와 캡처 취소 시 원인 기록 누락을 발견해 수정했고, Unit·빌드 계층을 재실행했다.

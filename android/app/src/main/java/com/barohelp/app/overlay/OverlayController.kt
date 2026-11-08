@@ -50,6 +50,7 @@ class OverlayController(
     private var toast: View? = null
     private var captureHidden = false
     private var lastUserAction: String? = null
+    private var hudText: String? = null
 
     private val removeHint = Runnable { removeHintWindow() }
     private val finishStopped = Runnable {
@@ -89,6 +90,12 @@ class OverlayController(
             removeToast()
         }
         applyCaptureVisibility()
+    }
+
+    /** debug 현재 상태 줄만 바꾼다. 카드 제목 유지(keepCard)와 별개로 매번 최신 값을 반영한다. */
+    fun renderHud(text: String?) {
+        hudText = text
+        card?.bindHud(text)
     }
 
     /** API 30~33의 디스플레이 캡처 동안만 우리 창을 숨기고 같은 상태로 복원한다. */
@@ -384,9 +391,10 @@ class OverlayController(
         val frame = cardFrame
         if (existing != null && frame != null) {
             existing.bind(content)
+            existing.bindHud(hudText)
             windowManager.updateViewLayout(frame, params)
         } else {
-            val created = OverlayCard(context).also { it.bind(content) }
+            val created = OverlayCard(context).also { it.bind(content); it.bindHud(hudText) }
             val createdFrame = FrameLayout(context).apply {
                 // 그림자가 창 경계에서 네모나게 잘리지 않도록 여백을 둔다.
                 setPadding(dp(12), dp(CARD_SHADOW_DP), dp(12), dp(CARD_SHADOW_DP))

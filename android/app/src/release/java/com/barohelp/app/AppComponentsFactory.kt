@@ -43,5 +43,6 @@ fun createAppComponents(context: Context): AppComponents = AppComponents(
     },
     speechRequiresMicrophone = false,
     targets = setOf(KorailFlowRules.PACKAGE),
+    engineKind = "NOT_AVAILABLE",
     devTools = null,
 )

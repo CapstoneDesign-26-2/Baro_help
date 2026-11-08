@@ -12,13 +12,17 @@ fun interface HelpFlowRules {
     fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision
     fun needsOcr(observation: ScreenObservation): Boolean = false
     fun reset() = Unit
+
+    /** 진단용 화면 종류 코드. 상태를 바꾸지 않으며 화면 원문을 담지 않는다. */
+    fun screenKind(observation: ScreenObservation): String = "unknown"
 }
 
 sealed interface RuleDecision {
     data class Next(val step: HelpStep) : RuleDecision
     data class Finished(val message: String) : RuleDecision
-    data class Unsupported(val reason: String) : RuleDecision
-    data class Unrecognized(val reason: String) : RuleDecision
+    /** [reason]은 사용자 안내, [code]는 진단 기록용 고정 코드다. */
+    data class Unsupported(val reason: String, val code: String = "UNSUPPORTED") : RuleDecision
+    data class Unrecognized(val reason: String, val code: String = "UNRECOGNIZED") : RuleDecision
     data class Reconfirm(val question: ConditionQuestion) : RuleDecision
     data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
 }

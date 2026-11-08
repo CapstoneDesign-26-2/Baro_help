@@ -5,6 +5,9 @@ package com.barohelp.app.session
 import kotlinx.coroutines.delay
 
 import com.barohelp.app.accessibility.*
+import com.barohelp.app.diagnostics.DiagnosticEvent
+import com.barohelp.app.diagnostics.DiagnosticPhase
+import com.barohelp.app.diagnostics.SessionDiagnostics
 import com.barohelp.app.engine.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
@@ -590,6 +593,86 @@ class HelpSessionControllerTest {
         assertEquals(HelpSessionState.Completed("끝"), session.state.value)
     }
 
+    @Test fun `읽기 재시도 번호와 종료 원인은 결과 확인 뒤에도 진단에 남고 상한 설정을 따른다`() = runTest {
+        for (limit in listOf(2, 4)) {
+            val events = mutableListOf<DiagnosticEvent>()
+            val diagnostics = SessionDiagnostics({ events += it }, monotonicMillis = { testScheduler.currentTime })
+            val screen = FakeScreen(observation("조회"))
+            val rules = object : HelpFlowRules {
+                override fun needsOcr(observation: ScreenObservation) = true
+                override fun screenKind(observation: ScreenObservation) = "results"
+                override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                    RuleDecision.Unrecognized("열차 정보를 읽지 못했어요.", "OCR_EMPTY")
+            }
+            val session = ready(screen = screen, rules = rules, diagnostics = diagnostics,
+                readTiming = timing.copy(screenReadRetryCount = limit, progressTimeoutMillis = 5_000))
+            session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+            val waiting = diagnostics.snapshot.value
+            assertEquals(DiagnosticPhase.RETRY_WAIT, waiting.phase)
+            assertEquals(1 to limit, waiting.retryIndex to waiting.retryLimit)
+            assertEquals("OCR_EMPTY", waiting.reasonCode)
+            settle()
+            assertTrue(session.state.value is HelpSessionState.Failed)
+            session.reset()
+            assertEquals(HelpSessionState.Idle, session.state.value)
+            val end = diagnostics.snapshot.value.lastEnd!!
+            assertEquals(listOf("FAILED", "OCR_EMPTY", "results.read"), listOf(end.outcome, end.reasonCode, end.stepId))
+            assertEquals(limit to limit, end.retryIndex to end.retryLimit)
+            val reads = events.filter { it.name == "read.attempt.started" }
+            assertEquals(screen.ocrReads, reads.size)
+            assertEquals((0..limit).toList(), reads.map { it.fields["retryIndex"] })
+            assertEquals("COUNT", events.single { it.name == "retry.exhausted" }.fields["limit"])
+            assertEquals(1, events.count { it.name == DiagnosticEvent.SESSION_END })
+            assertTrue(events.indexOfFirst { it.name == "result.confirmed" } > events.indexOfFirst { it.name == DiagnosticEvent.SESSION_END })
+            assertEquals((1L..events.size).toList(), events.map { it.seq })
+            // 반복된 Thinking 설정도 읽기 시도마다 기록한다.
+            assertEquals(limit + 1, events.count { it.name == "state" && it.fields["state"] == "Thinking" })
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test fun `재시도 뒤 정상 결정이 나오면 이전 재시도 번호와 실패 코드를 표시에서 지운다`() = runTest {
+        val diagnostics = SessionDiagnostics(monotonicMillis = { testScheduler.currentTime })
+        val screen = FakeScreen(observation("부산"))
+        var calls = 0
+        val rules = object : HelpFlowRules {
+            override fun needsOcr(observation: ScreenObservation) = true
+            override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                if (++calls == 1) RuleDecision.Unrecognized("읽기 실패", "OCR_EMPTY") else RuleDecision.Next(STEP)
+        }
+        val session = ready(screen = screen, rules = rules, diagnostics = diagnostics)
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        assertEquals("OCR_EMPTY", diagnostics.snapshot.value.reasonCode)
+        advanceTimeBy(150); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.Guiding)
+        val guiding = diagnostics.snapshot.value
+        assertEquals(DiagnosticPhase.GUIDE, guiding.phase)
+        assertNull(guiding.reasonCode)
+        assertNull(guiding.retryIndex)
+        session.stop()
+    }
+
+    @Test fun `새 세션은 새 식별자를 받고 요청·화면·안내 원문은 진단 이벤트에 남지 않는다`() = runTest {
+        val events = mutableListOf<DiagnosticEvent>()
+        val diagnostics = SessionDiagnostics({ events += it }, monotonicMillis = { testScheduler.currentTime })
+        val screen = FakeScreen(observation("SENTINEL9 조회"))
+        screen.onReadOcr = { it.copy(ocr = ScreenOcr(3, listOf(ObservedNode("SENTINEL9 KTX 001", null, true, true, ScreenBounds(0, 0, 9, 9))))) }
+        val rules = object : HelpFlowRules {
+            override fun needsOcr(observation: ScreenObservation) = true
+            override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                RuleDecision.Unsupported("SENTINEL9 서울역 안내", "SORT_UNVERIFIED")
+        }
+        val session = ready(screen = screen, rules = rules, diagnostics = diagnostics, request = "SENTINEL9 서울에서 부산")
+        val first = diagnostics.snapshot.value.sessionId
+        session.chooseMode(HelpMode.GUIDE); settle()
+        assertEquals("SENTINEL9 서울역 안내", (session.state.value as HelpSessionState.Failed).detail)
+        session.reset(); session.begin()
+        assertNotEquals(first, diagnostics.snapshot.value.sessionId)
+        assertEquals("SORT_UNVERIFIED", diagnostics.snapshot.value.lastEnd?.reasonCode)
+        val values = events.flatMap { it.fields.values + it.name }.map { it.toString() }
+        assertTrue(values.none { it.contains("SENTINEL9") || it.any { c -> c in '가'..'힣' } })
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
@@ -597,17 +680,20 @@ class HelpSessionControllerTest {
         speech: SpeechRecognitionEngine = ControlledSpeech(),
         clock: () -> Long = { NOW },
         readTiming: SessionTiming = timing,
+        diagnostics: SessionDiagnostics = SessionDiagnostics(monotonicMillis = { testScheduler.currentTime }),
     ) = HelpSessionController(backgroundScope, speech, interpreter, rules, screen, readTiming, clock,
-        monotonicMillis = { testScheduler.currentTime })
+        monotonicMillis = { testScheduler.currentTime }, diagnostics = diagnostics)
 
     private fun TestScope.ready(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
         rules: HelpFlowRules = HelpFlowRules { _, _ -> RuleDecision.Finished("끝") },
         readTiming: SessionTiming = timing,
+        diagnostics: SessionDiagnostics = SessionDiagnostics(monotonicMillis = { testScheduler.currentTime }),
+        request: String = "요청",
     ): HelpSessionController {
-        val session = controller(interpreter, screen, rules, readTiming = readTiming)
-        session.begin(); session.submitText("요청"); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
+        val session = controller(interpreter, screen, rules, readTiming = readTiming, diagnostics = diagnostics)
+        session.begin(); session.submitText(request); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
         assertEquals(HelpSessionState.ChooseMode, session.state.value)
         return session
     }

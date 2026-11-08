@@ -352,6 +352,13 @@ class OverlayCard(private val context: Context) {
             cornerRadius = context.dp(24f)
         }
     }
+    /** debug에서만 채우는 현재 상태 한두 줄. 1초마다 바뀌므로 TalkBack이 읽지 않게 한다. */
+    private val hud = text(13f, OverlayColors.MUTED).apply {
+        typeface = Typeface.MONOSPACE
+        setPadding(0, context.dpInt(6), 0, 0)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
     private val title = text(23f, OverlayColors.INK, bold = true).apply {
         setPadding(0, context.dpInt(12), 0, 0)
     }
@@ -384,6 +391,7 @@ class OverlayCard(private val context: Context) {
             addView(trailing)
         }
         addView(header)
+        addView(hud)
         addView(title)
         addView(body)
         addView(checklist)
@@ -407,6 +415,11 @@ class OverlayCard(private val context: Context) {
 
         bindChecklist(content.checklist)
         bindBottom(content)
+    }
+
+    fun bindHud(text: String?) {
+        hud.text = text
+        hud.visibility = if (text == null) View.GONE else View.VISIBLE
     }
 
     private fun bindChecklist(rows: List<ChecklistRow>?) {

@@ -46,7 +46,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,18 +67,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barohelp.app.AppContainer
 import com.barohelp.app.R
+import com.barohelp.app.diagnostics.DiagnosticSnapshot
+import com.barohelp.app.diagnostics.SessionDiagnostics
 import com.barohelp.app.session.PlanRow
 import com.barohelp.app.session.ConfirmedPlan
 import com.barohelp.app.session.ConditionQuestion
@@ -119,11 +125,35 @@ internal fun PanelFrame(container: AppContainer, state: HelpSessionState, onLeav
                     .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 22.dp),
             ) {
                 PanelHeader(canClose = state !is HelpSessionState.Finished, onClose = close)
+                container.devTools?.hud?.let { DiagnosticHudLine(container.diagnostics, it) }
                 Spacer(Modifier.height(16.dp))
                 PanelContent(container, state, onLeave)
             }
         }
     }
+}
+
+/** debug 빌드만 구성하는 현재 상태 줄. 표시만 하며 세션 상태·음성에 영향을 주지 않는다. */
+@Composable
+private fun DiagnosticHudLine(diagnostics: SessionDiagnostics, hud: (DiagnosticSnapshot, Long) -> String?) {
+    val snapshot by diagnostics.snapshot.collectAsState()
+    val now by produceState(diagnostics.now(), snapshot) {
+        while (true) {
+            value = diagnostics.now()
+            if (!snapshot.active) break
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    val text = hud(snapshot, now) ?: return
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFamily = FontFamily.Monospace,
+        color = Palette.Muted,
+    )
 }
 
 @Composable

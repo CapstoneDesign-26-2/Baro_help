@@ -80,8 +80,21 @@ class BaroAccessibilityService : AccessibilityService() {
                     while (assisting) {
                         delay(ASSIST_POLL_MILLIS)
                         container.screenGateway.refresh()
+                        container.diagnostics.heartbeatIfDue()
                     }
                 }
+        }
+        container.devTools?.hud?.let { hud ->
+            // 표시 갱신만 한다. 세션 상태·음성·화면 버전에 영향을 주지 않는다.
+            serviceScope.launch {
+                container.diagnostics.snapshot.collectLatest { snapshot ->
+                    while (true) {
+                        controller.renderHud(hud(snapshot, container.diagnostics.now()))
+                        if (!snapshot.active) break
+                        delay(HUD_TICK_MILLIS)
+                    }
+                }
+            }
         }
         scheduleRefresh()
     }
@@ -129,5 +142,6 @@ class BaroAccessibilityService : AccessibilityService() {
 
         /** 화면이 바뀌어도 대상 앱이 이벤트를 보내지 않는 경우가 있어 도움 중에는 주기적으로 다시 읽는다. */
         const val ASSIST_POLL_MILLIS = 500L
+        const val HUD_TICK_MILLIS = 500L
     }
 }
