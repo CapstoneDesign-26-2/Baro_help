@@ -36,6 +36,7 @@ fun createAppComponents(context: Context): AppComponents {
                 else korail.nextStep(conditions, observation)
             override fun needsOcr(observation: ScreenObservation) = korail.needsOcr(observation)
             override fun reset() = korail.reset()
+            override fun commit() = korail.commit()
             override fun screenKind(observation: ScreenObservation) =
                 if (observation.packageName == TEST_TARGET_PACKAGE) "testtarget" else korail.screenKind(observation)
         },

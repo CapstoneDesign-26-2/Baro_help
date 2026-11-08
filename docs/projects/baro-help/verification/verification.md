@@ -39,7 +39,7 @@
 
 | 계층 | 명령·절차 | 기준과 한계 |
 |---|---|---|
-| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F09/F14)만 허용하며 개수를 보고한다. |
+| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F14)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
 | Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
 | manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
@@ -221,3 +221,12 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - 기기(SM-X520, debug APK 재설치): 테스트 화면 안내 중 홈으로 이탈 → 60초 뒤 실패 대신 복구 대기 카드(`도움 받던 화면으로 돌아와 주세요`, 다시 확인/그만하기, 배경을 어둡게 덮지 않음)·HUD `복구 대기(사용자 선택) · TARGET_WAIT_TIMEOUT` 확인. 최근 앱에서 테스트 화면으로 돌아오자 같은 요청으로 안내가 자동 재개됐다(`recovery.resume by AUTO`). 로그에 한글·요청 글 없음. 기기 화면이 꺼진 첫 시도는 입력이 전달되지 않아 다시 수행했다.
 - 미실행: 자동 수행의 다른 앱 복귀 계속하기·결과 미확인·OCR 재시도 소진의 실기기 확인, 코레일톡 화면, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
 - 정책값(추가 5회·2초·90초, 전환 0.5초·15초, 조작 확인 15초, 대상 대기 60초)은 계획의 초깃값 제안이며 실측 결정이 아니다.
+
+
+### 2026-11-08 판단·확정 분리(리팩토링 단계 3)
+
+- 범위: F09(평가 반복으로 탐색 횟수 소비)·F10(버린 판단의 상태 변경)·예매 실행 추적. `HelpFlowRules.commit`과 `HelpStep.onExecuted`를 추가하고 `KorailFlowRules` 진행 상태를 판단 사본·확정본으로 나눴다.
+- Unit `:app:testDebugUnitTest`: 123개, 실패/오류 0, 생략 1(F14 재현). F09 재현 테스트는 해제 후 통과한다(확정 없이 21회·버전만 바꾼 21회 판단 모두 같은 다음 열차 확인). 코레일톡 규칙 테스트는 실행한 단계를 명시적으로 확정하도록 바꿨다. 예매 제안만으로는 재제안·완료 불인정, 실행 후 결과 없는 좌석 화면 재예매 거부, 제안만 한 열차 선택의 좌석 맥락 불사용, 세션의 수락/전달/안내 관찰 확정 시점을 추가했다. 재실행 결과 같음.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기(SM-X520, debug APK 재설치): 테스트 화면 자동 수행 전체 흐름이 완료 카드까지 진행했다. 로그상 조작 3건은 각각 전달 직후, 완료 판단은 수락 시 확정됐다. 원문 없음. 테스트 화면 규칙은 상태가 없어 코레일톡 확정 경로의 실기기 증거는 아니다.
+- 미실행: 코레일톡 화면의 안내/자동 수행 확정 경로, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.

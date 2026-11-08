@@ -345,6 +345,8 @@ class HelpSessionController(
         var episode: RecoveryEpisode? = null
         var staleSince: Long? = null
         var staleCount = 0
+        /** 안내했지만 아직 기대 화면을 보지 못한 단계. 사용자의 조작이 관찰되면 그때 규칙의 진행을 확정한다. */
+        var pendingGuided: HelpStep? = null
         val readLimit = timing.screenReadRetryCount.coerceAtLeast(0)
 
         /** 일시 실패를 같은 종류·같은 화면 단위(episode)로 묶어 횟수와 시간을 따로 제한한다. 다 쓰면 복구 대기로 간다. */
@@ -380,6 +382,13 @@ class HelpSessionController(
                 if (question != null) requestConditions(question)
                 else fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true, "DATE_PASSED")
                 return
+            }
+            pendingGuided?.let { guided ->
+                if (guided.expected.isMetBy(observation)) {
+                    guided.onExecuted?.invoke()
+                    pendingGuided = null
+                    diagnostics.event("rule.committed", "by" to "GUIDED", "observationVersion" to observation.version)
+                }
             }
             move(HelpSessionState.Thinking(mode))
             val kind = rules.screenKind(observation)
@@ -417,6 +426,11 @@ class HelpSessionController(
                 continue
             }
             staleSince = null; staleCount = 0
+            // 실행 단계가 아닌 판단은 화면이 그대로일 때만 확정한다. 버린 판단은 규칙의 진행에 남지 않는다.
+            if (decision !is RuleDecision.Next) {
+                rules.commit()
+                diagnostics.event("rule.committed", "by" to "ACCEPTED", "decision" to decision.diagnosticName())
+            }
             fun progressed() {
                 if (episode != null) diagnostics.event("recovery.episode.end", "reasonCode" to "PROGRESS")
                 episode = null
@@ -453,6 +467,7 @@ class HelpSessionController(
                         HelpMode.GUIDE -> guide(decision.step, reading, kind, pinned)
                         HelpMode.AUTOMATE -> act(decision.step, reading, kind, pinned)
                     }
+                    if (mode == HelpMode.GUIDE && outcome is StepOutcome.Continue) pendingGuided = decision.step
                     observation = when (outcome) {
                         is StepOutcome.Continue -> { steps++; progressed(); outcome.observation }
                         is StepOutcome.ReadFailed -> retry(true, kind, outcome.code, outcome.observation) ?: return
@@ -527,6 +542,11 @@ class HelpSessionController(
 
         val result = screen.perform(step.action, step.target, base.version)
         diagnostics.event(if (result == TapResult.SENT) "action.sent" else "action.not_sent", "result" to result)
+        if (result == TapResult.SENT) {
+            // 전달한 조작은 결과와 무관하게 규칙의 진행으로 확정한다(예: 예매를 실행했다는 사실).
+            step.onExecuted?.invoke()
+            diagnostics.event("rule.committed", "by" to "SENT")
+        }
         when (result) {
             TapResult.SENT -> Unit
             TapResult.SCREEN_CHANGED -> return continueWith(screen.observation.value?.takeIf { it.packageName == pinned }

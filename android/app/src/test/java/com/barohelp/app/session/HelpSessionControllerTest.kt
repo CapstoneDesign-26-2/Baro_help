@@ -768,6 +768,41 @@ class HelpSessionControllerTest {
         assertEquals("travelDate", (session.state.value as HelpSessionState.Question).question.field)
     }
 
+    @Test fun `규칙 진행은 수락한 판단과 실제 실행만 확정하고 버린 판단과 제안은 확정하지 않는다`() = runTest {
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(observation("부산"))
+            var commits = 0
+            var executed = 0
+            var calls = 0
+            val rules = object : HelpFlowRules {
+                override fun commit() { commits++ }
+                override fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
+                    calls++
+                    if (calls == 1) { screen.show(observation("부산", "광고")); return RuleDecision.Unrecognized("버릴 판단") }
+                    return if (observation.hasText("도착역: 부산")) RuleDecision.Finished("끝")
+                    else RuleDecision.Next(STEP.copy(onExecuted = { executed++ }))
+                }
+            }
+            val session = ready(screen = screen, rules = rules)
+            session.chooseMode(mode); runCurrent()
+            // 첫 판단은 화면이 바뀌어 버렸고, 안내·실행 전의 제안은 확정하지 않는다.
+            assertEquals(0, commits)
+            assertEquals(0, executed)
+            if (mode == HelpMode.GUIDE) {
+                // 기대와 다른 화면 변화(사용자가 다른 곳을 누름)는 안내한 단계의 실행으로 확정하지 않는다.
+                screen.show(observation("부산", "대전")); runCurrent()
+                assertEquals(0, executed)
+                screen.show(observation("부산", "도착역: 부산")); runCurrent()
+            } else {
+                screen.onPerform = { screen.show(observation("부산", "도착역: 부산")) }
+                settle()
+            }
+            assertEquals(1, executed)
+            assertEquals(HelpSessionState.Completed("끝"), session.state.value)
+            assertEquals(1, commits)
+        }
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),

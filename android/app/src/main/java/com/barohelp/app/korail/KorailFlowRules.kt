@@ -9,57 +9,95 @@ class KorailFlowRules(
     private val diagnostic: (String) -> Unit = {},
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : HelpFlowRules {
-    private var passengerCountsReady = false
-    private var queried = false
-    private var optionsReady = false
-    private var resultsContext: Pair<TripConditions, Int>? = null
-    private var train: KorailTrain? = null
-    private var pages = 0
-    private var partialLastNumber: String? = null
-    private val chosenSeats = linkedMapOf<String, KorailSeat>()
-    private val scannedSeatViews = mutableSetOf<String>()
-    private val checkedCars = mutableSetOf<String>()
-    private var bookingRequested = false
-    private var bookingPrepared = false
-    private var loginSeen = false
-    private var pendingSeat: ExpectedChange? = null
-    private val scannedCarViews = mutableSetOf<String>()
-    private var carScrollForward = false
-    private var seatMapOpened = false
+    /**
+     * 화면 진행 맥락. 판단은 확정본의 사본([p])에서 하고, 세션이 수락([commit])하거나
+     * 실행한 단계([HelpStep.onExecuted])만 [committed]에 반영한다. 버린 판단은 다음 판단에 남지 않는다.
+     */
+    private class Progress {
+        var passengerCountsReady = false
+        var queried = false
+        var optionsReady = false
+        var resultsContext: Pair<TripConditions, Int>? = null
+        var train: KorailTrain? = null
+        var pages = 0
+        var partialLastNumber: String? = null
+        val chosenSeats = linkedMapOf<String, KorailSeat>()
+        val scannedSeatViews = mutableSetOf<String>()
+        val checkedCars = mutableSetOf<String>()
+        var bookingRequested = false
+        /** 예매 조작을 실제로 실행(전달·사용자 조작 관찰)했다. 제안만으로는 참이 되지 않는다. */
+        var bookingPrepared = false
+        var loginSeen = false
+        var pendingSeat: ExpectedChange? = null
+        val scannedCarViews = mutableSetOf<String>()
+        var carScrollForward = false
+        var seatMapOpened = false
 
-    override fun reset() {
-        passengerCountsReady = false
-        resultsContext = null
-        queried = false; optionsReady = false; train = null; pages = 0; partialLastNumber = null
-        chosenSeats.clear(); scannedSeatViews.clear(); checkedCars.clear(); bookingRequested = false; loginSeen = false; pendingSeat = null
-        bookingPrepared = false
-        scannedCarViews.clear(); carScrollForward = false
-        seatMapOpened = false
+        fun copy(): Progress = Progress().also { n ->
+            n.passengerCountsReady = passengerCountsReady; n.queried = queried; n.optionsReady = optionsReady
+            n.resultsContext = resultsContext; n.train = train; n.pages = pages; n.partialLastNumber = partialLastNumber
+            n.chosenSeats.putAll(chosenSeats); n.scannedSeatViews.addAll(scannedSeatViews); n.checkedCars.addAll(checkedCars)
+            n.bookingRequested = bookingRequested; n.bookingPrepared = bookingPrepared; n.loginSeen = loginSeen
+            n.pendingSeat = pendingSeat; n.scannedCarViews.addAll(scannedCarViews); n.carScrollForward = carScrollForward
+            n.seatMapOpened = seatMapOpened
+        }
     }
 
-    override fun needsOcr(observation: ScreenObservation) = results(observation) && optionsReady && queried &&
-        !observation.hasText("좌석 선택") && !observation.hasText("선택된 옵션")
+    private var committed = Progress()
+    private var p = Progress()
 
-    override fun screenKind(observation: ScreenObservation): String = classify(observation).code
+    override fun reset() {
+        committed = Progress()
+        p = Progress()
+    }
 
+    override fun commit() {
+        committed = p.copy()
+    }
+
+    override fun needsOcr(observation: ScreenObservation): Boolean {
+        draftFromCommitted()
+        return results(observation) && p.optionsReady && p.queried &&
+            !observation.hasText("좌석 선택") && !observation.hasText("선택된 옵션")
+    }
+
+    override fun screenKind(observation: ScreenObservation): String {
+        draftFromCommitted()
+        return classify(observation).code
+    }
+
+    /** 확정본의 사본에서 판단한다. 실행 단계에는 그 판단의 진행 변경을 확정하는 동작을 붙인다. */
     override fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
+        draftFromCommitted()
+        val decision = evaluate(conditions, observation)
+        if (decision !is RuleDecision.Next) return decision
+        val executed = p.copy()
+        return decision.copy(step = decision.step.copy(onExecuted = { committed = executed.copy() }))
+    }
+
+    /** 이전 판단이 확정되지 않았으면 버린다. */
+    private fun draftFromCommitted() {
+        p = committed.copy()
+    }
+
+    private fun evaluate(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
         val o = observation
         val c = conditions
-        if (resultsContext?.first != c) resultsContext = null
+        if (p.resultsContext?.first != c) p.resultsContext = null
         val screen = classify(o)
         if (screen == Screen.OTHER_APP) return unsupported("코레일톡 화면을 열어 주세요.", "OTHER_APP")
         if (TripConditionPolicy.question(TripInterpretation(c), nowMillis()) != null) return unsupported("요청 조건을 다시 확인해 주세요.", "CONDITIONS_INVALID")
-        if (bookingPrepared && (screen == Screen.RESERVATION_COMPLETE || screen == Screen.LOGIN)) bookingRequested = true
+        if (p.bookingPrepared && (screen == Screen.RESERVATION_COMPLETE || screen == Screen.LOGIN)) p.bookingRequested = true
         when (screen) {
-            Screen.RESERVATION_COMPLETE -> return if (bookingRequested) RuleDecision.Finished("승차권 예약 완료 안내를 확인했어요. 결제는 진행하지 않았어요.")
+            Screen.RESERVATION_COMPLETE -> return if (p.bookingRequested) RuleDecision.Finished("승차권 예약 완료 안내를 확인했어요. 결제는 진행하지 않았어요.")
                 else unsupported("이번 도움에서 확인한 예약 흐름이 아니어서 완료로 처리하지 않았어요.", "COMPLETE_NOT_THIS_SESSION")
             Screen.LOGIN -> {
-                if (!bookingRequested) return unsupported("로그인은 직접 처리한 뒤 조회 화면에서 시작해 주세요.", "LOGIN_BEFORE_BOOKING")
-                loginSeen = true
+                if (!p.bookingRequested) return unsupported("로그인은 직접 처리한 뒤 조회 화면에서 시작해 주세요.", "LOGIN_BEFORE_BOOKING")
+                p.loginSeen = true
                 return RuleDecision.UserAction("코레일톡에 직접 로그인해 주세요", "로그인이 끝나면 예약 완료 안내를 확인할게요. B 버튼에서 도움을 멈출 수 있어요.",
                     ExpectedChange("로그인 이후 화면") { n -> reservationComplete(n) || (!n.hasText("비밀번호") && KorailSeats.count(n) != null) })
             }
-            Screen.COMPANION_NOTICE -> return click(o, "확인", "동반석 이용 안내 확인", { n -> pendingSeat?.isMetBy(n) == true })
+            Screen.COMPANION_NOTICE -> return click(o, "확인", "동반석 이용 안내 확인", { n -> p.pendingSeat?.isMetBy(n) == true })
             Screen.TRAIN_NOTICE -> return click(o, "확인", "열차 이용 안내 확인", { n -> KorailSeats.count(n) != null || n.hasText("바로 예매") })
             else -> Unit
         }
@@ -118,14 +156,14 @@ class KorailFlowRules(
         if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
         val people = node(o) { it.label().startsWith("인원,") } ?: return unsupported("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
-            passengerCountsReady = false
+            p.passengerCountsReady = false
             return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
         }
         val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.", "TARGET_MISSING")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
-        queried = true; optionsReady = false; train = null; pages = 0
-        resultsContext = null; partialLastNumber = null
+        p.queried = true; p.optionsReady = false; p.train = null; p.pages = 0
+        p.resultsContext = null; p.partialLastNumber = null
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
 
@@ -157,9 +195,9 @@ class KorailFlowRules(
         return click(o, "선택 완료", "날짜와 시간 적용", { n -> !n.hasText("가는날 선택") && labels(n).any { dateMatches(it, c) } })
     }
 
-    private fun passengers(p: PassengerCounts, o: ScreenObservation): RuleDecision {
-        val wanted = desiredCounts(p)
-        if (passengerCountsReady) return applyPassengers(wanted, o)
+    private fun passengers(counts: PassengerCounts, o: ScreenObservation): RuleDecision {
+        val wanted = desiredCounts(counts)
+        if (p.passengerCountsReady) return applyPassengers(wanted, o)
         val current = wanted.keys.associateWith { name ->
             val add = node(o) { it.label() == "$name 인원증가" } ?: return unsupported("$name 인원 버튼을 확인할 수 없어요.", "TARGET_MISSING")
             val numbers = o.nodes.filter { n -> n.text?.matches(Regex("[0-9]")) == true &&
@@ -174,7 +212,7 @@ class KorailFlowRules(
             val adding = current.getValue(name) < wanted.getValue(name)
             return click(o, "$name 인원${if (adding) "증가" else "감소"}", "$name 인원 맞추기", { n -> n.nodes != o.nodes })
         }
-        passengerCountsReady = true
+        p.passengerCountsReady = true
         return applyPassengers(wanted, o)
     }
 
@@ -205,7 +243,7 @@ class KorailFlowRules(
             for (toggle in listOf(adjacent, suseo)) {
                 if (toggle.checked) return step(toggle, "${toggle.label()} 끄기", { n -> node(n) { it.label() == toggle.label() }?.checked == false })
             }
-            optionsReady = true
+            p.optionsReady = true
             return click(o, "선택 완료", "조회 옵션 적용", { results(it) && !it.hasText("선택된 옵션") })
         }
         if (node(o) { it.label() == "직통" || it.label() == "환승" } != null) {
@@ -227,41 +265,41 @@ class KorailFlowRules(
     }
 
     private fun results(c: TripConditions, o: ScreenObservation): RuleDecision {
-        if (!queried) return click(o, "수정", "기존 조회 조건부터 확인", { labels(it).any { s -> s.startsWith("출발역 ") } })
+        if (!p.queried) return click(o, "수정", "기존 조회 조건부터 확인", { labels(it).any { s -> s.startsWith("출발역 ") } })
         val dateLabel = labels(o).firstOrNull { Regex("^\\d{4}년 \\d{1,2}월 \\d{1,2}일").containsMatchIn(it) && (it.contains(':') || it.contains("시 이후")) }
-        val verified = resultsContext == (c to o.windowId)
+        val verified = p.resultsContext == (c to o.windowId)
         if ((dateLabel == null && (!verified || o.hasText("가는날"))) || (dateLabel != null && !dateMatches(dateLabel, c))) {
-            resultsContext = null
+            p.resultsContext = null
             return click(o, "가는날", "출발 날짜와 시간 확인", { it.hasText("가는날 선택") })
         }
-        if (!optionsReady) return click(o, "열차 종류", "열차와 조회 옵션 설정", { it.hasText("선택된 옵션") })
+        if (!p.optionsReady) return click(o, "열차 종류", "열차와 조회 옵션 설정", { it.hasText("선택된 옵션") })
         if (!o.hasText("출발 빠른 순") && (!verified || o.hasText("가는날"))) {
-            resultsContext = null
+            p.resultsContext = null
             return unsupported("출발 빠른 순 정렬이 확인되지 않아 열차를 고르지 않았어요.", "SORT_UNVERIFIED")
         }
-        resultsContext = c to o.windowId
+        p.resultsContext = c to o.windowId
         if (o.ocrFailure == EngineError.NOT_AVAILABLE) return unsupported("이 기기에서 화면 인식을 사용할 수 없어요.", "OCR_NOT_AVAILABLE")
         if (o.ocr == null || o.ocr.nodes.isEmpty()) return RuleDecision.Unrecognized("열차 정보를 읽지 못했어요.",
             o.ocrFailure?.let { "OCR_$it" } ?: if (o.ocr == null) "OCR_MISSING" else "OCR_EMPTY")
         val page = KorailCandidates.page(o, c, nowMillis())
-        if (partialLastNumber != null && partialLastNumber !in page.numbers) return RuleDecision.Unrecognized("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.", "CARD_GAP")
+        if (p.partialLastNumber != null && p.partialLastNumber !in page.numbers) return RuleDecision.Unrecognized("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.", "CARD_GAP")
         if (page.unreadable) return RuleDecision.Unrecognized("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.", "CARD_UNREADABLE")
         val candidate = page.candidates.firstOrNull()
         if (candidate != null) {
-            train = candidate
-            seatMapOpened = false
+            p.train = candidate
+            p.seatMapOpened = false
             return RuleDecision.Next(HelpStep(candidate.target, "${candidate.number} 열차 선택", "실제 구간·시각·객실 조건을 확인한 출발편이에요.",
                 ExpectedChange("좌석 선택") { n -> n.hasText("좌석 선택") || trainNotice(n) }))
         }
-        if (++pages > 20) return RuleDecision.Reconfirm(noTrainQuestion())
-        partialLastNumber = page.partialLastNumber
+        if (++p.pages > 20) return RuleDecision.Reconfirm(noTrainQuestion())
+        p.partialLastNumber = page.partialLastNumber
         val next = scroll(o, "다음 열차 확인", true)
         return if (next is RuleDecision.Next) next.copy(step = next.step.copy(onNoProgress = noTrainQuestion()))
         else RuleDecision.Reconfirm(noTrainQuestion())
     }
 
     private fun selectedTrain(c: TripConditions, o: ScreenObservation): RuleDecision {
-        val selected = train ?: return unsupported("현재 선택한 열차의 조건을 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.", "TRAIN_CONTEXT_MISSING")
+        val selected = p.train ?: return unsupported("현재 선택한 열차의 조건을 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.", "TRAIN_CONTEXT_MISSING")
         if (labels(o).any { it.contains("예매가 불가") || it.contains("모든 좌석이 판매") }) return RuleDecision.Reconfirm(noTrainQuestion())
         val numbers = labels(o).mapNotNull { Regex("^(?:KTX[^ ]*|무궁화호?|ITX[^ ]*|새마을)\\s+(\\d+)$").matchEntire(it)?.groupValues?.get(1) }
         if (numbers.none { it.trimStart('0') == selected.number.trimStart('0') }) return unsupported("선택 패널의 열차 번호가 조회 결과와 달라요.", "TRAIN_MISMATCH")
@@ -275,14 +313,15 @@ class KorailFlowRules(
         if (node(o) { it.label() == cabin && it.checked } == null) {
             return click(o, cabin, "$cabin 확인", { n -> node(n) { it.label() == cabin && it.checked } != null })
         }
-        seatMapOpened = true
+        p.seatMapOpened = true
         return click(o, "좌석 선택", "좌석 화면 열기", { n -> KorailSeats.count(n) != null || trainNotice(n) })
     }
 
     private fun seats(c: TripConditions, o: ScreenObservation): RuleDecision {
-        val selectedTrain = train ?: return unsupported("현재 좌석 화면의 열차를 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.", "TRAIN_CONTEXT_MISSING")
-        if (!seatMapOpened) return unsupported("열차와 객실 확인을 거쳐 연 좌석 화면이 아니어서 조작하지 않았어요.", "SEATMAP_UNVERIFIED")
-        if (bookingRequested) return unsupported(if (loginSeen) "로그인 뒤 예약 완료 안내를 확인하지 못했어요. 중복 예매하지 않고 멈췄어요." else "예매 결과를 확인하지 못해 다시 누르지 않고 멈췄어요.", "BOOKING_RESULT_UNKNOWN")
+        val selectedTrain = p.train ?: return unsupported("현재 좌석 화면의 열차를 앱에서 확인하지 못했어요. 조회 화면에서 다시 시작해 주세요.", "TRAIN_CONTEXT_MISSING")
+        if (!p.seatMapOpened) return unsupported("열차와 객실 확인을 거쳐 연 좌석 화면이 아니어서 조작하지 않았어요.", "SEATMAP_UNVERIFIED")
+        // 예매를 이미 실행했으면(전달·사용자 조작 관찰) 결과를 모르는 채 좌석 화면에 돌아와도 다시 누르지 않는다.
+        if (p.bookingRequested || p.bookingPrepared) return unsupported(if (p.loginSeen) "로그인 뒤 예약 완료 안내를 확인하지 못했어요. 중복 예매하지 않고 멈췄어요." else "예매 결과를 확인하지 못해 다시 누르지 않고 멈췄어요.", "BOOKING_RESULT_UNKNOWN")
         val counts = KorailSeats.count(o) ?: return unsupported("좌석 선택 수를 확인할 수 없어요.", "SEAT_COUNT_UNKNOWN")
         val wanted = c.passengers!!.adult + c.passengers.senior
         if (counts.first != wanted || counts.second !in 0..wanted) return unsupported("좌석 화면의 인원이 확인한 승객 수와 달라요.", "PASSENGER_MISMATCH")
@@ -291,13 +330,13 @@ class KorailFlowRules(
         val visible = KorailSeats.seats(o)
         for (seat in visible) {
             val key = "${car.number}:${seat.number}"
-            if (seat.node.checked) chosenSeats[key] = seat else chosenSeats.remove(key)
+            if (seat.node.checked) p.chosenSeats[key] = seat else p.chosenSeats.remove(key)
         }
-        if (chosenSeats.values.any { !it.satisfies(c) } || chosenSeats.size != counts.second) return unsupported("선택한 좌석과 요청 위치·방향·선택 수를 대조하지 못했어요.", "SEAT_MISMATCH")
+        if (p.chosenSeats.values.any { !it.satisfies(c) } || p.chosenSeats.size != counts.second) return unsupported("선택한 좌석과 요청 위치·방향·선택 수를 대조하지 못했어요.", "SEAT_MISMATCH")
         if (counts.second == wanted) {
             if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selectedTrain.departureMillis) != true) return RuleDecision.Reconfirm(noTrainQuestion())
             val booking = node(o) { it.label() == "예매" && it.enabled } ?: return unsupported("좌석 선택 후 예매 버튼이 활성화되지 않았어요.", "BOOKING_DISABLED")
-            bookingPrepared = true
+            p.bookingPrepared = true
             return step(booking, "확인한 좌석으로 예매", { n -> reservationComplete(n) || (n.hasText("로그인") && n.hasText("비밀번호")) })
         }
         if (car.normal) {
@@ -307,28 +346,28 @@ class KorailFlowRules(
                     KorailSeats.count(n)?.second == counts.second + 1 &&
                         KorailSeats.seats(n).any { it.number == candidate.number && it.node.checked && it.satisfies(c) }
                 }
-                pendingSeat = expected
+                p.pendingSeat = expected
                 return step(candidate.node, "${car.number}호차 ${candidate.number} 좌석 선택", { n ->
                     expected.isMetBy(n) || labels(n).any { it.contains("4인 동반석") || it.contains("4인동반석") }
                 })
             }
             val view = car.number + ":" + visible.joinToString { it.number }
-            if (scannedSeatViews.add(view)) {
+            if (p.scannedSeatViews.add(view)) {
                 val scrolling = scroll(o, "같은 호차의 다음 좌석 확인", true)
                 if (scrolling is RuleDecision.Next) return scrolling.copy(step = scrolling.step.copy(acceptUnchangedScroll = true))
             }
         }
-        checkedCars += car.number
-        val nextCar = cars.firstOrNull { it.normal && it.remaining > 0 && it.number !in checkedCars }
+        p.checkedCars += car.number
+        val nextCar = cars.firstOrNull { it.normal && it.remaining > 0 && it.number !in p.checkedCars }
         if (nextCar != null) return step(nextCar.node, "${nextCar.number}호차 좌석 확인", { n -> KorailSeats.cars(n).any { it.number == nextCar.number && it.node.checked } })
-        var carView = "$carScrollForward:" + cars.joinToString { it.number }
-        if (!scannedCarViews.add(carView)) {
-            if (carScrollForward) return RuleDecision.Reconfirm(noTrainQuestion())
-            carScrollForward = true
+        var carView = "$p.carScrollForward:" + cars.joinToString { it.number }
+        if (!p.scannedCarViews.add(carView)) {
+            if (p.carScrollForward) return RuleDecision.Reconfirm(noTrainQuestion())
+            p.carScrollForward = true
             carView = "true:" + cars.joinToString { it.number }
-            if (!scannedCarViews.add(carView)) return RuleDecision.Reconfirm(noTrainQuestion())
+            if (!p.scannedCarViews.add(carView)) return RuleDecision.Reconfirm(noTrainQuestion())
         }
-        val moreCars = scroll(o, "다른 일반 좌석 호차 확인", carScrollForward, horizontal = true)
+        val moreCars = scroll(o, "다른 일반 좌석 호차 확인", p.carScrollForward, horizontal = true)
         if (moreCars is RuleDecision.Next) return moreCars.copy(step = moreCars.step.copy(acceptUnchangedScroll = true))
         return RuleDecision.Reconfirm(noTrainQuestion())
     }
@@ -340,8 +379,8 @@ class KorailFlowRules(
             m.groupValues[5] in listOf("", "00")
     }
 
-    private fun desiredCounts(p: PassengerCounts) = linkedMapOf("어른" to p.adult, "어린이" to p.child, "유아" to p.infant,
-        "경로" to p.senior, "중증장애인" to p.severeDisability, "경증장애인" to p.mildDisability)
+    private fun desiredCounts(counts: PassengerCounts) = linkedMapOf("어른" to counts.adult, "어린이" to counts.child, "유아" to counts.infant,
+        "경로" to counts.senior, "중증장애인" to counts.severeDisability, "경증장애인" to counts.mildDisability)
     private fun readCounts(label: String): Map<String, Int> = desiredCounts(PassengerCounts()).mapValues { (name, _) ->
         Regex("$name\\s*(\\d+)명").find(label)?.groupValues?.get(1)?.toInt() ?: 0
     }
@@ -371,7 +410,7 @@ class KorailFlowRules(
         if (o.packageName != PACKAGE) return false
         if (o.hasText("출발 빠른 순") && o.hasText("가는날")) return true
         // 헤더가 스크롤로 사라져도 검증한 동일 조회 창의 수정 버튼·목록을 함께 대조한다.
-        return resultsContext?.second == o.windowId && o.hasText("수정") &&
+        return p.resultsContext?.second == o.windowId && o.hasText("수정") &&
             o.nodes.any { it.scrollable && it.enabled } &&
             listOf("선택된 옵션", "가는날 선택", "출발역 선택", "도착역 선택", "인원 선택", "좌석 선택", "로그인").none(o::hasText)
     }
