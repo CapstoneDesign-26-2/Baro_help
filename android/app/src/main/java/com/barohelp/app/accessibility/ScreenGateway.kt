@@ -25,6 +25,9 @@ interface ScreenGateway {
     /** 접근성 글자가 그대로인 결과 목록도 화면 변화로 무효화한다. 이미지는 보관하지 않는다. */
     suspend fun refreshVisual(base: ScreenObservation): Boolean = true
 
+    /** 스크롤 등으로 움직이던 화면이 멈출 때까지 짧게 기다린다. 끝내 멈추지 않아도 진행을 막지 않는다. */
+    suspend fun awaitStill(base: ScreenObservation) = Unit
+
     /** 구현이 없는 빌드/기기는 OCR이 없는 관찰을 반환한다. */
     suspend fun readOcr(base: ScreenObservation): ScreenObservation = base
 }

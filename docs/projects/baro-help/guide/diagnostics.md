@@ -28,6 +28,7 @@
 - 단일 백그라운드 스레드가 순서대로 쓰고 배치마다 flush한다. 강제 종료 시 유실은 아직 큐에 남은 이벤트로 한정된다. 큐가 차면 일반 이벤트를 버리고 `diagnostic.drop_summary`로 개수를 남기며 세션 시작·종료는 보존한다.
 - 저장 실패는 HUD에 `로그 기록 실패`, logcat `BaroDiag`에 고정 코드만 한 번 남기고 30초 뒤 다시 시도한다. 도움 진행을 막지 않는다.
 - 도움 중 10초 동안 이벤트가 없으면 `heartbeat`를 남긴다.
+- 스크롤 뒤 정지 대기는 `visual.still`(멈춤 확인)·`visual.unsettled`(끝내 움직임), 반복해도 해결되지 않는 캡처 거부는 `ocr.discarded`의 `CAPTURE_DENIED`로 남긴다.
 
 ## 확인 방법
 

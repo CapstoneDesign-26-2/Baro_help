@@ -84,10 +84,8 @@ object KorailCandidates {
             val cabin = cabins.firstOrNull { (kind, label) ->
                 (c.cabinClass == CabinClass.ANY || c.cabinClass == kind) && row.any { n ->
                     if (!n.text.orEmpty().contains(label)) false else {
-                        val together = row.filter { other ->
-                            kotlin.math.abs((other.bounds.top + other.bounds.bottom) - (n.bounds.top + n.bounds.bottom)) <=
-                                maxOf(n.bounds.height, other.bounds.height)
-                        }.joinToString(" ") { it.text.orEmpty() }
+                        // 같은 줄이라도 이 객실 라벨부터 다음 객실 라벨 앞까지만 이 객실의 판매 상태·운임으로 본다(F14).
+                        val together = cabinSegment(row, n, label)
                         if (unavailable.containsMatchIn(together) || money.containsMatchIn(together)) knownSaleState = true
                         val available = !unavailable.containsMatchIn(together) && money.containsMatchIn(together)
                         if (available) cabinNode = n
@@ -110,6 +108,24 @@ object KorailCandidates {
             return KorailPage(emptyList(), false, numbers.lastOrNull(), numbers)
         }
         return KorailPage(emptyList(), headers.isEmpty() || unknown.isNotEmpty(), numbers = numbers)
+    }
+
+    private val cabinLabels = listOf("일반실", "특실", "우등실")
+
+    /** [node]의 [label]에서 시작해 같은 줄 오른쪽 다음 객실 라벨 전까지의 글자. 다른 객실 운임을 섞지 않는다. */
+    private fun cabinSegment(row: List<ObservedNode>, node: ObservedNode, label: String): String {
+        val line = row.filter { other ->
+            kotlin.math.abs((other.bounds.top + other.bounds.bottom) - (node.bounds.top + node.bounds.bottom)) <=
+                maxOf(node.bounds.height, other.bounds.height)
+        }
+        val nextCabinLeft = line.filter { it !== node && it.bounds.left > node.bounds.left && cabinLabels.any { l -> it.text.orEmpty().contains(l) } }
+            .minOfOrNull { it.bounds.left } ?: Int.MAX_VALUE
+        val joined = line.filter { it === node || (it.bounds.left > node.bounds.left && it.bounds.left < nextCabinLeft) }
+            .sortedBy { it.bounds.left }.joinToString(" ") { it.text.orEmpty() }
+        val start = joined.indexOf(label).coerceAtLeast(0)
+        val rest = joined.substring(start + label.length)
+        val end = cabinLabels.mapNotNull { l -> rest.indexOf(l).takeIf { it >= 0 } }.minOrNull() ?: rest.length
+        return label + rest.substring(0, end)
     }
 
     // 줄 분할 차이는 소비부에서 해석하고 원본 OCR과 클릭 영역은 유지한다.

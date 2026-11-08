@@ -72,6 +72,8 @@ class AccessibilityScreenGateway(
     private var unavailableReason = "NO_SERVICE"
     private var recordedUnavailable: String? = null
     private var lastTruncated = false
+    /** 마지막 캡처 실패의 오류 코드. 반복해도 해결되지 않는 거부(보안 창·권한 없음)를 구분한다. */
+    private var lastCaptureError: Int? = null
 
     fun bind(service: AccessibilityService, setCaptureHidden: (Boolean) -> Unit = {}) {
         this.service = service
@@ -148,10 +150,7 @@ class AccessibilityScreenGateway(
             if (target.ocrFrameId != null && (visualVersion != observationVersion || cachedOcr?.ocr?.frameId != target.ocrFrameId)) return actionGateway("OCR_FRAME_MISMATCH", TapResult.FAILED)
         }
         val result = performDirect(action, target, observationVersion)
-        if (result == TapResult.SENT && action is ScreenAction.Scroll) {
-            delay(500)
-            refreshVisual(base)
-        }
+        if (result == TapResult.SENT && action is ScreenAction.Scroll) awaitStill(base)
         return result
     }
 
@@ -216,7 +215,10 @@ class AccessibilityScreenGateway(
         refresh()
         if (_observation.value?.version != base.version) return base.also { readDiscarded("STALE_BEFORE_CAPTURE") }
         // API 34 이상은 창만 캡처한다. API 30~33은 안내를 잠시 숨기고 대상 창 영역만 잘라 사용한다.
-        val image = captureFrame(base, "OCR") ?: return base
+        val image = captureFrame(base, "OCR") ?: return if (lastCaptureError in PERMANENT_CAPTURE_ERRORS) {
+            readDiscarded("CAPTURE_DENIED")
+            base.copy(ocrFailure = EngineError.NOT_AVAILABLE)
+        } else base
         capturedAt = SystemClock.elapsedRealtime()
         val id = ++frameId
         try {
@@ -299,13 +301,44 @@ class AccessibilityScreenGateway(
                 when {
                     outcome == null -> captureFailed("CAPTURE_TIMEOUT", startedAt)
                     image == null -> captureFailed(outcome.failure ?: "CAPTURE_FAILED", startedAt, outcome.errorCode)
-                    else -> image.also { diagnostics?.captureFinished("OK", startedAt, width = it.width, height = it.height) }
+                    else -> image.also {
+                        lastCaptureError = null
+                        diagnostics?.captureFinished("OK", startedAt, width = it.width, height = it.height)
+                    }
                 }
             }
         } finally { hide(false) }
     }
 
+    /** 스크롤 뒤 픽셀 지문이 두 번 연속 같을 때까지 최대 [STILL_SAMPLES]회 본다. 바뀌면 관찰 버전을 올린다. */
+    override suspend fun awaitStill(base: ScreenObservation) {
+        if (Build.VERSION.SDK_INT < 30) { delay(500); return }
+        var previous: ByteArray? = null
+        repeat(STILL_SAMPLES) {
+            delay(STILL_INTERVAL_MILLIS)
+            val current = _observation.value ?: return
+            val image = captureFrame(current, "STILL") ?: return
+            val digest = try { fingerprint(image) } finally { image.recycle() }
+            refresh()
+            val latest = _observation.value?.takeIf { it.version == current.version } ?: return
+            if (visualVersion == latest.version && visualDigest?.contentEquals(digest) == false) {
+                cachedOcr = null
+                _observation.value = latest.copy(version = ++version)
+                diagnostics?.event("visual.changed", "observationVersion" to version, "previousVersion" to latest.version)
+            }
+            visualVersion = _observation.value?.version ?: -1
+            visualDigest = digest
+            if (previous?.contentEquals(digest) == true) {
+                diagnostics?.event("visual.still", "samples" to it + 1)
+                return
+            }
+            previous = digest
+        }
+        diagnostics?.event("visual.unsettled", "samples" to STILL_SAMPLES)
+    }
+
     private fun captureFailed(result: String, startedAt: Long, errorCode: Int? = null): Bitmap? {
+        lastCaptureError = errorCode
         diagnostics?.captureFinished(result, startedAt, errorCode)
         return null
     }
@@ -438,5 +471,9 @@ class AccessibilityScreenGateway(
 
     private companion object {
         const val MAX_NODES = 500
+        const val STILL_SAMPLES = 5
+        const val STILL_INTERVAL_MILLIS = 300L
+        /** AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS(2), _SECURE_WINDOW(6). */
+        val PERMANENT_CAPTURE_ERRORS = setOf(2, 6)
     }
 }

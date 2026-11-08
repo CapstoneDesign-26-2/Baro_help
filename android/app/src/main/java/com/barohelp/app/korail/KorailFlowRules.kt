@@ -21,6 +21,8 @@ class KorailFlowRules(
         var train: KorailTrain? = null
         var pages = 0
         var partialLastNumber: String? = null
+        /** 직전에 스크롤한 페이지의 열차 번호. 다음 페이지와 겹쳐야 사이 카드를 건너뛰지 않았다고 본다. */
+        var lastPageNumbers: List<String> = emptyList()
         val chosenSeats = linkedMapOf<String, KorailSeat>()
         val scannedSeatViews = mutableSetOf<String>()
         val checkedCars = mutableSetOf<String>()
@@ -36,6 +38,7 @@ class KorailFlowRules(
         fun copy(): Progress = Progress().also { n ->
             n.passengerCountsReady = passengerCountsReady; n.queried = queried; n.optionsReady = optionsReady
             n.resultsContext = resultsContext; n.train = train; n.pages = pages; n.partialLastNumber = partialLastNumber
+            n.lastPageNumbers = lastPageNumbers
             n.chosenSeats.putAll(chosenSeats); n.scannedSeatViews.addAll(scannedSeatViews); n.checkedCars.addAll(checkedCars)
             n.bookingRequested = bookingRequested; n.bookingPrepared = bookingPrepared; n.loginSeen = loginSeen
             n.pendingSeat = pendingSeat; n.scannedCarViews.addAll(scannedCarViews); n.carScrollForward = carScrollForward
@@ -162,7 +165,7 @@ class KorailFlowRules(
         val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.", "TARGET_MISSING")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
-        p.queried = true; p.optionsReady = false; p.train = null; p.pages = 0
+        p.queried = true; p.optionsReady = false; p.train = null; p.pages = 0; p.lastPageNumbers = emptyList()
         p.resultsContext = null; p.partialLastNumber = null
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
@@ -283,16 +286,23 @@ class KorailFlowRules(
             o.ocrFailure?.let { "OCR_$it" } ?: if (o.ocr == null) "OCR_MISSING" else "OCR_EMPTY")
         val page = KorailCandidates.page(o, c, nowMillis())
         if (p.partialLastNumber != null && p.partialLastNumber !in page.numbers) return RuleDecision.Unrecognized("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.", "CARD_GAP")
+        // 목록 맨 위(정렬 헤더)가 아니면 직전 페이지와 겹치는 카드가 있어야 사이 카드를 건너뛰지 않았다고 본다(F13).
+        if (o.hasText("출발 빠른 순")) p.lastPageNumbers = emptyList()
+        else if (p.partialLastNumber == null && p.lastPageNumbers.isNotEmpty() && page.numbers.none { it in p.lastPageNumbers }) {
+            return RuleDecision.Unrecognized("앞에서 본 열차와 이어지지 않아 가장 이른 편을 확정하지 못했어요. 목록을 조금 위로 올려 주세요.", "CARD_GAP")
+        }
         if (page.unreadable) return RuleDecision.Unrecognized("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.", "CARD_UNREADABLE")
         val candidate = page.candidates.firstOrNull()
         if (candidate != null) {
             p.train = candidate
+            p.lastPageNumbers = emptyList()
             p.seatMapOpened = false
             return RuleDecision.Next(HelpStep(candidate.target, "${candidate.number} 열차 선택", "실제 구간·시각·객실 조건을 확인한 출발편이에요.",
                 ExpectedChange("좌석 선택") { n -> n.hasText("좌석 선택") || trainNotice(n) }))
         }
         if (++p.pages > 20) return RuleDecision.Reconfirm(noTrainQuestion())
         p.partialLastNumber = page.partialLastNumber
+        p.lastPageNumbers = page.numbers
         val next = scroll(o, "다음 열차 확인", true)
         return if (next is RuleDecision.Next) next.copy(step = next.step.copy(onNoProgress = noTrainQuestion()))
         else RuleDecision.Reconfirm(noTrainQuestion())

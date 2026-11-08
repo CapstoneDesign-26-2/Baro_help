@@ -11,7 +11,7 @@
 | 빌드 진입·배포 체크섬 | `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/gradle-wrapper.jar` |
 | JVM·AndroidX 설정 | `android/gradle.properties` |
 | 앱 식별자·SDK·JVM 타깃·Compose 활성화 | `android/app/build.gradle.kts` |
-| 런처 Activity·접근성 서비스 선언 | `android/app/src/main/AndroidManifest.xml`(추가 민감 권한 없음), `res/xml/accessibility_service_config.xml` |
+| 런처 Activity·접근성 서비스 선언 | `android/app/src/main/AndroidManifest.xml`(실제 STT용 RECORD_AUDIO 외 민감 권한 없음), `res/xml/accessibility_service_config.xml` |
 | 앱 이름·화면 문구·창 테마·임시 아이콘 | `android/app/src/main/res/values/strings.xml`, `values/themes.xml`, `drawable/ic_launcher.xml` |
 
 아래 경로는 `android/app/src/` 기준이며 패키지 `com/barohelp/app/`를 생략한다.
@@ -31,13 +31,13 @@
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
 | 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt`(팩토리와 독립적인 대체 엔진 계약 테스트) |
-| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`(확정본 사본에서 판단), `evaluate`, `Progress`·`committed`·`p`(판단 사본과 확정 진행 분리), `classify`·`Screen`(nextStep과 `screenKind`가 같은 화면 분류 순서 사용), `reset`, `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars`; `KorailFlowRules.resultsContext`: 동일 창·조건의 날짜/정렬 검증 보관 |
-| 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`, `captureFrame`·`CaptureOutcome`(캡처 실패 원인 코드 보존); `OcrFrameMapping.kt`: `map`; `OcrTiming.kt`: 캡처/인식 대기·결과 유효 기간/간격, `isFresh` |
+| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`(확정본 사본에서 판단), `evaluate`, `Progress`·`committed`·`p`(판단 사본과 확정 진행 분리, `lastPageNumbers`: 스크롤 페이지 겹침 확인), `classify`·`Screen`(nextStep과 `screenKind`가 같은 화면 분류 순서 사용), `reset`, `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `cabinSegment`(객실별 판매 상태 구간), `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars`; `KorailFlowRules.resultsContext`: 동일 창·조건의 날짜/정렬 검증 보관 |
+| 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`, `captureFrame`·`CaptureOutcome`(캡처 실패 원인 코드 보존), `awaitStill`(스크롤 뒤 화면 정지 대기), `PERMANENT_CAPTURE_ERRORS`(보안 창·권한 없음 캡처 거부); `OcrFrameMapping.kt`: `map`; `OcrTiming.kt`: 캡처/인식 대기·결과 유효 기간/간격, `isFresh` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`(`refresh`: 재시도 시 재관찰, `gap`: 관찰 없음 이유), `ScreenGap`, `TapResult`; `accessibility/ScreenObservation.kt`: `ocrFailure`(소비부 오류 구분), `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`(`Recovering` 카드·다시 확인 `onResumeTapped`), `renderHud`(debug 상태 줄만 갱신), `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
-| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답; `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
+| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`: `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답(`NO_DATE` 표식으로 날짜 질문 재현, 날짜 답변 내일/모레); `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
 | Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`(진단 재시도 번호·종료 보존·원문 미기록 포함), `test/.../dev/DiagnosticFileWriterTest.kt`, `test/.../dev/DiagnosticHudTest.kt`, 단계 0 결함 재현(`@Ignore`): `KorailResultsReadingTest`의 F09, `KorailCandidatesTest`의 F14, `HelpSessionControllerTest`의 F03, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt`, `test/.../accessibility/OcrFrameMappingTest.kt`, `OcrTimingTest.kt`, `test/.../korail/`(`KorailResultsReadingTest`: 헤더 없는 목록·검증 맥락 폐기), `test/.../session/SessionSpeechOutputTest.kt` |

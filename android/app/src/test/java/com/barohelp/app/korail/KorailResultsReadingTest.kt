@@ -63,6 +63,18 @@ class KorailResultsReadingTest {
         assertTrue(r.step(c, top().copy(ocrFailure = EngineError.TIMEOUT)) is RuleDecision.Unrecognized)
         assertTrue(r.step(c, top().copy(ocrFailure = EngineError.NOT_AVAILABLE)) is RuleDecision.Unsupported)
     }
+    @Test fun `스크롤 뒤 앞 페이지와 겹치는 카드가 없으면 뒤 열차를 고르지 않는다`() {
+        val r = primed()
+        val first = ScreenOcr(41, card("매진").nodes.map { if (it.text == "KTX 031") it.copy(text = "KTX 031") else it })
+        r.step(c, top().copy(ocr = first))
+        fun later(number: String) = ScreenOcr(43, listOf(line("KTX $number", 0, 300), line("15:00", 0, 340), line("17:42", 150, 340),
+            line("서울", 0, 370), line("부산", 150, 370), line("일반실", 700, 410), line("53,700원", 800, 410)))
+        val jumped = screen("수정").copy(version = 2, ocr = later("099"))
+        assertEquals("CARD_GAP", (r.nextStep(c, jumped) as RuleDecision.Unrecognized).code)
+        val overlapping = screen("수정").copy(version = 3, ocr = ScreenOcr(44, card("매진").nodes.map { it.copy(bounds = it.bounds.copy(top = it.bounds.top - 200, bottom = it.bounds.bottom - 200)) } + later("099").nodes))
+        assertEquals("099 열차 선택", (r.nextStep(c, overlapping) as RuleDecision.Next).step.title)
+    }
+
     @Test fun `F09 같은 매진 관찰을 실제 스크롤 없이 반복 평가해도 탐색 횟수를 소비하지 않는다`() {
         val r = primed()
         val same = top().copy(ocr = card("매진"))

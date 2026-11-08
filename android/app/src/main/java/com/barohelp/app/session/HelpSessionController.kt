@@ -508,9 +508,11 @@ class HelpSessionController(
             if (changed == null && screen.observation.value != null) {
                 if (watchVisual) {
                     if (!screen.refreshVisual(base)) return visualFailed()
-                    screen.observation.value?.takeIf { it.version != base.version }?.let {
-                        diagnostics.event("guide.observed", "result" to "VISUAL_CHANGED", "observationVersion" to it.version)
-                        return StepOutcome.Continue(it)
+                    screen.observation.value?.takeIf { it.version != base.version }?.let { moved ->
+                        // 사용자가 목록을 움직였다. 멈춘 뒤의 화면으로 다시 읽는다(F12).
+                        diagnostics.event("guide.observed", "result" to "VISUAL_CHANGED", "observationVersion" to moved.version)
+                        screen.awaitStill(moved)
+                        return StepOutcome.Continue(screen.observation.value?.takeIf { it.packageName == pinned } ?: moved)
                     }
                 }
                 continue

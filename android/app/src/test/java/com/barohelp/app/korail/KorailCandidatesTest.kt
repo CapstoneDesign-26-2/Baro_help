@@ -4,7 +4,6 @@ import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import com.barohelp.app.session.TripConditionPolicy
 import org.junit.Assert.*
-import org.junit.Ignore
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -80,11 +79,25 @@ class KorailCandidatesTest {
         }
         assertTrue(KorailCandidates.read(screen(merged), c, now).isEmpty())
     }
-    @Ignore("F14 재현: 현재 같은 y행의 특실 운임이 일반실 판매 상태로 합쳐져 후보가 된다. 단계 4에서 수정 후 해제한다.")
     @Test fun `F14 같은 행의 다른 객실 운임으로 일반실 판매 상태를 보충하지 않는다`() {
         val standardFareMissing = row(0, "024", "10:30").filterNot { it.text == "59,800원" } +
             line("특실 120,000원", 900, 90)
         assertTrue(KorailCandidates.read(screen(standardFareMissing), c, now).isEmpty())
+        // 판매 상태를 모르는 마지막 카드는 고르지 않고 다음 화면에서 같은 번호로 다시 확인한다.
+        assertEquals("024", KorailCandidates.page(screen(standardFareMissing), c, now).partialLastNumber)
+    }
+    @Test fun `객실마다 자기 구간의 판매 상태만 보고 한 줄로 합쳐진 OCR도 객실 사이를 나눈다`() {
+        val soldOutStandard = row(0, "024", "10:30", status = "매진") + line("특실 120,000원", 900, 90)
+        assertTrue(KorailCandidates.read(screen(soldOutStandard), c, now).isEmpty())
+        val any = c.copy(cabinClass = CabinClass.ANY)
+        assertEquals(CabinClass.SPECIAL, KorailCandidates.read(screen(soldOutStandard), any, now).single().cabin)
+        val merged = row(0, "024", "10:30").filterNot { it.text == "일반실" || it.text == "59,800원" } +
+            line("일반실 매진 특실 120,000원", 700, 90)
+        assertTrue(KorailCandidates.read(screen(merged), c, now).isEmpty())
+        val stacked = row(0, "024", "10:30").filterNot { it.text == "59,800원" } + line("매진", 800, 90) +
+            line("특실", 700, 130) + line("120,000원", 800, 130)
+        assertTrue(KorailCandidates.read(screen(stacked), c, now).isEmpty())
+        assertEquals("024", KorailCandidates.read(screen(row(0, "024", "10:30")), c, now).single().number)
     }
     private fun screen(nodes: List<ObservedNode>) = ScreenObservation(1, KorailFlowRules.PACKAGE, emptyList(), 7,
         ScreenBounds(0, 0, 1000, 2000), ScreenOcr(42, nodes))

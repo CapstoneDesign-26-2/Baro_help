@@ -230,3 +230,13 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
 - 기기(SM-X520, debug APK 재설치): 테스트 화면 자동 수행 전체 흐름이 완료 카드까지 진행했다. 로그상 조작 3건은 각각 전달 직후, 완료 판단은 수락 시 확정됐다. 원문 없음. 테스트 화면 규칙은 상태가 없어 코레일톡 확정 경로의 실기기 증거는 아니다.
 - 미실행: 코레일톡 화면의 안내/자동 수행 확정 경로, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+
+
+### 2026-11-08 스크롤·후보 대조와 개발 재현 보완(리팩토링 단계 4·7)
+
+- 단계 4 범위: F14(객실 운임 결합), F13(빠른 스크롤 카드 누락), F12(스크롤 후 정지 확인), F15(반복해도 해결되지 않는 캡처 거부 구분). F11은 새 조회·조건 변경·헤더 재검사 무효화(단계 3 기록)에 페이지 겹침 기록 초기화를 더했다. F16(프레임별 캡처 시각 소유권)은 미실행이다.
+- 단계 7 범위: F24 날짜 미정 대체 응답(`NO_DATE` 표식·내일/모레 답변), F28 문서 정리(라이브 데모 계획의 과거 표기 현재 상태 메모, 코드맵 권한 설명). §12의 debug 수동 선택 인계 경계는 구현하지 않았다. 코레일톡 규칙 진행 상태에 넣으려면 main 쪽 연결점이 필요해 ‘release에 경계·구현 없음’ 조건과 충돌하며, 계획도 ‘필요하면’으로 둔 항목이다. 조회→선택→좌석→로그인→완료 합성 테스트 화면도 이번에 추가하지 않았다.
+- Unit `:app:testDebugUnitTest`: 126개, 실패/오류/생략 0. F14 재현 해제·반대 경우·한 줄 OCR·세로 배치, 스크롤 겹침 없음/있음, 날짜 미정 대체 응답을 추가했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기: 토큰 절약 요청에 따라 단계 4·7은 기기 검증을 생략했다. 바뀐 경로(스크롤 정지 대기·후보 대조·캡처 거부)는 코레일톡 화면에서만 나타나 테스트 화면으로 확인할 수 없다. 대체 응답표는 Unit으로만 확인했다.
+- 미실행: 코레일톡 스크롤·객실 레이아웃 실측, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
