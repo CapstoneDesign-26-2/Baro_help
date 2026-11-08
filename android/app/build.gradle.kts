@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.barohelp.app"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -48,6 +48,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    implementation(libs.litertlm.android)
 
     constraints {
         implementation(libs.androidx.lifecycle.runtime.android) {
