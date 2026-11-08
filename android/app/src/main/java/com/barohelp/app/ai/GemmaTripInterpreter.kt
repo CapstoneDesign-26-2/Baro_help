@@ -1,0 +1,151 @@
+package com.barohelp.app.ai
+
+import android.util.Log
+import com.barohelp.app.engine.EngineError
+import com.barohelp.app.engine.EngineResult
+import com.barohelp.app.engine.TripInterpretation
+import com.barohelp.app.engine.TripInterpretationEngine
+import com.barohelp.app.engine.TripInterpretationRequest
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.ResponseFormat
+import com.google.ai.edge.litertlm.SamplerConfig
+import java.io.File
+import java.util.concurrent.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Gemma 4 E2B(LiteRT-LM)로 요청 문장을 예약 조건으로 해석한다.
+ * 생성 즉시 백그라운드에서 모델을 로딩하고(GPU 우선, 실패 시 CPU), 첫 요청은 로딩 완료를 기다린다.
+ * 요청마다 새 대화를 열고 닫으며, 요청은 한 번에 하나씩 처리한다.
+ * 설계 선택과 근거는 docs/projects/baro-help/reference/ai-engine-tradeoffs.md를 따른다.
+ */
+class GemmaTripInterpreter(
+    private val modelPath: String,
+    private val cacheDir: String?,
+    private val useResponseFormat: Boolean = true,
+    private val maxOutputTokens: Int = 256,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) : TripInterpretationEngine, AutoCloseable {
+
+    /** 로딩 결과. 모델 파일이 없거나 두 백엔드 모두 실패하면 null. */
+    private val engine: Deferred<Engine?> = scope.async { load() }
+    private val mutex = Mutex()
+
+    @Volatile
+    var backendName: String? = null
+        private set
+
+    /** 실측 테스트용 마지막 모델 원문. 로그로 내보내지 않는다(사용자 발화가 포함될 수 있음). */
+    @Volatile
+    var lastRawOutput: String? = null
+        private set
+
+    override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
+        val loaded = engine.await() ?: return EngineResult.Failure(EngineError.NOT_AVAILABLE)
+        return mutex.withLock {
+            val output = try {
+                generate(loaded, TripJson.userMessage(request))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "생성 실패: ${e.javaClass.simpleName}")
+                return@withLock EngineResult.Failure(EngineError.FAILED)
+            }
+            lastRawOutput = output
+            TripJson.parse(output)?.let { EngineResult.Success(it) } ?: run {
+                Log.w(TAG, "JSON 파싱 실패(출력 ${output.length}자)")
+                EngineResult.Failure(EngineError.FAILED)
+            }
+        }
+    }
+
+    private fun load(): Engine? {
+        if (!File(modelPath).isFile) {
+            Log.w(TAG, "모델 파일 없음")
+            return null
+        }
+        for ((name, backend) in listOf("gpu" to Backend.GPU(), "cpu" to Backend.CPU())) {
+            val candidate = Engine(EngineConfig(modelPath, backend, null, null, MAX_TOKENS, null, cacheDir))
+            try {
+                candidate.initialize()
+                backendName = name
+                Log.i(TAG, "모델 로딩 완료: $name")
+                return candidate
+            } catch (e: Exception) {
+                Log.w(TAG, "$name 백엔드 초기화 실패: ${e.javaClass.simpleName}")
+                runCatching { candidate.close() }
+            }
+        }
+        return null
+    }
+
+    private suspend fun generate(engine: Engine, userMessage: String): String {
+        val conversation = engine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(TripJson.systemInstruction),
+                samplerConfig = SamplerConfig(1, 1.0, 0.0, 0),
+                enableResponseFormat = useResponseFormat,
+            ),
+        )
+        return try {
+            suspendCancellableCoroutine { continuation ->
+                val output = StringBuilder()
+                continuation.invokeOnCancellation { runCatching { conversation.cancelProcess() } }
+                conversation.sendMessageAsync(
+                    userMessage,
+                    object : MessageCallback {
+                        override fun onMessage(message: Message) {
+                            output.append(message.toString())
+                        }
+
+                        override fun onDone() {
+                            if (continuation.isActive) continuation.resume(output.toString())
+                        }
+
+                        override fun onError(throwable: Throwable) {
+                            if (continuation.isActive) continuation.resumeWithException(throwable)
+                        }
+                    },
+                    emptyMap(),
+                    maxOutputToken = maxOutputTokens,
+                    responseFormat = if (useResponseFormat) ResponseFormat.json(TripJson.responseSchema) else null,
+                )
+            }
+        } finally {
+            closeLater(conversation)
+        }
+    }
+
+    /** 콜백 스레드에서 대화를 닫지 않도록 IO 스레드로 넘긴다. */
+    private fun closeLater(conversation: Conversation) {
+        scope.launch { runCatching { conversation.close() } }
+    }
+
+    override fun close() {
+        scope.launch {
+            mutex.withLock { runCatching { engine.await()?.close() } }
+        }
+    }
+
+    private companion object {
+        const val TAG = "GemmaTripInterpreter"
+        const val MAX_TOKENS = 2048
+    }
+}
