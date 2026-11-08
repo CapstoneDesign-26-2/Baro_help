@@ -50,6 +50,8 @@ object DiagnosticHud {
         DiagnosticPhase.ACTION_DELAY -> "동작 전달 전 대기"
         DiagnosticPhase.ACTION_CONFIRM -> "동작 전달 완료 · 결과 확인 중"
         DiagnosticPhase.WAIT_USER -> "직접 조작 대기"
+        DiagnosticPhase.STABILIZE -> "화면 안정화 중"
+        DiagnosticPhase.RECOVERY -> "복구 대기(사용자 선택)"
     }
 
     private fun seconds(elapsedMillis: Long, limitMillis: Long?): String {

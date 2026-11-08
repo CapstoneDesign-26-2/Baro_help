@@ -6,6 +6,7 @@ import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TapResult
 import com.barohelp.app.accessibility.TargetRef
 import com.barohelp.app.accessibility.ScreenAction
+import com.barohelp.app.accessibility.ScreenGap
 import com.barohelp.app.diagnostics.DiagnosticPhase
 import com.barohelp.app.diagnostics.SessionDiagnostics
 import com.barohelp.app.engine.EngineError
@@ -34,19 +35,40 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * 시간·횟수 정책. 화면 전환, OCR 읽기, 대상 이탈, 보낸 조작 확인의 예산을 서로 나눈다.
+ * 값은 [리팩토링 계획] 8.2의 구현 초깃값 제안이며 실측 후 조정한다.
+ */
 data class SessionTiming(
     val assistantTimeoutMillis: Long = 8_000,
     val speechTimeoutMillis: Long = 30_000,
+    /** 대상 화면이 보이지 않을 때 안내하며 기다리는 시간. 지나면 복구 대기로 바꾸며 실패로 끝내지 않는다. */
     val targetWaitMillis: Long = 60_000,
     val actionDelayMillis: Long = 900,
-    val progressTimeoutMillis: Long = 5_000,
+    /** 보낸 조작의 결과를 새 관찰로 확인하는 시간. 지나면 결과 미확인 복구 대기로 바꾸며 다시 보내지 않는다. */
+    val progressTimeoutMillis: Long = 15_000,
+    /** 실제로 안내·실행·사용자 대기를 시작한 단계 수 상한. 재시도와 화면 변화 재판정은 세지 않는다. */
     val maxSteps: Int = 100,
     val speechOutputTimeoutMillis: Long = 30_000,
-    val screenReadRetryCount: Int = 2,
-    val screenReadRetryDelayMillis: Long = 1_000,
+    /** OCR 읽기 복구: 최초 1회 뒤 추가 재시도 수. 한 호출의 시간은 OcrTiming이 제한한다. */
+    val screenReadRetryCount: Int = 5,
+    /** OCR 추가 재시도 사이 간격. 그 전에 화면이 바뀌면 바로 다시 읽는다. */
+    val screenReadRetryDelayMillis: Long = 2_000,
+    /** 같은 화면의 OCR 읽기 복구 한 번(episode)의 최대 시간. 호출 도중 자르지 않고 다음 시도 전에 검사한다. */
+    val readEpisodeMillis: Long = 90_000,
+    /** 전환·로딩·미분류 화면과 계속 바뀌는 화면을 다시 볼 간격과 최대 대기. */
+    val transitionPollMillis: Long = 500,
+    val transitionWaitMillis: Long = 15_000,
+    /** 판정 중 화면이 연속으로 바뀐 횟수 상한. 시간 상한과 함께 무한 재판정을 막는다. */
+    val maxStaleEvaluations: Int = 50,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -77,6 +99,10 @@ class HelpSessionController(
     private var confirmedConditions: TripConditions? = null
     var targetPackage: String? = null
         private set
+    /** 복구 대기에서 사용자가 다시 확인을 누를 때마다 증가한다. 놓치지 않도록 SharedFlow 대신 값으로 둔다. */
+    private val resumeTicket = MutableStateFlow(0)
+    /** 전달했지만 결과를 확인하지 못한 조작. 같은 조작을 다시 보내지 않기 위해 세션 동안 보관한다. */
+    private var uncertainAction: PendingAction? = null
 
     init {
         scope.launch {
@@ -223,6 +249,13 @@ class HelpSessionController(
         launchWork { assist(mode, conditions) }
     }
 
+    /** 복구 대기에서 다시 확인·계속하기. 조작을 보내지 않고 현재 화면부터 다시 판단한다. */
+    fun resumeRecovery() {
+        if (_state.value !is HelpSessionState.Recovering) return
+        diagnostics.event("recovery.request")
+        resumeTicket.update { it + 1 }
+    }
+
     fun stop() {
         val current = _state.value
         if (current is HelpSessionState.Idle || current is HelpSessionState.Finished) return
@@ -305,36 +338,61 @@ class HelpSessionController(
 
     /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
     private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
-        var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE) ?: return
-        var unrecognizedUntil: Long? = null
-        var readRetries = 0
-        var readFailure = "현재 화면을 확인하지 못했어요."
-        var readFailureCode = "SCREEN_UNKNOWN"
-        val retryLimit = timing.screenReadRetryCount.coerceAtLeast(0)
-        repeat(timing.maxSteps) {
+        var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE, pinned = null) ?: return
+        // 처음 확인한 대상 앱에 고정한다. 허용된 다른 앱이 보이면 진행 화면이 아니라 이탈로 본다.
+        val pinned = observation.packageName
+        var steps = 0
+        var episode: RecoveryEpisode? = null
+        var staleSince: Long? = null
+        var staleCount = 0
+        val readLimit = timing.screenReadRetryCount.coerceAtLeast(0)
+
+        /** 일시 실패를 같은 종류·같은 화면 단위(episode)로 묶어 횟수와 시간을 따로 제한한다. 다 쓰면 복구 대기로 간다. */
+        suspend fun retry(ocr: Boolean, kind: String, code: String, base: ScreenObservation): ScreenObservation? {
+            val key = (if (ocr) "READ:" else "TRANSITION:") + kind
+            val current = episode?.takeIf { it.key == key } ?: RecoveryEpisode(key, monotonicMillis()).also {
+                episode = it
+                diagnostics.event("recovery.episode", "kind" to if (ocr) "READ" else "TRANSITION", "reasonCode" to code)
+            }
+            val budget = if (ocr) timing.readEpisodeMillis else timing.transitionWaitMillis
+            val elapsed = monotonicMillis() - current.startedAt
+            val countOut = ocr && current.attempts >= readLimit
+            if (countOut || elapsed >= budget) {
+                diagnostics.event("retry.exhausted", "reasonCode" to code, "limit" to if (countOut) "COUNT" else "TIME",
+                    "attempts" to current.attempts, "elapsedMs" to elapsed)
+                episode = null
+                return recover(mode, if (ocr) RecoveryReason.READ_FAILED else RecoveryReason.SCREEN_UNSTABLE, code, pinned)
+            }
+            current.attempts++
+            val wait = minOf(budget - elapsed, (if (ocr) timing.screenReadRetryDelayMillis else timing.transitionPollMillis).coerceAtLeast(1))
+            if (ocr) diagnostics.retryScheduled(current.attempts, readLimit, wait, code, budget - elapsed)
+            else diagnostics.stabilizing("$kind.stabilize", code, current.startedAt, budget)
+            // 다음 시도 전에 화면이 바뀌면 바로 다시 읽는다. 조작은 하지 않는다.
+            withTimeoutOrNull(wait) { screen.observation.first { it?.version != base.version } }
+            currentCoroutineContext().ensureActive()
+            screen.refresh()
+            return screen.observation.value?.takeIf { it.packageName == pinned } ?: base
+        }
+
+        while (true) {
             if (TripConditionPolicy.queryTime(conditions, nowMillis()) == null) {
-                fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true, "DATE_PASSED")
+                val question = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
+                if (question != null) requestConditions(question)
+                else fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true, "DATE_PASSED")
                 return
             }
             move(HelpSessionState.Thinking(mode))
             val kind = rules.screenKind(observation)
             diagnostics.phase(DiagnosticPhase.EVALUATE, "$kind.evaluate", observationVersion = observation.version)
-            val reading = if (rules.needsOcr(observation)) {
-                val remaining = unrecognizedUntil?.minus(monotonicMillis())
-                if (remaining != null && remaining <= 0) {
-                    fail(FailureReason.UNSUPPORTED_REQUEST, readFailure, true, readFailureCode, exhausted = "TIME")
-                    return
-                }
+            val ocr = rules.needsOcr(observation)
+            val reading = if (ocr) {
+                // 한 OCR 호출은 게이트웨이의 캡처·인식 상한만 받는다. 이전 전환 대기의 남은 시간으로 자르지 않는다.
                 val readStartedAt = diagnostics.now()
-                diagnostics.readStarted("$kind.read", readRetries, retryLimit, remaining, observation.version)
-                val read = if (remaining == null) screen.readOcr(observation)
-                else withTimeoutOrNull(remaining) { screen.readOcr(observation) } ?: run {
-                    diagnostics.readFinished("READ_BUDGET_EXHAUSTED", readStartedAt, null, null)
-                    fail(FailureReason.UNSUPPORTED_REQUEST, readFailure, true, readFailureCode, exhausted = "TIME")
-                    return
+                diagnostics.readStarted("$kind.read", episode?.takeIf { it.key == "READ:$kind" }?.attempts ?: 0, readLimit,
+                    null, observation.version)
+                screen.readOcr(observation).also {
+                    diagnostics.readFinished(readResult(it), readStartedAt, it.ocr?.frameId, it.ocr?.nodes?.size)
                 }
-                diagnostics.readFinished(readResult(read), readStartedAt, read.ocr?.frameId, read.ocr?.nodes?.size)
-                read
             } else observation
             currentCoroutineContext().ensureActive()
             val decision = rules.nextStep(conditions, reading)
@@ -342,41 +400,32 @@ class HelpSessionController(
             diagnostics.event("rule.evaluated", "decision" to decision.diagnosticName(), "reasonCode" to decision.diagnosticCode(),
                 "screenKind" to kind, "observationVersion" to observation.version)
             val latest = screen.observation.value
-            if (latest == null) {
-                diagnostics.event("rule.discarded", "reasonCode" to "TARGET_GONE")
-                observation = awaitTarget(mode, FailureReason.TARGET_LEFT) ?: return
-                return@repeat
+            if (latest == null || latest.packageName != pinned) {
+                diagnostics.event("rule.discarded", "reasonCode" to if (latest == null) "TARGET_GONE" else "OTHER_TARGET")
+                observation = awaitTarget(mode, FailureReason.TARGET_LEFT, pinned) ?: return
+                continue
             }
             if (latest.version != observation.version) {
-                diagnostics.event("rule.discarded", "reasonCode" to "STALE_VERSION", "latestVersion" to latest.version)
-                observation = latest
-                return@repeat
+                // 판정 중 바뀐 화면은 다시 본다. 계속 바뀌면 단계 수가 아니라 별도 시간·횟수 상한으로 막는다.
+                val since = staleSince ?: monotonicMillis().also { staleSince = it }
+                staleCount++
+                diagnostics.event("rule.discarded", "reasonCode" to "STALE_VERSION", "latestVersion" to latest.version, "staleCount" to staleCount)
+                if (staleCount >= timing.maxStaleEvaluations || monotonicMillis() - since >= timing.transitionWaitMillis) {
+                    staleSince = null; staleCount = 0
+                    observation = recover(mode, RecoveryReason.SCREEN_UNSTABLE, "SCREEN_KEEPS_CHANGING", pinned) ?: return
+                } else observation = latest
+                continue
             }
-            if (decision !is RuleDecision.Unrecognized) {
-                unrecognizedUntil = null
-                readRetries = 0
-                diagnostics.recovered()
+            staleSince = null; staleCount = 0
+            fun progressed() {
+                if (episode != null) diagnostics.event("recovery.episode.end", "reasonCode" to "PROGRESS")
+                episode = null
             }
+            // 표시는 정상 판단이 나오면 지운다. 복구 예산(episode)은 실제 진척이 있을 때만 끝낸다.
+            if (decision !is RuleDecision.Unrecognized) diagnostics.recovered()
+            if (decision !is RuleDecision.Unrecognized && decision !is RuleDecision.Next) progressed()
             when (decision) {
-                is RuleDecision.Unrecognized -> {
-                    val deadline = unrecognizedUntil ?: (monotonicMillis() + timing.progressTimeoutMillis)
-                        .also { unrecognizedUntil = it }
-                    readFailure = decision.reason
-                    readFailureCode = decision.code
-                    val remaining = deadline - monotonicMillis()
-                    if (remaining <= 0 || readRetries >= retryLimit) {
-                        fail(FailureReason.UNSUPPORTED_REQUEST, decision.reason, true, decision.code,
-                            exhausted = if (remaining <= 0) "TIME" else "COUNT")
-                        return
-                    }
-                    readRetries++
-                    val wait = minOf(remaining, timing.screenReadRetryDelayMillis.coerceAtLeast(1))
-                    diagnostics.retryScheduled(readRetries, retryLimit, wait, decision.code, remaining)
-                    delay(wait)
-                    currentCoroutineContext().ensureActive()
-                    screen.refresh()
-                    observation = screen.observation.value ?: observation
-                }
+                is RuleDecision.Unrecognized -> observation = retry(ocr, kind, decision.code, observation) ?: return
                 is RuleDecision.Finished -> {
                     move(HelpSessionState.Completed(decision.message), "FINISHED")
                     return
@@ -390,35 +439,50 @@ class HelpSessionController(
                     return
                 }
                 is RuleDecision.UserAction -> {
+                    if (steps++ >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }
                     move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
                     observation = screen.observation.first { it != null && decision.expected.isMetBy(it) }!!
                     diagnostics.event("wait.resume", "kind" to "USER_ACTION", "observationVersion" to observation.version)
                 }
-                is RuleDecision.Next -> observation = when (mode) {
-                    HelpMode.GUIDE -> guide(decision.step, reading, kind)
-                    HelpMode.AUTOMATE -> act(decision.step, reading, kind)
-                } ?: return
+                is RuleDecision.Next -> {
+                    // 단계 상한은 실제로 안내·실행해 화면이 이어진 단계만 센다. 다시 읽기는 복구 예산이 따로 막는다.
+                    if (steps >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }
+                    val outcome = when (mode) {
+                        HelpMode.GUIDE -> guide(decision.step, reading, kind, pinned)
+                        HelpMode.AUTOMATE -> act(decision.step, reading, kind, pinned)
+                    }
+                    observation = when (outcome) {
+                        is StepOutcome.Continue -> { steps++; progressed(); outcome.observation }
+                        is StepOutcome.ReadFailed -> retry(true, kind, outcome.code, outcome.observation) ?: return
+                        StepOutcome.Stop -> return
+                    }
+                }
             }
         }
-        fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT")
     }
 
     /** 대상을 강조하고 사용자가 눌러 화면이 바뀔 때까지 기다린다. */
-    private suspend fun guide(step: HelpStep, base: ScreenObservation, kind: String): ScreenObservation? {
-        validTarget(step.target, step.expected, base) ?: return null
+    private suspend fun guide(step: HelpStep, base: ScreenObservation, kind: String, pinned: String): StepOutcome {
+        validTarget(step.target, step.expected, base) ?: return StepOutcome.Stop
         val watchVisual = step.target.ocrFrameId != null || step.action is ScreenAction.Scroll
+
+        /** 픽셀 재확인 실패: 화면이 바뀐 경우와 같은 화면에서 캡처만 실패한 경우를 나눈다. 이전 좌표 강조는 즉시 멈춘다. */
+        suspend fun visualFailed(): StepOutcome {
+            val current = screen.observation.value
+            if (current == null || current.packageName != pinned) return continueWith(awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT, pinned))
+            if (current.version != base.version) return StepOutcome.Continue(current)
+            return StepOutcome.ReadFailed("VISUAL_CHECK_FAILED", current)
+        }
+
         if (watchVisual) {
             diagnostics.phase(DiagnosticPhase.VISUAL_CHECK, "$kind.visual_check")
-            if (!screen.refreshVisual(base)) {
-                fail(FailureReason.UNSUPPORTED_REQUEST, "현재 화면을 다시 확인할 수 없어 이전 좌표 안내를 멈췄어요.", true, "VISUAL_CHECK_FAILED")
-                return null
-            }
-            val current = screen.observation.value ?: return awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT)
+            if (!screen.refreshVisual(base)) return visualFailed()
+            val current = screen.observation.value ?: return continueWith(awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT, pinned))
             if (current.version != base.version) {
                 diagnostics.event("guide.discarded", "reasonCode" to "VISUAL_CHANGED", "latestVersion" to current.version)
-                return current
+                return StepOutcome.Continue(current)
             }
         }
         move(HelpSessionState.Guiding(step, base.findUnique(step.target)!!.bounds))
@@ -428,13 +492,10 @@ class HelpSessionController(
             val changed = withTimeoutOrNull(1_000) { screen.observation.first { it?.version != base.version } }
             if (changed == null && screen.observation.value != null) {
                 if (watchVisual) {
-                    if (!screen.refreshVisual(base)) {
-                        fail(FailureReason.UNSUPPORTED_REQUEST, "현재 화면을 다시 확인할 수 없어 이전 좌표 안내를 멈췄어요.", true, "VISUAL_CHECK_FAILED")
-                        return null
-                    }
+                    if (!screen.refreshVisual(base)) return visualFailed()
                     screen.observation.value?.takeIf { it.version != base.version }?.let {
                         diagnostics.event("guide.observed", "result" to "VISUAL_CHANGED", "observationVersion" to it.version)
-                        return it
+                        return StepOutcome.Continue(it)
                     }
                 }
                 continue
@@ -442,13 +503,23 @@ class HelpSessionController(
             // 사용자가 기대와 다른 곳을 눌렀어도 이전 안내를 유지하지 않고 조건부터 다시 대조한다.
             diagnostics.event("guide.observed", "result" to if (changed != null) "CHANGED" else "TARGET_GONE",
                 "observationVersion" to changed?.version)
-            return changed ?: awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT)
+            return continueWith(changed ?: awaitTarget(HelpMode.GUIDE, FailureReason.TARGET_LEFT, pinned))
         }
     }
 
-    /** 한 번만 누르고 기대한 변화를 확인한다. 변화가 없으면 재시도하지 않고 멈춘다. */
-    private suspend fun act(step: HelpStep, base: ScreenObservation, kind: String): ScreenObservation? {
-        val node = validTarget(step.target, step.expected, base) ?: return null
+    /**
+     * 한 번만 누르고 기대한 변화를 확인한다. 결과를 확인하지 못하면 같은 조작을 다시 보내지 않고 복구 대기로 간다.
+     * OS가 조작을 받지 않았으면(FAILED) 보낸 것이 없으므로 다시 읽어 판단한다.
+     */
+    private suspend fun act(step: HelpStep, base: ScreenObservation, kind: String, pinned: String): StepOutcome {
+        val node = validTarget(step.target, step.expected, base) ?: return StepOutcome.Stop
+        uncertainAction?.let { pending ->
+            if (pending.matches(step)) {
+                diagnostics.event("action.blocked", "reasonCode" to "RESEND_BLOCKED")
+                return continueWith(recover(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN, "RESEND_BLOCKED", pinned,
+                    resumeWhen = { it.version != base.version && step.expected.isMetBy(it) }))
+            }
+        }
         move(HelpSessionState.Automating(step, node.bounds))
         diagnostics.phase(DiagnosticPhase.ACTION_DELAY, "$kind.act", limitMillis = timing.actionDelayMillis)
         diagnostics.event("action.proposed", "action" to step.action.diagnosticName(), "ocrTarget" to (step.target.ocrFrameId != null))
@@ -458,11 +529,9 @@ class HelpSessionController(
         diagnostics.event(if (result == TapResult.SENT) "action.sent" else "action.not_sent", "result" to result)
         when (result) {
             TapResult.SENT -> Unit
-            TapResult.SCREEN_CHANGED -> return screen.observation.value ?: leftTarget()
-            TapResult.FAILED -> {
-                fail(FailureReason.ACTION_REJECTED, duringAssistance = true, code = "ACTION_REJECTED")
-                return null
-            }
+            TapResult.SCREEN_CHANGED -> return continueWith(screen.observation.value?.takeIf { it.packageName == pinned }
+                ?: awaitTarget(HelpMode.AUTOMATE, FailureReason.TARGET_LEFT, pinned))
+            TapResult.FAILED -> return StepOutcome.ReadFailed("ACTION_NOT_SENT", screen.observation.value?.takeIf { it.packageName == pinned } ?: base)
         }
 
         diagnostics.phase(DiagnosticPhase.ACTION_CONFIRM, limitMillis = timing.progressTimeoutMillis)
@@ -472,25 +541,27 @@ class HelpSessionController(
             screen.observation.first { it != null && it.version != base.version && step.expected.isMetBy(it) }
         }
         if (progressed != null) {
+            uncertainAction = null
             diagnostics.event("action.observed", "result" to "EXPECTED_MET", "observationVersion" to progressed.version)
-            return progressed
+            return StepOutcome.Continue(progressed)
         }
-        if (screen.observation.value == null) {
-            diagnostics.event("action.uncertain", "reasonCode" to "TARGET_GONE")
-            return leftTarget()
-        }
-        if (step.acceptUnchangedScroll && step.action is ScreenAction.Scroll) {
+        val current = screen.observation.value?.takeIf { it.packageName == pinned }
+        if (current != null && step.acceptUnchangedScroll && step.action is ScreenAction.Scroll) {
             diagnostics.event("action.observed", "result" to "UNCHANGED_SCROLL_ACCEPTED")
-            return screen.observation.value
+            return StepOutcome.Continue(current)
         }
-        step.onNoProgress?.let {
+        if (current != null) step.onNoProgress?.let {
             diagnostics.event("action.uncertain", "reasonCode" to "NO_PROGRESS_RECONFIRM")
             requestConditions(it)
-            return null
+            return StepOutcome.Stop
         }
-        diagnostics.event("action.uncertain", "reasonCode" to "NO_PROGRESS")
-        fail(FailureReason.NO_PROGRESS, duringAssistance = true, code = "NO_PROGRESS")
-        return null
+        // 전달은 됐지만 결과를 모른다. 늦게 나타난 기대 화면은 받아들이되 같은 조작은 보내지 않는다.
+        uncertainAction = PendingAction(step)
+        diagnostics.event("action.uncertain", "reasonCode" to if (current == null) "TARGET_GONE" else "NO_PROGRESS")
+        val resumed = recover(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN, if (current == null) "TARGET_GONE_AFTER_ACTION" else "NO_PROGRESS",
+            pinned, resumeWhen = { it.version != base.version && step.expected.isMetBy(it) })
+        if (resumed != null && resumed.version != base.version && step.expected.isMetBy(resumed)) uncertainAction = null
+        return continueWith(resumed)
     }
 
     /**
@@ -505,23 +576,64 @@ class HelpSessionController(
         return node
     }
 
-    private fun leftTarget(): ScreenObservation? {
-        fail(FailureReason.TARGET_LEFT, duringAssistance = true, code = "TARGET_GONE_AFTER_ACTION")
-        return null
+    /**
+     * 고정한 대상 화면이 다시 보일 때까지 기다린다. 자사 패널·전환 공백은 이탈로 보지 않는다.
+     * [SessionTiming.targetWaitMillis]가 지나면 복구 대기로 바꾸며 실패로 끝내지 않는다.
+     * 자동 수행 중 다른 앱에 다녀왔으면 돌아와도 사용자가 계속을 확인해야 조작을 이어간다.
+     */
+    private suspend fun awaitTarget(mode: HelpMode, reason: FailureReason, pinned: String?): ScreenObservation? {
+        fun isTarget(o: ScreenObservation?) = o != null && (pinned == null || o.packageName == pinned)
+        screen.observation.value?.takeIf(::isTarget)?.let { return it }
+        move(HelpSessionState.WaitingForTarget(mode))
+        diagnostics.phase(DiagnosticPhase.WAIT_TARGET, limitMillis = timing.targetWaitMillis, reasonCode = reason.name)
+        diagnostics.event("wait.enter", "kind" to "TARGET", "reasonCode" to reason, "gap" to screen.gap.value)
+        var elsewhere = false
+        val found = withTimeoutOrNull(timing.targetWaitMillis) {
+            combine(screen.observation, screen.gap) { o, g -> o to g }.first { (o, g) ->
+                if (g == ScreenGap.OTHER_APP || (o != null && !isTarget(o))) elsewhere = true
+                isTarget(o)
+            }.first
+        }
+        val needsConfirm = elsewhere && mode == HelpMode.AUTOMATE && pinned != null
+        if (found == null) {
+            diagnostics.event("wait.timeout", "kind" to "TARGET", "elsewhere" to elsewhere)
+            val back = recover(mode, RecoveryReason.TARGET_AWAY, "TARGET_WAIT_TIMEOUT", pinned,
+                resumeWhen = { isTarget(it) }) ?: return null
+            return if (needsConfirm) recover(mode, RecoveryReason.CONFIRM_RETURN, "RETURNED_FROM_OTHER_APP", pinned) else back
+        }
+        diagnostics.event("wait.resume", "kind" to "TARGET", "observationVersion" to found.version, "elsewhere" to elsewhere)
+        return if (needsConfirm) recover(mode, RecoveryReason.CONFIRM_RETURN, "RETURNED_FROM_OTHER_APP", pinned) else found
     }
 
-    private suspend fun awaitTarget(mode: HelpMode, failure: FailureReason): ScreenObservation? {
-        screen.observation.value?.let { return it }
-        move(HelpSessionState.WaitingForTarget(mode))
-        diagnostics.phase(DiagnosticPhase.WAIT_TARGET, limitMillis = timing.targetWaitMillis, reasonCode = failure.name)
-        diagnostics.event("wait.enter", "kind" to "TARGET", "reasonCode" to failure)
-        val found = withTimeoutOrNull(timing.targetWaitMillis) {
-            screen.observation.first { it != null }
+    /**
+     * 복구 대기. 사용자의 다시 확인([resumeRecovery]) 또는 [resumeWhen]을 만족하는 새 관찰로 이어간다.
+     * 이 상태에서는 조작하지 않으며 그만하기는 [stop]이 처리한다. 대상이 없으면 다시 대상 대기로 간다.
+     */
+    private suspend fun recover(
+        mode: HelpMode,
+        reason: RecoveryReason,
+        code: String,
+        pinned: String?,
+        resumeWhen: ((ScreenObservation) -> Boolean)? = null,
+    ): ScreenObservation? {
+        move(HelpSessionState.Recovering(mode, reason))
+        diagnostics.phase(DiagnosticPhase.RECOVERY, reasonCode = code)
+        diagnostics.event("recovery.enter", "reason" to reason, "reasonCode" to code)
+        val ticket = resumeTicket.value
+        val user = resumeTicket.filter { it != ticket }.map { RESUMED_BY_USER }
+        val auto = if (resumeWhen == null) emptyFlow() else screen.observation.filter { o ->
+            o != null && (pinned == null || o.packageName == pinned) && resumeWhen(o)
         }
-        if (found == null) fail(failure, duringAssistance = true, code = "TARGET_WAIT_TIMEOUT")
-        else diagnostics.event("wait.resume", "kind" to "TARGET", "observationVersion" to found.version)
-        return found
+        val resumed = merge(user, auto).first()
+        diagnostics.event("recovery.resume", "by" to if (resumed === RESUMED_BY_USER) "USER" else "AUTO", "reason" to reason)
+        if (resumed is ScreenObservation) return resumed
+        screen.refresh()
+        val current = screen.observation.value?.takeIf { pinned == null || it.packageName == pinned }
+        return current ?: awaitTarget(mode, FailureReason.TARGET_LEFT, pinned)
     }
+
+    private fun continueWith(observation: ScreenObservation?): StepOutcome =
+        observation?.let { StepOutcome.Continue(it) } ?: StepOutcome.Stop
 
     private fun launchWork(block: suspend () -> Unit) {
         cancelWork()
@@ -539,6 +651,7 @@ class HelpSessionController(
     }
 
     private fun clearRequest() {
+        uncertainAction = null
         userRequest = ""
         goalConfirmed = false
         interpretation = null
@@ -579,6 +692,7 @@ class HelpSessionController(
         is HelpSessionState.Guiding -> state.step.title + " " + state.step.body
         is HelpSessionState.Automating -> state.step.description
         is HelpSessionState.WaitingForUser -> state.title + " " + state.body
+        is HelpSessionState.Recovering -> recoveryTitle(state.reason) + " " + recoveryBody(state)
         is HelpSessionState.Completed -> state.message
         is HelpSessionState.Failed -> "더 진행하지 못했어요. " + state.detail.orEmpty()
         else -> null
@@ -605,6 +719,25 @@ class HelpSessionController(
         is RuleDecision.Reconfirm -> "RECONFIRM_${question.field}"
         else -> null
     }
+
+    private class RecoveryEpisode(val key: String, val startedAt: Long) { var attempts = 0 }
+
+    /** 결과를 확인하지 못한 조작의 식별. 같은 대상·같은 종류의 조작이면 다시 보내지 않는다. */
+    private class PendingAction(step: HelpStep) {
+        private val target = step.target
+        private val action = step.action::class
+        fun matches(step: HelpStep) = step.target == target && step.action::class == action
+    }
+
+    private sealed interface StepOutcome {
+        data class Continue(val observation: ScreenObservation) : StepOutcome
+        /** 보낸 조작 없이 다시 읽어야 한다. 같은 화면의 OCR 읽기 복구 예산을 쓴다. */
+        data class ReadFailed(val code: String, val observation: ScreenObservation) : StepOutcome
+        data object Stop : StepOutcome
+    }
+
+    private object ResumedByUser
+    private val RESUMED_BY_USER: Any = ResumedByUser
 
     private fun EngineError.toFailureReason(): FailureReason = when (this) {
         EngineError.NOT_AVAILABLE -> FailureReason.ENGINE_NOT_AVAILABLE

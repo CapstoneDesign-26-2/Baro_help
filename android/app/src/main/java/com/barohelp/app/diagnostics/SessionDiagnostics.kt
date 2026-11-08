@@ -8,7 +8,7 @@ import java.util.UUID
 /** 진단에서만 쓰는 처리 단계. [com.barohelp.app.session.HelpSessionState]의 의미를 바꾸지 않는다. */
 enum class DiagnosticPhase {
     IDLE, REQUEST, WAIT_TARGET, EVALUATE, READ, CAPTURE, ENGINE, RETRY_WAIT,
-    GUIDE, VISUAL_CHECK, ACTION_DELAY, ACTION_CONFIRM, WAIT_USER, FINISHED,
+    GUIDE, VISUAL_CHECK, ACTION_DELAY, ACTION_CONFIRM, WAIT_USER, STABILIZE, RECOVERY, FINISHED,
 }
 
 /** 세션이 끝난 뒤 UI 확인·Idle 전환과 무관하게 남기는 마지막 종료 정보. */
@@ -154,6 +154,15 @@ class SessionDiagnostics(
         }
         event("retry.scheduled", "retryIndex" to retryIndex, "retryLimit" to retryLimit, "delayMs" to delayMillis,
             "reasonCode" to reasonCode, "remainingMs" to remainingMillis)
+    }
+
+    /** 전환·미분류 화면 안정화 대기. 경과 시간은 같은 복구 episode의 시작부터 잰다. */
+    fun stabilizing(stepId: String, reasonCode: String, episodeStartedAt: Long, budgetMillis: Long) {
+        update {
+            it.copy(phase = DiagnosticPhase.STABILIZE, phaseStartedAt = episodeStartedAt, phaseLimitMillis = budgetMillis,
+                stepId = stepId, reasonCode = reasonCode, retryIndex = null, retryLimit = null)
+        }
+        event("stabilize.wait", "reasonCode" to reasonCode, "elapsedMs" to now() - episodeStartedAt, "budgetMs" to budgetMillis)
     }
 
     /** 규칙이 미분류가 아닌 결정을 내려 읽기 복구가 끝나면 이전 재시도·원인 표시를 지운다. */

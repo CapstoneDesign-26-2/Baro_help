@@ -51,7 +51,7 @@ API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다.
 
 현재 확인한 것과 남은 것은 검증 지침의 2026-11-06 기록을 따른다. 합성 OCR의 규칙 테스트와 실제 화면의 수동 관찰, 앱 접근성/캡처 확인을 실제 ML Kit 인식·전체 자동 예약 성공으로 합쳐 기록하지 않는다. 실제 엔진 연결 후에는 S23·휴대전화 화면, 마이크 권한 허용/거부, 실제 발화 중단, 다양한 열차/객실/승객·호차를 다시 검증한다.
 
-미분류 화면과 일시 OCR 읽기 실패는 RuleDecision.Unrecognized로 전달한다. 세션은 기본 1초 간격으로 최대 2회 추가 읽기를 수행한다(SessionTiming.screenReadRetryDelayMillis / screenReadRetryCount). 첫 실패 후 복구 마감은 progressTimeoutMillis(기본 5초)이며 갱신으로 연장하지 않고 후속 OCR 호출도 남은 시간으로 제한한다. 엔진 NOT_AVAILABLE·지원 범위 밖 조건은 즉시 종료한다. 클릭·예매는 재시도하지 않는다. 대상 앱 이탈 대기는 기존 targetWaitMillis 정책과 구분한다.
+미분류 화면과 일시 OCR 읽기 실패는 RuleDecision.Unrecognized로 전달한다. 2026-11-08 리팩토링 단계 2부터 세션은 실패 종류별로 예산을 나눈다. OCR 읽기는 같은 화면 단위로 최초 1회 뒤 추가 최대 5회·2초 간격·90초(SessionTiming.screenReadRetryCount / screenReadRetryDelayMillis / readEpisodeMillis), 전환·미분류 화면은 0.5초 간격으로 최대 15초(transitionPollMillis / transitionWaitMillis)다. 한 OCR 호출은 OcrTiming의 캡처·인식 상한만 받고 복구 시간으로 자르지 않는다. 예산을 다 쓰면 실패 대신 복구 대기(Recovering)로 가서 사용자의 다시 확인/그만하기를 기다린다. 엔진 NOT_AVAILABLE·지원 범위 밖 조건은 즉시 종료한다. 보낸 클릭·예매는 다시 보내지 않으며 15초(progressTimeoutMillis) 안에 결과가 안 보이면 결과 미확인 대기로 간다. 대상 이탈은 targetWaitMillis(60초) 뒤에도 실패하지 않고 돌아오면 이어간다.
 
 
 ## 2026-11-08 앱 소비부 보완

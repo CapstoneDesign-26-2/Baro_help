@@ -39,7 +39,7 @@
 
 | 계층 | 명령·절차 | 기준과 한계 |
 |---|---|---|
-| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(F09/F14/F03)만 허용하며 개수를 보고한다. |
+| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F09/F14)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
 | Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
 | manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
@@ -211,3 +211,13 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - 기기(SM-X520/API 36, 무선 ADB, 사용자 승인 후 debug APK `install -r`): 접근성 서비스는 설치 뒤에도 켜진 상태로 연결됐다. 테스트 화면에서 패널 HUD(`요청 확인 중`)·오버레이 HUD(`사용자 조작 기다림 · testtarget.guide`)를 확인했다. 홈으로 이탈하면 `대상 화면 기다림 · x/60.0초 · TARGET_LEFT`, 60초 뒤 실패 카드에 `직전 종료 FAILED · TARGET_WAIT_TIMEOUT`가 표시됐다. 결과 확인 후 Idle에서도 파일에 `session.end`(TARGET_WAIT_TIMEOUT, WAIT_TARGET)·`result.confirmed`가 남았고 heartbeat가 약 10초 간격이었다. 파일에 한글·요청 글·패키지 이름이 없음을 확인했다. 확인용 화면 캡처는 로컬 임시 파일로만 보고 저장소에 넣지 않았다.
 - 미실행: `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음, 갤탭 미사용), 코레일톡 OCR 재시도 경로·프로세스 재시작 `session.abandoned`·저장 실패의 실기기 확인, release APK 설치 확인. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
 - review: 재시도 끝 성공 뒤 이전 이유 코드가 HUD에 남는 문제와 캡처 취소 시 원인 기록 누락을 발견해 수정했고, Unit·빌드 계층을 재실행했다.
+
+
+### 2026-11-08 재시도·대기 재설계(리팩토링 단계 2)
+
+- 범위: F03(전환 대기가 첫 OCR을 자름)·F04(일시 실패의 즉시 종료)·F05(관찰 없음 이유·대상 고정)·F06(모드별 이탈 처리 차이)·F17(단계 상한의 노이즈 소모). 새 상태 `Recovering`과 다시 확인(`resumeRecovery`)을 앱 패널·오버레이·음성에 연결했다.
+- Unit `:app:testDebugUnitTest`: 120개, 실패/오류 0, 생략 2(F09/F14 재현). F03 재현 테스트는 해제 후 통과한다. 정책 변경으로 기대값이 바뀐 기존 테스트 7개를 새 정책에 맞췄다: 대상 대기 시간 초과·안정화 소진·읽기 재시도 소진·느린 OCR·무진척·전달 실패·진단 종료 보존. 다른 앱 복귀 계속하기 확인, 자사 패널/전환 공백 비이탈, 허용된 다른 대상 앱 이탈 판정, 화면 노이즈 상한, 도움 중 날짜 경과 재질문, 결과 미확인 재전송 차단·늦은 결과 수용을 추가했다. 2회 재실행 결과 같음.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기(SM-X520, debug APK 재설치): 테스트 화면 안내 중 홈으로 이탈 → 60초 뒤 실패 대신 복구 대기 카드(`도움 받던 화면으로 돌아와 주세요`, 다시 확인/그만하기, 배경을 어둡게 덮지 않음)·HUD `복구 대기(사용자 선택) · TARGET_WAIT_TIMEOUT` 확인. 최근 앱에서 테스트 화면으로 돌아오자 같은 요청으로 안내가 자동 재개됐다(`recovery.resume by AUTO`). 로그에 한글·요청 글 없음. 기기 화면이 꺼진 첫 시도는 입력이 전달되지 않아 다시 수행했다.
+- 미실행: 자동 수행의 다른 앱 복귀 계속하기·결과 미확인·OCR 재시도 소진의 실기기 확인, 코레일톡 화면, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+- 정책값(추가 5회·2초·90초, 전환 0.5초·15초, 조작 확인 15초, 대상 대기 60초)은 계획의 초깃값 제안이며 실측 결정이 아니다.

@@ -20,6 +20,9 @@ import com.barohelp.app.session.StepPlan
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.HelpSessionState.Assisting
+import com.barohelp.app.session.recoveryAction
+import com.barohelp.app.session.recoveryBody
+import com.barohelp.app.session.recoveryTitle
 import com.barohelp.app.ui.failureMessage
 import kotlin.math.abs
 
@@ -32,6 +35,8 @@ class OverlayController(
     private val onHelpTapped: () -> Unit,
     private val onStopTapped: () -> Unit,
     private val onResultConfirmed: () -> Unit,
+    /** 복구 대기의 다시 확인·계속하기. 조작이 아니라 세션에 다시 판단을 요청한다. */
+    private val onResumeTapped: () -> Unit = {},
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -68,7 +73,9 @@ class OverlayController(
         val showHelp = floatingButtonEnabled && onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
-        if (onTargetScreen && assisting != null && userAction == null) showSpotlight(assisting) else removeSpotlight()
+        // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
+        val recovering = state is HelpSessionState.Recovering
+        if (onTargetScreen && assisting != null && userAction == null && !recovering) showSpotlight(assisting) else removeSpotlight()
         if (userAction != null && lastUserAction != userAction.title) {
             lastUserAction = userAction.title
             android.widget.Toast.makeText(context, userAction.title + "\n" + userAction.body, android.widget.Toast.LENGTH_LONG).show()
@@ -176,6 +183,15 @@ class OverlayController(
                 trailingAction = CardAction(context.getString(R.string.overlay_automating_stop), onStopTapped),
             )
         }
+        is HelpSessionState.Recovering -> CardContent(
+            label = context.getString(
+                if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,
+            ),
+            title = recoveryTitle(state.reason),
+            body = recoveryBody(state),
+            trailingAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
+            bottomAction = CardAction(recoveryAction(state.reason), onResumeTapped),
+        )
         is HelpSessionState.WaitingForTarget -> CardContent(
             label = context.getString(
                 if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,

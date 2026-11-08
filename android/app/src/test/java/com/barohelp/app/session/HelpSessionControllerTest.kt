@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
-import org.junit.Ignore
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -273,25 +272,36 @@ class HelpSessionControllerTest {
     }
 
     @Test
-    fun `무진척은 재시도하지 않고 멈춘다`() = runTest {
+    fun `무진척은 같은 조작을 다시 보내지 않고 결과 확인 대기로 바꾸며 늦은 결과는 받아들인다`() = runTest {
         val screen = FakeScreen(observation("부산"))
         val session = ready(screen = screen, rules = normalRules())
         session.chooseMode(HelpMode.AUTOMATE); settle()
         assertEquals(1, screen.commands.size)
-        assertEquals(HelpSessionState.Failed(FailureReason.NO_PROGRESS, null, true), session.state.value)
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN), session.state.value)
+        // 다시 확인해도 규칙이 같은 조작을 제안하면 보내지 않는다.
+        session.resumeRecovery(); settle()
+        assertEquals(1, screen.commands.size)
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN), session.state.value)
+        screen.show(observation("부산", "도착역: 부산")); settle()
+        assertEquals(HelpSessionState.Completed("끝"), session.state.value)
+        assertEquals(1, screen.commands.size)
     }
 
     @Test
-    fun `동작 거절과 실행 후 대상 이탈은 구분한다`() = runTest {
+    fun `전달되지 않은 조작은 읽기 복구 횟수 안에서만 다시 시도하고 전달 뒤 이탈은 결과 미확인으로 구분한다`() = runTest {
         val screen = FakeScreen(observation("부산"))
         screen.result = TapResult.FAILED
-        val session = ready(screen = screen, rules = normalRules())
+        val session = ready(screen = screen, rules = normalRules(), readTiming = timing.copy(screenReadRetryCount = 2))
         session.chooseMode(HelpMode.AUTOMATE); settle()
-        assertEquals(HelpSessionState.Failed(FailureReason.ACTION_REJECTED, null, true), session.state.value)
+        assertEquals(3, screen.commands.size)
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.READ_FAILED), session.state.value)
+        session.stop()
+        screen.commands.clear()
         screen.result = TapResult.SENT; screen.onPerform = { screen.show(null) }
         val left = ready(screen = screen, rules = normalRules())
         left.chooseMode(HelpMode.AUTOMATE); settle()
-        assertEquals(HelpSessionState.Failed(FailureReason.TARGET_LEFT, null, true), left.state.value)
+        assertEquals(1, screen.commands.size)
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN), left.state.value)
     }
 
     @Test
@@ -311,7 +321,11 @@ class HelpSessionControllerTest {
         val screen = FakeScreen(null)
         val session = ready(screen = screen)
         session.chooseMode(HelpMode.GUIDE); settle()
-        assertEquals(HelpSessionState.Failed(FailureReason.TARGET_NOT_AVAILABLE, null, true), session.state.value)
+        // 대기 시간이 지나도 실패로 끝내지 않고, 대상이 보이면 이어간다.
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.TARGET_AWAY), session.state.value)
+        screen.show(observation("부산")); runCurrent()
+        assertEquals(HelpSessionState.Completed("끝"), session.state.value)
+        screen.show(null)
         screen.connected.value = false
         val off = ready(screen = screen)
         off.chooseMode(HelpMode.GUIDE)
@@ -482,15 +496,16 @@ class HelpSessionControllerTest {
     @Test
     fun `미분류 관찰이 계속 바뀌어도 대기 상한은 갱신하지 않고 명시적 실패는 바로 끝낸다`() = runTest {
         val screen = FakeScreen(observation("전환중"))
-        val session = HelpSessionController(backgroundScope, ControlledSpeech(), ScriptedInterpreter { TripInterpretation(COMPLETE) },
-            HelpFlowRules { _, _ -> RuleDecision.Unrecognized("화면 대기") }, screen,
-            timing.copy(maxSteps = 100), { NOW }, monotonicMillis = { testScheduler.currentTime })
-        session.begin(); session.submitText("요청"); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
+        val session = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unrecognized("화면 대기") },
+            readTiming = timing.copy(transitionWaitMillis = 500))
         session.chooseMode(HelpMode.AUTOMATE); runCurrent()
         repeat(4) { advanceTimeBy(100); screen.show(observation("전환중$it")); runCurrent() }
+        assertTrue(session.state.value is HelpSessionState.Thinking)
         advanceTimeBy(101); runCurrent()
-        assertEquals(HelpSessionState.Failed(FailureReason.UNSUPPORTED_REQUEST, "화면 대기", true), session.state.value)
+        // 안정화 시간을 다 쓰면 실패 대신 사용자 선택을 기다린다.
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.SCREEN_UNSTABLE), session.state.value)
         assertTrue(screen.commands.isEmpty())
+        session.stop()
         val explicit = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unsupported("열차 정보를 읽지 못했어요.") })
         explicit.chooseMode(HelpMode.GUIDE); runCurrent()
         assertEquals(HelpSessionState.Failed(FailureReason.UNSUPPORTED_REQUEST, "열차 정보를 읽지 못했어요.", true), explicit.state.value)
@@ -526,20 +541,25 @@ class HelpSessionControllerTest {
         }
     }
 
-    @Test fun `읽기 실패는 최초와 추가 두 번만 수행하고 중단하면 재시도하지 않는다`() = runTest {
+    @Test fun `읽기 실패는 설정한 추가 횟수까지만 다시 읽고 다시 확인하면 새 예산으로 읽으며 중단하면 멈춘다`() = runTest {
         for (cancel in listOf(false, true)) {
             val screen = FakeScreen(observation("조회"))
             val rules = object : HelpFlowRules {
                 override fun needsOcr(observation: ScreenObservation) = true
                 override fun nextStep(conditions: TripConditions, observation: ScreenObservation) = RuleDecision.Unrecognized("읽기 실패")
             }
-            val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100))
+            val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100, screenReadRetryCount = 2))
             session.chooseMode(HelpMode.AUTOMATE); runCurrent()
             if (cancel) session.stop()
             advanceTimeBy(1000); runCurrent()
             assertEquals(if (cancel) 1 else 3, screen.ocrReads)
             if (cancel) assertEquals(HelpSessionState.Stopped, session.state.value)
-            else assertTrue(session.state.value is HelpSessionState.Failed)
+            else {
+                assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.READ_FAILED), session.state.value)
+                session.resumeRecovery(); advanceTimeBy(1000); runCurrent()
+                assertEquals(6, screen.ocrReads)
+                session.stop()
+            }
             assertTrue(screen.commands.isEmpty())
         }
     }
@@ -559,22 +579,25 @@ class HelpSessionControllerTest {
         assertTrue(screen.commands.isEmpty())
     }
 
-    @Test fun `재시도 OCR이 오래 걸려도 읽기 복구 마감 안에서 취소한다`() = runTest {
+    @Test fun `느린 OCR 호출은 복구 시간으로 자르지 않고 다음 시도 전에만 시간을 검사한다`() = runTest {
         val screen = FakeScreen(observation("조회"))
         screen.onReadOcr = { if (screen.ocrReads > 1) delay(10_000); it }
         val rules = object : HelpFlowRules {
             override fun needsOcr(observation: ScreenObservation) = true
             override fun nextStep(conditions: TripConditions, observation: ScreenObservation) = RuleDecision.Unrecognized("읽기 실패")
         }
-        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100))
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100, readEpisodeMillis = 5_000))
         session.chooseMode(HelpMode.GUIDE); runCurrent()
-        advanceTimeBy(501); runCurrent()
+        advanceTimeBy(6_000); runCurrent()
         assertEquals(2, screen.ocrReads)
-        assertTrue(session.state.value is HelpSessionState.Failed)
+        assertTrue(session.state.value is HelpSessionState.Thinking)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(2, screen.ocrReads)
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.READ_FAILED), session.state.value)
         assertTrue(screen.commands.isEmpty())
+        session.stop()
     }
 
-    @Ignore("F03 재현: 현재 전환 미분류의 남은 시간이 다음 화면의 첫 OCR 호출을 자른다. 단계 2에서 수정 후 해제한다.")
     @Test fun `F03 전환 대기 뒤 새 화면의 첫 OCR은 이전 미분류 마감으로 잘리지 않는다`() = runTest {
         val transition = observation("전환")
         val results = observation("조회")
@@ -605,18 +628,20 @@ class HelpSessionControllerTest {
                     RuleDecision.Unrecognized("열차 정보를 읽지 못했어요.", "OCR_EMPTY")
             }
             val session = ready(screen = screen, rules = rules, diagnostics = diagnostics,
-                readTiming = timing.copy(screenReadRetryCount = limit, progressTimeoutMillis = 5_000))
+                readTiming = timing.copy(screenReadRetryCount = limit))
             session.chooseMode(HelpMode.AUTOMATE); runCurrent()
             val waiting = diagnostics.snapshot.value
             assertEquals(DiagnosticPhase.RETRY_WAIT, waiting.phase)
             assertEquals(1 to limit, waiting.retryIndex to waiting.retryLimit)
             assertEquals("OCR_EMPTY", waiting.reasonCode)
             settle()
-            assertTrue(session.state.value is HelpSessionState.Failed)
-            session.reset()
+            assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.READ_FAILED), session.state.value)
+            assertEquals(DiagnosticPhase.RECOVERY, diagnostics.snapshot.value.phase)
+            session.stop(); session.reset()
             assertEquals(HelpSessionState.Idle, session.state.value)
             val end = diagnostics.snapshot.value.lastEnd!!
-            assertEquals(listOf("FAILED", "OCR_EMPTY", "results.read"), listOf(end.outcome, end.reasonCode, end.stepId))
+            assertEquals(listOf("STOPPED", "USER_STOP", "results.read"), listOf(end.outcome, end.reasonCode, end.stepId))
+            assertEquals(DiagnosticPhase.RECOVERY, end.phase)
             assertEquals(limit to limit, end.retryIndex to end.retryLimit)
             val reads = events.filter { it.name == "read.attempt.started" }
             assertEquals(screen.ocrReads, reads.size)
@@ -673,6 +698,76 @@ class HelpSessionControllerTest {
         assertTrue(values.none { it.contains("SENTINEL9") || it.any { c -> c in '가'..'힣' } })
     }
 
+    @Test fun `자동 수행 중 다른 앱에 다녀오면 조작하지 않고 계속하기를 받은 뒤에만 이어간다`() = runTest {
+        val screen = FakeScreen(observation("로딩"))
+        val rules = HelpFlowRules { _, o ->
+            when {
+                o.hasText("도착역: 부산") -> RuleDecision.Finished("끝")
+                o.hasText("로딩") -> RuleDecision.Unrecognized("화면 대기")
+                else -> RuleDecision.Next(STEP)
+            }
+        }
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(targetWaitMillis = 60_000))
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        // 도움 중(화면 안정화 대기) 다른 앱으로 이동한다.
+        screen.gap.value = ScreenGap.OTHER_APP; screen.show(null)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(HelpSessionState.WaitingForTarget(HelpMode.AUTOMATE), session.state.value)
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("부산")); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.CONFIRM_RETURN), session.state.value)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(screen.commands.isEmpty())
+        screen.onPerform = { screen.show(observation("부산", "도착역: 부산")) }
+        session.resumeRecovery(); settle()
+        assertEquals(HelpSessionState.Completed("끝"), session.state.value)
+        assertEquals(1, screen.commands.size)
+    }
+
+    @Test fun `자사 패널과 전환 공백은 이탈로 보지 않아 자동 수행이 그대로 이어지고 허용된 다른 앱은 진행 화면으로 쓰지 않는다`() = runTest {
+        for (gap in listOf(ScreenGap.OWN_UI, ScreenGap.TRANSITION)) {
+            val screen = FakeScreen(observation("부산"))
+            screen.onPerform = { screen.show(observation("부산", "도착역: 부산")) }
+            val session = ready(screen = screen, rules = normalRules())
+            session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+            screen.gap.value = gap; screen.show(null); runCurrent()
+            screen.gap.value = ScreenGap.NONE; screen.show(observation("부산")); settle()
+            assertEquals(HelpSessionState.Completed("끝"), session.state.value)
+        }
+        val screen = FakeScreen(observation("부산"))
+        val session = ready(screen = screen, rules = normalRules())
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.show(observation("부산").copy(packageName = "other.allowed")); runCurrent()
+        assertEquals(HelpSessionState.WaitingForTarget(HelpMode.GUIDE), session.state.value)
+        screen.show(observation("부산")); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.Guiding)
+        assertTrue(screen.commands.isEmpty())
+        session.stop()
+    }
+
+    @Test fun `판정마다 화면이 바뀌는 노이즈는 단계 수를 쓰지 않고 별도 상한에서 복구 대기로 간다`() = runTest {
+        val screen = FakeScreen(observation("부산"))
+        var calls = 0
+        val rules = HelpFlowRules { _, _ -> calls++; screen.show(observation("부산", "광고$calls")); RuleDecision.Next(STEP) }
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(maxSteps = 1, maxStaleEvaluations = 20))
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.SCREEN_UNSTABLE), session.state.value)
+        assertEquals(20, calls)
+        assertTrue(screen.commands.isEmpty())
+        session.stop()
+    }
+
+    @Test fun `도움 중 출발 날짜가 지나면 실패 대신 날짜를 다시 묻는다`() = runTest {
+        var now = NOW
+        val screen = FakeScreen(observation("조회"))
+        val rules = HelpFlowRules { _, _ -> RuleDecision.Unrecognized("화면 대기") }
+        val session = controller(ScriptedInterpreter { TripInterpretation(COMPLETE) }, screen, rules, clock = { now })
+        session.begin(); session.submitText("요청"); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        now += 2 * 86_400_000L
+        advanceTimeBy(600); runCurrent()
+        assertEquals("travelDate", (session.state.value as HelpSessionState.Question).question.field)
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
@@ -719,6 +814,7 @@ class HelpSessionControllerTest {
     }
     private class FakeScreen(initial: ScreenObservation?) : ScreenGateway {
         override val connected = MutableStateFlow(true)
+        override val gap = MutableStateFlow(ScreenGap.NONE)
         private val observed = MutableStateFlow(initial)
         override val observation: StateFlow<ScreenObservation?> = observed
         val commands = mutableListOf<TargetRef>()

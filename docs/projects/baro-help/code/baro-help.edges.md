@@ -46,6 +46,7 @@
 | Android 빌드 도구·SDK·UI 버전 | Wrapper 체크섬·JDK/AGP/Kotlin 호환·검증 명령 | IDE 설치 여부와 실제 Gradle 빌드 성공은 별도로 확인한다. |
 | 본 앱 Activity·앱 화면 | manifest의 런처·테마·문자열·시스템 insets·`appForeground` | 에뮬레이터 실행과 UI 표시를 확인하며 실제 기능 구현 완료로 표현하지 않는다. |
 | 세션 상태 추가·전이 | 앱 화면의 `when`, `OverlayController`의 카드·B·토스트 표시 규칙, `HelpSessionController.move`의 진단 기록·종료 판정, Unit 테스트 | 같은 상태를 앱과 오버레이가 함께 표시한다. `Assisting`·`Finished.duringAssistance`가 오버레이 표시를 결정한다. 상태 변경은 `move`를 거쳐야 진단 파일에 남는다. |
+| 복구 대기·이탈 판별 | `HelpSessionState.Recovering`·`RecoveryReason`, 앱 패널·오버레이·음성 `when`, `ScreenGateway.gap`, `SessionTiming` 예산, Unit 테스트 | 실패로 끝내던 일시 상황을 사용자 선택 대기로 바꾼다. 대기 중 조작하지 않으며, 다시 확인은 조작이 아니라 현재 화면 재판단이다. 결과를 모르는 조작은 다시 보내지 않는다. |
 | 진단 이벤트·HUD·이유 코드 | `SessionDiagnostics`, `HelpFlowRules.screenKind`, `RuleDecision.code`, debug `DiagnosticFileWriter`·`DiagnosticHud`, 패널/오버레이 HUD 자리, release DEX 확인, 원문 sentinel Unit | 화면 원문을 넣으면 `REDACTED`가 되지만 코드 형식의 값은 그대로 기록되므로 규칙 작성자가 사용자 값을 코드에 넣지 않는다. HUD 숫자는 세션의 실제 재시도 상한을 따른다. |
 | 프로토타입 색·문구 | 앱의 `Palette`, 오버레이의 `OverlayColors`, HTML 원본 | Compose와 View가 같은 값을 따로 갖는다. |
 | 요청 해석 계약 | 대체 구현·release 미연결 구현·세션 조건 수집·AI 담당 구현 | 같은 입출력·취소 계약을 사용한다. 조건 지원 범위와 확인은 앱 책임이다. |
@@ -87,7 +88,7 @@
 - 2026-11-07 팀장 승인: 승객 증감 입력은 앱이 검증한 사용자 명시 값이다. 세션이 이전 해석 객체를 수정하지 않고 승객만 교체한 사본을 만든다. 직접 입력은 승객 질문에서만 받으며 최종 확인의 별도 승객 변경 버튼은 두지 않는다.
 - 확인 요약 rows는 구간·날짜/시간·승객과 명시 선택 조건이다. 2026-11-07 최종 사용자 요청으로 세부 조건 버튼을 제거했다. 기본값/고정 조회 옵션은 실행 조건에 보존하고 기본 음성 확인은 요약만 읽는다.
 
-- 미분류 관찰은 노드 수로 추정해 조작하지 않는다. RuleDecision.Unrecognized는 세션이 기본 1초 간격으로 최대 2회 추가 읽기를 수행한다. 단조 시계 기준 첫 실패 후 progressTimeoutMillis 마감은 연장하지 않으며 후속 OCR도 남은 시간으로 제한한다. 명시적 Unsupported(NOT_AVAILABLE·지원 범위 밖 등)는 즉시 종료한다. 클릭/예매는 반복하지 않는다.
+- 미분류 관찰은 노드 수로 추정해 조작하지 않는다. 2026-11-08 단계 2부터 RuleDecision.Unrecognized는 같은 종류·같은 화면 단위의 복구 episode로 묶어, OCR은 추가 5회·90초, 전환은 15초 안에서 다시 읽는다. 화면 전환 대기가 다음 화면의 첫 OCR 호출 시간을 줄이지 않는다(F03). 예산을 다 쓰면 Recovering으로 사용자 선택을 기다린다. 명시적 Unsupported(NOT_AVAILABLE·지원 범위 밖 등)는 즉시 종료한다. 보낸 클릭/예매는 반복하지 않는다.
 
 - 안내 제안만으로 옵션 탭의 내부 단계를 앞당기지 않는다. 실제 열차 유형/직통·환승/조회 옵션 항목을 읽어 판단하고, 조회 옵션 전환은 두 토글이 모두 읽혀야 완료로 본다.
 
@@ -102,4 +103,7 @@
 - 2026-11-08 진단: frameId는 성공 캡처 번호이지 OCR 호출 수가 아니다. 엔진 호출은 `ocr.started`/`ocr.finished`, 캡처는 요청/성공/실패를 따로 센다. HUD의 재시도 i/N은 최초 읽기를 제외한 추가 재시도이며 N은 `SessionTiming.screenReadRetryCount`다.
 - 진단 스냅샷 갱신·HUD 표시 주기는 `HelpSessionState`를 바꾸지 않는다. 음성 재발화·관찰 버전·읽기 예산을 초기화하는 신호로 쓰지 않는다.
 - release APK에는 debug writer·HUD 문구 생성기·대체 엔진이 없다. 기록하지 않는 `SessionDiagnostics`와 빈 HUD 표시 자리(패널 Compose 함수, 오버레이 TextView)는 main에 있어 포함되며 표시되지 않는다(2026-11-08 사용자 결정).
-- 단계 0 재현 테스트(F09/F14/F03)는 수정 후 기대 동작을 단정하므로 현재 코드에서는 실패한다. 그래서 `@Ignore`로 둔다. Unit의 생략 3개는 이 재현분이며 해당 단계 수정 때 해제한다.
+- 단계 0 재현 테스트(F09/F14/F03)는 수정 후 기대 동작을 단정하므로 현재 코드에서는 실패한다. 그래서 `@Ignore`로 둔다. 단계 2에서 F03을 해제했고, Unit의 생략 2개(F09/F14)는 단계 3·4 수정 때 해제한다.
+- 2026-11-08 단계 2: OS가 받지 않은 조작(`TapResult.FAILED`)은 보낸 것이 없으므로 OCR 읽기 복구 예산 안에서 다시 판단·시도할 수 있다. `SENT` 뒤 결과를 모르면 같은 대상·같은 종류 조작을 세션 동안 다시 보내지 않는다(`PendingAction`). 화면이 바뀌어 다른 단계가 진척되면 해제한다.
+- 처음 확인한 대상 패키지에 세션을 고정한다. 허용된 다른 대상 앱(debug 테스트 화면/코레일톡)이 보여도 진행 화면이 아니라 이탈로 본다. `ScreenGap.OWN_UI`·`TRANSITION`은 이탈이 아니며, 자동 수행 중 `OTHER_APP`을 거쳐 돌아오면 계속하기를 받아야 조작한다. 짧은 이동은 StateFlow 합류로 놓칠 수 있다.
+- 단계 수 상한은 실제로 안내·실행이 이어진 단계만 센다. 판정 중 화면 변화는 `maxStaleEvaluations`·`transitionWaitMillis`, 읽기 실패는 OCR episode가 따로 막는다. 직접 로그인(`WaitingForUser`)의 무기한 대기와 반복 알림은 단계 5 범위다.

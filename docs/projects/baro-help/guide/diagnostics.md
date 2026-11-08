@@ -40,7 +40,7 @@ adb -s <기기> exec-out run-as com.barohelp.app sh -c 'cat files/diagnostics/*.
 
 ## HUD 읽는 법
 
-- 1줄: `재시도 i/N · 단계 · 경과[/제한]초`. i는 추가 재시도 번호(0은 최초 읽기라 표시하지 않음), N은 `SessionTiming.screenReadRetryCount`다. 고정 숫자가 아니다.
+- 1줄: `재시도 i/N · 단계 · 경과[/제한]초`. i는 같은 화면 OCR 복구의 추가 재시도 번호(0은 최초 읽기라 표시하지 않음), N은 `SessionTiming.screenReadRetryCount`(단계 2부터 기본 5)다. 고정 숫자가 아니다. 전환 대기는 `화면 안정화 중 · 경과/15.0초`, 사용자 선택 대기는 `복구 대기(사용자 선택)`로 표시한다.
 - 2줄: `stepId(화면종류.단계) · 이유 코드 · v관찰버전 · f프레임 · 캡처 성공/요청 · 인식 완료/시작 · 엔진 구분`.
 - 끝난 뒤: `직전 종료 결과 · 이유 코드 · stepId · 재시도 i/N`. 결과 확인으로 Idle이 돼도 스냅샷과 파일에 남는다.
 - TalkBack이 읽지 않게 했다. `WaitingForUser`(직접 로그인)는 현재 오버레이 카드가 없어 HUD도 없다(계획 단계 5 F07).

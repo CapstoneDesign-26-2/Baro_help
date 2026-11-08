@@ -55,6 +55,9 @@ class AccessibilityScreenGateway(
     private val _observation = MutableStateFlow<ScreenObservation?>(null)
     override val observation: StateFlow<ScreenObservation?> = _observation.asStateFlow()
 
+    private val _gap = MutableStateFlow(ScreenGap.NO_SERVICE)
+    override val gap: StateFlow<ScreenGap> = _gap.asStateFlow()
+
     private var service: AccessibilityService? = null
     private var version = 0L
     private var frameId = 0L
@@ -83,6 +86,7 @@ class AccessibilityScreenGateway(
         _observation.value = null
         cachedOcr = null
         _connected.value = false
+        _gap.value = ScreenGap.NO_SERVICE
         diagnostics?.event("service.unbind")
     }
 
@@ -114,6 +118,7 @@ class AccessibilityScreenGateway(
         cachedOcr = null
         diagnose("ready window=${root.windowId} nodes=${nodes.size} labels=${nodes.count { !it.text.isNullOrBlank() || !it.description.isNullOrBlank() }}")
         _observation.value = ScreenObservation(++version, packageName, nodes, root.windowId, area)
+        _gap.value = ScreenGap.NONE
         recordedUnavailable = null
         diagnostics?.event("observation.changed", "observationVersion" to version, "windowId" to root.windowId,
             "nodeCount" to nodes.size, "truncated" to lastTruncated, "durationMs" to SystemClock.uptimeMillis() - startedAt)
@@ -121,6 +126,12 @@ class AccessibilityScreenGateway(
 
     /** 같은 사유가 500ms마다 반복돼도 바뀔 때만 남긴다. 대상 밖 앱의 이름·내용은 기록하지 않는다. */
     private fun unavailable(reason: String, nodeCount: Int? = null) {
+        _gap.value = when (reason) {
+            "OWN_UI" -> ScreenGap.OWN_UI
+            "EXTERNAL_APP" -> ScreenGap.OTHER_APP
+            "NO_SERVICE" -> ScreenGap.NO_SERVICE
+            else -> ScreenGap.TRANSITION
+        }
         if (recordedUnavailable == reason) return
         recordedUnavailable = reason
         diagnostics?.event("observation.unavailable", "reasonCode" to reason, "nodeCount" to nodeCount)

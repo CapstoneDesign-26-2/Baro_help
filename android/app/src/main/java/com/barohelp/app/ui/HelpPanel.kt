@@ -91,6 +91,9 @@ import com.barohelp.app.session.HelpMode
 import com.barohelp.app.session.FailureReason
 import com.barohelp.app.session.HelpSessionController
 import com.barohelp.app.session.HelpSessionState
+import com.barohelp.app.session.recoveryAction
+import com.barohelp.app.session.recoveryBody
+import com.barohelp.app.session.recoveryTitle
 
 @Composable
 internal fun PanelFrame(container: AppContainer, state: HelpSessionState, onLeave: () -> Unit) {
@@ -204,6 +207,15 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
                 }
                 onLeave()
             }
+        }
+        is HelpSessionState.Recovering -> {
+            PanelTitle(recoveryTitle(state.reason))
+            Spacer(Modifier.height(8.dp))
+            BodyText(recoveryBody(state))
+            Spacer(Modifier.height(16.dp))
+            FilledAction(recoveryAction(state.reason), session::resumeRecovery)
+            Spacer(Modifier.height(10.dp))
+            OutlineAction(stringResource(R.string.stop_help), session::stop)
         }
         is HelpSessionState.Assisting -> {
             PanelTitle(if (state is HelpSessionState.WaitingForUser) state.title else stringResource(R.string.assisting_title))
