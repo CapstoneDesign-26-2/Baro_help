@@ -12,6 +12,7 @@ class KorailFlowRules(
     private var passengerCountsReady = false
     private var queried = false
     private var optionsReady = false
+    private var resultsContext: Pair<TripConditions, Int>? = null
     private var train: KorailTrain? = null
     private var pages = 0
     private var partialLastNumber: String? = null
@@ -28,6 +29,7 @@ class KorailFlowRules(
 
     override fun reset() {
         passengerCountsReady = false
+        resultsContext = null
         queried = false; optionsReady = false; train = null; pages = 0; partialLastNumber = null
         chosenSeats.clear(); scannedSeatViews.clear(); checkedCars.clear(); bookingRequested = false; loginSeen = false; pendingSeat = null
         bookingPrepared = false
@@ -41,6 +43,7 @@ class KorailFlowRules(
     override fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
         val o = observation
         val c = conditions
+        if (resultsContext?.first != c) resultsContext = null
         if (o.packageName != PACKAGE) return unsupported("코레일톡 화면을 열어 주세요.")
         if (TripConditionPolicy.question(TripInterpretation(c), nowMillis()) != null) return unsupported("요청 조건을 다시 확인해 주세요.")
         if (bookingPrepared && (reservationComplete(o) || (o.hasText("로그인") && o.hasText("비밀번호")))) bookingRequested = true
@@ -92,6 +95,7 @@ class KorailFlowRules(
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.")
         queried = true; optionsReady = false; train = null; pages = 0
+        resultsContext = null; partialLastNumber = null
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
 
@@ -195,13 +199,22 @@ class KorailFlowRules(
     private fun results(c: TripConditions, o: ScreenObservation): RuleDecision {
         if (!queried) return click(o, "수정", "기존 조회 조건부터 확인", { labels(it).any { s -> s.startsWith("출발역 ") } })
         val dateLabel = labels(o).firstOrNull { Regex("^\\d{4}년 \\d{1,2}월 \\d{1,2}일").containsMatchIn(it) && (it.contains(':') || it.contains("시 이후")) }
-        if (dateLabel == null || !dateMatches(dateLabel, c)) return click(o, "가는날", "출발 날짜와 시간 확인", { it.hasText("가는날 선택") })
+        val verified = resultsContext == (c to o.windowId)
+        if ((dateLabel == null && (!verified || o.hasText("가는날"))) || (dateLabel != null && !dateMatches(dateLabel, c))) {
+            resultsContext = null
+            return click(o, "가는날", "출발 날짜와 시간 확인", { it.hasText("가는날 선택") })
+        }
         if (!optionsReady) return click(o, "열차 종류", "열차와 조회 옵션 설정", { it.hasText("선택된 옵션") })
-        if (!o.hasText("출발 빠른 순")) return unsupported("출발 빠른 순 정렬이 확인되지 않아 열차를 고르지 않았어요.")
-        if (o.ocr == null || o.ocr.nodes.isEmpty()) return unsupported("열차 정보를 읽지 못했어요.")
+        if (!o.hasText("출발 빠른 순") && (!verified || o.hasText("가는날"))) {
+            resultsContext = null
+            return unsupported("출발 빠른 순 정렬이 확인되지 않아 열차를 고르지 않았어요.")
+        }
+        resultsContext = c to o.windowId
+        if (o.ocrFailure == EngineError.NOT_AVAILABLE) return unsupported("이 기기에서 화면 인식을 사용할 수 없어요.")
+        if (o.ocr == null || o.ocr.nodes.isEmpty()) return RuleDecision.Unrecognized("열차 정보를 읽지 못했어요.")
         val page = KorailCandidates.page(o, c, nowMillis())
-        if (partialLastNumber != null && partialLastNumber !in page.numbers) return unsupported("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.")
-        if (page.unreadable) return unsupported("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.")
+        if (partialLastNumber != null && partialLastNumber !in page.numbers) return RuleDecision.Unrecognized("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.")
+        if (page.unreadable) return RuleDecision.Unrecognized("열차 카드의 실제 역·시각·판매 상태를 모두 확인하지 못해 선택하지 않았어요.")
         val candidate = page.candidates.firstOrNull()
         if (candidate != null) {
             train = candidate
@@ -323,7 +336,14 @@ class KorailFlowRules(
     private fun unsupported(message: String) = RuleDecision.Unsupported(message)
     private fun noTrainQuestion() = ConditionQuestion("conditions", "조건에 맞는 열차나 좌석을 찾지 못했어요. 어떤 조건을 바꿀까요?",
         note = "출발 날짜나 시간, 열차 종류 등을 말씀해 주세요.")
-    private fun results(o: ScreenObservation) = o.hasText("출발 빠른 순") && o.hasText("가는날")
+    private fun results(o: ScreenObservation): Boolean {
+        if (o.packageName != PACKAGE) return false
+        if (o.hasText("출발 빠른 순") && o.hasText("가는날")) return true
+        // 헤더가 스크롤로 사라져도 검증한 동일 조회 창의 수정 버튼·목록을 함께 대조한다.
+        return resultsContext?.second == o.windowId && o.hasText("수정") &&
+            o.nodes.any { it.scrollable && it.enabled } &&
+            listOf("선택된 옵션", "가는날 선택", "출발역 선택", "도착역 선택", "인원 선택", "좌석 선택", "로그인").none(o::hasText)
+    }
     private fun reservationComplete(o: ScreenObservation) = labels(o).any { it.startsWith("승차권 예약이 완료되었습니다.") } &&
         o.hasText("결제") && o.hasText("장바구니 담기")
     private fun trainNotice(o: ScreenObservation) = labels(o).any { it.contains("서대구정차") || it.contains("서대구 정차") }

@@ -71,3 +71,6 @@
 
 
 2026-11-08 앱 소비부 보완: OCR 시간 설정은 `AppComponents.ocrTiming`, 발화 대기는 `sessionTiming.speechOutputTimeoutMillis`로 전달한다. TTS 실패/시간 초과는 화면 진행을 유지하면서 세션당 한 번 알리고 완료·실패 결과도 읽는다. OCR 원문/좌표·엔진 계약은 그대로이며 시각/역명 줄 결합 차이는 앱에서 해석한다. 구성·테스트 구분과 실측 한계는 [연결 안내](engine-handoff.md)의 2026-11-08 항목을 따른다.
+
+
+2026-11-08 읽기 재시도 보완: 앱은 빈 결과·일시 인식/캡처 실패를 제한된 횟수와 시간으로 다시 읽고 NOT_AVAILABLE는 반복하지 않는다. OcrEngine/OcrRequest/OcrResult 계약은 변경하지 않았다. 재시도는 앱이 새 캡처로 호출하며 클릭·예매 재실행과 구분한다. 기본 시간·횟수와 실기기 검증 한계는 [연결 안내](engine-handoff.md)를 따른다.

@@ -14,6 +14,7 @@ import android.view.Display
 import androidx.annotation.RequiresApi
 import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.OcrRequest
+import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,7 +77,7 @@ class AccessibilityScreenGateway(
     }
 
     // shortcut: 메인 스레드 동기 호출이고 노드마다 refresh로 IPC가 생긴다. 큰 화면·느린 앱에서는 B와 중단이 늦을 수 있어 외부 앱 연결 전에 측정한다.
-    fun refresh() {
+    override fun refresh() {
         val root = activeTargetRoot()
         if (root == null) {
             _observation.value = null
@@ -175,9 +176,9 @@ class AccessibilityScreenGateway(
     }
 
     override suspend fun readOcr(base: ScreenObservation): ScreenObservation {
-        val engine = ocrEngine ?: return base
+        val engine = ocrEngine ?: return base.copy(ocrFailure = EngineError.NOT_AVAILABLE)
         service ?: return base
-        if (Build.VERSION.SDK_INT < 30) return base
+        if (Build.VERSION.SDK_INT < 30) return base.copy(ocrFailure = EngineError.NOT_AVAILABLE)
         refresh()
         if (_observation.value?.version != base.version) return base
         // API 34 이상은 창만 캡처한다. API 30~33은 안내를 잠시 숨기고 대상 창 영역만 잘라 사용한다.
@@ -191,6 +192,8 @@ class AccessibilityScreenGateway(
             val result = withTimeoutOrNull(ocrTiming.recognitionTimeoutMillis) { engine.recognize(OcrRequest(id, image)) }
             currentCoroutineContext().ensureActive()
             refresh()
+            if (result == null) return base.copy(ocrFailure = EngineError.TIMEOUT)
+            if (result is EngineResult.Failure) return base.copy(ocrFailure = result.error)
             val ocr = (result as? EngineResult.Success)?.let {
                 OcrFrameMapping.map(it.value, id, image.width, image.height, base, _observation.value)
             } ?: return base

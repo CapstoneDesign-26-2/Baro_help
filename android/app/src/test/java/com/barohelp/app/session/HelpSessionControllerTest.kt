@@ -26,7 +26,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 class HelpSessionControllerTest {
-    private val timing = SessionTiming(1_000, 1_000, 1_000, 100, 500, 5)
+    private val timing = SessionTiming(1_000, 1_000, 1_000, 100, 500, 5, screenReadRetryDelayMillis = 100)
 
     @Test
     fun `질문은 앱이 만들고 추가 답변에는 원래 해석과 필드 경로를 보낸다`() = runTest {
@@ -502,21 +502,91 @@ class HelpSessionControllerTest {
         assertTrue(screen.commands.isEmpty())
     }
 
+    @Test fun `같은 화면의 OCR을 간격을 두고 다시 읽어 양 모드에서 회복한다`() = runTest {
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(observation("조회"))
+            screen.onReadOcr = { o -> if (screen.ocrReads < 3) o else o.copy(ocr = ScreenOcr(1, emptyList())) }
+            val rules = object : HelpFlowRules {
+                override fun needsOcr(observation: ScreenObservation) = true
+                override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                    if (observation.ocr == null) RuleDecision.Unrecognized("읽기 실패") else RuleDecision.Finished("끝")
+            }
+            val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100))
+            session.chooseMode(mode); runCurrent()
+            assertEquals(1, screen.ocrReads)
+            advanceTimeBy(99); runCurrent(); assertEquals(1, screen.ocrReads)
+            advanceTimeBy(102); runCurrent()
+            assertEquals(3, screen.ocrReads)
+            assertTrue(session.state.value is HelpSessionState.Completed)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test fun `읽기 실패는 최초와 추가 두 번만 수행하고 중단하면 재시도하지 않는다`() = runTest {
+        for (cancel in listOf(false, true)) {
+            val screen = FakeScreen(observation("조회"))
+            val rules = object : HelpFlowRules {
+                override fun needsOcr(observation: ScreenObservation) = true
+                override fun nextStep(conditions: TripConditions, observation: ScreenObservation) = RuleDecision.Unrecognized("읽기 실패")
+            }
+            val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100))
+            session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+            if (cancel) session.stop()
+            advanceTimeBy(1000); runCurrent()
+            assertEquals(if (cancel) 1 else 3, screen.ocrReads)
+            if (cancel) assertEquals(HelpSessionState.Stopped, session.state.value)
+            else assertTrue(session.state.value is HelpSessionState.Failed)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test fun `OCR 미연결은 한 번만 읽고 재시도하지 않는다`() = runTest {
+        val screen = FakeScreen(observation("조회"))
+        screen.onReadOcr = { it.copy(ocrFailure = EngineError.NOT_AVAILABLE) }
+        val rules = object : HelpFlowRules {
+            override fun needsOcr(observation: ScreenObservation) = true
+            override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
+                if (observation.ocrFailure == EngineError.NOT_AVAILABLE) RuleDecision.Unsupported("미연결") else RuleDecision.Unrecognized("읽기 실패")
+        }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.AUTOMATE); settle()
+        assertEquals(1, screen.ocrReads)
+        assertEquals(HelpSessionState.Failed(FailureReason.UNSUPPORTED_REQUEST, "미연결", true), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test fun `재시도 OCR이 오래 걸려도 읽기 복구 마감 안에서 취소한다`() = runTest {
+        val screen = FakeScreen(observation("조회"))
+        screen.onReadOcr = { if (screen.ocrReads > 1) delay(10_000); it }
+        val rules = object : HelpFlowRules {
+            override fun needsOcr(observation: ScreenObservation) = true
+            override fun nextStep(conditions: TripConditions, observation: ScreenObservation) = RuleDecision.Unrecognized("읽기 실패")
+        }
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(screenReadRetryDelayMillis = 100))
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        advanceTimeBy(501); runCurrent()
+        assertEquals(2, screen.ocrReads)
+        assertTrue(session.state.value is HelpSessionState.Failed)
+        assertTrue(screen.commands.isEmpty())
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
         rules: HelpFlowRules = HelpFlowRules { _, _ -> RuleDecision.Finished("끝") },
         speech: SpeechRecognitionEngine = ControlledSpeech(),
         clock: () -> Long = { NOW },
-    ) = HelpSessionController(backgroundScope, speech, interpreter, rules, screen, timing, clock,
+        readTiming: SessionTiming = timing,
+    ) = HelpSessionController(backgroundScope, speech, interpreter, rules, screen, readTiming, clock,
         monotonicMillis = { testScheduler.currentTime })
 
     private fun TestScope.ready(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
         rules: HelpFlowRules = HelpFlowRules { _, _ -> RuleDecision.Finished("끝") },
+        readTiming: SessionTiming = timing,
     ): HelpSessionController {
-        val session = controller(interpreter, screen, rules)
+        val session = controller(interpreter, screen, rules, readTiming = readTiming)
         session.begin(); session.submitText("요청"); runCurrent(); session.confirmGoal(true); session.confirmPlan(true)
         assertEquals(HelpSessionState.ChooseMode, session.state.value)
         return session
@@ -546,6 +616,9 @@ class HelpSessionControllerTest {
         private val observed = MutableStateFlow(initial)
         override val observation: StateFlow<ScreenObservation?> = observed
         val commands = mutableListOf<TargetRef>()
+        var ocrReads = 0
+        var onReadOcr: suspend (ScreenObservation) -> ScreenObservation = { it }
+        override suspend fun readOcr(base: ScreenObservation): ScreenObservation { ocrReads++; return onReadOcr(base) }
         var result = TapResult.SENT
         var onPerform: () -> Unit = {}
         private var version = initial?.version ?: 0

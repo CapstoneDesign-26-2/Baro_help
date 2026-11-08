@@ -9,6 +9,9 @@ interface ScreenGateway {
     /** 현재 활성 창이 허용된 대상 화면이면 값, 아니면 null. */
     val observation: StateFlow<ScreenObservation?>
 
+    /** 재시도 시 현재 접근성 관찰을 다시 읽는다. */
+    fun refresh() = Unit
+
     /** 실행 직전에 화면 버전과 대상을 다시 확인하고 한 번 누른다. */
     fun tap(target: TargetRef, observationVersion: Long): TapResult
 

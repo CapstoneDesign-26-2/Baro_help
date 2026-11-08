@@ -1,5 +1,7 @@
 package com.barohelp.app.accessibility
 
+import com.barohelp.app.engine.EngineError
+
 /** 화면 좌표. Android 객체를 엔진 계약에 넘기지 않기 위해 값으로 복사한다. */
 data class ScreenBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
@@ -29,6 +31,7 @@ data class ScreenObservation(
     val windowId: Int = -1,
     val windowBounds: ScreenBounds = ScreenBounds(0, 0, 0, 0),
     val ocr: ScreenOcr? = null,
+    val ocrFailure: EngineError? = null,
 ) {
     fun hasText(text: String): Boolean = nodes.any { it.text == text || it.description == text }
 

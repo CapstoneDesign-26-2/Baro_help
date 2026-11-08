@@ -42,6 +42,8 @@ data class SessionTiming(
     val progressTimeoutMillis: Long = 5_000,
     val maxSteps: Int = 100,
     val speechOutputTimeoutMillis: Long = 30_000,
+    val screenReadRetryCount: Int = 2,
+    val screenReadRetryDelayMillis: Long = 1_000,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -280,13 +282,26 @@ class HelpSessionController(
     private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
         var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE) ?: return
         var unrecognizedUntil: Long? = null
+        var readRetries = 0
+        var readFailure = "현재 화면을 확인하지 못했어요."
         repeat(timing.maxSteps) {
             if (TripConditionPolicy.queryTime(conditions, nowMillis()) == null) {
                 fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true)
                 return
             }
             _state.value = HelpSessionState.Thinking(mode)
-            val reading = if (rules.needsOcr(observation)) screen.readOcr(observation) else observation
+            val reading = if (rules.needsOcr(observation)) {
+                val remaining = unrecognizedUntil?.minus(monotonicMillis())
+                if (remaining != null && remaining <= 0) {
+                    fail(FailureReason.UNSUPPORTED_REQUEST, readFailure, true)
+                    return
+                }
+                if (remaining == null) screen.readOcr(observation)
+                else withTimeoutOrNull(remaining) { screen.readOcr(observation) } ?: run {
+                    fail(FailureReason.UNSUPPORTED_REQUEST, readFailure, true)
+                    return
+                }
+            } else observation
             currentCoroutineContext().ensureActive()
             val decision = rules.nextStep(conditions, reading)
             currentCoroutineContext().ensureActive()
@@ -299,20 +314,25 @@ class HelpSessionController(
                 observation = latest
                 return@repeat
             }
-            if (decision !is RuleDecision.Unrecognized) unrecognizedUntil = null
+            if (decision !is RuleDecision.Unrecognized) {
+                unrecognizedUntil = null
+                readRetries = 0
+            }
             when (decision) {
                 is RuleDecision.Unrecognized -> {
                     val deadline = unrecognizedUntil ?: (monotonicMillis() + timing.progressTimeoutMillis)
                         .also { unrecognizedUntil = it }
+                    readFailure = decision.reason
                     val remaining = deadline - monotonicMillis()
-                    val changed = if (remaining > 0) withTimeoutOrNull(remaining) {
-                        screen.observation.first { it != null && it.version != reading.version }
-                    } else null
-                    if (changed == null) {
+                    if (remaining <= 0 || readRetries >= timing.screenReadRetryCount.coerceAtLeast(0)) {
                         fail(FailureReason.UNSUPPORTED_REQUEST, decision.reason, true)
                         return
                     }
-                    observation = changed
+                    readRetries++
+                    delay(minOf(remaining, timing.screenReadRetryDelayMillis.coerceAtLeast(1)))
+                    currentCoroutineContext().ensureActive()
+                    screen.refresh()
+                    observation = screen.observation.value ?: observation
                 }
                 is RuleDecision.Finished -> {
                     _state.value = HelpSessionState.Completed(decision.message)
