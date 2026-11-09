@@ -96,7 +96,8 @@ class KorailFlowRulesTest {
         assertFalse(apply.expected.isMetBy(screen("인원, 어른 2명, 버튼")))
         assertTrue(apply.expected.isMetBy(screen("인원, 어른 1명, 버튼")))
         rules.reset()
-        assertTrue(rules.step(c, screen("인원 선택", "선택 완료")) is RuleDecision.Unsupported)
+        // 새 세션은 이전 인원 확인을 재사용하지 않고 인원 버튼부터 다시 읽는다(적용 버튼을 누르지 않음).
+        assertEquals("TARGET_MISSING", (rules.step(c, screen("인원 선택", "선택 완료")) as RuleDecision.Unrecognized).code)
     }
     @Test fun `인원이 맞았는데 적용 버튼과 스크롤 대상이 모두 안 보이면 끝내지 않고 다시 읽는다`() {
         val rules = KorailFlowRules { now }

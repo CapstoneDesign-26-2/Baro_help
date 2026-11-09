@@ -152,19 +152,19 @@ class KorailFlowRules(
     private fun form(c: TripConditions, o: ScreenObservation): RuleDecision {
         for ((prefix, wanted) in listOf("출발역" to c.departureStation, "도착역" to c.arrivalStation)) {
             val actual = node(o) { it.label().startsWith("$prefix ") && it.label().endsWith(" 선택됨") }
-                ?: return unsupported("$prefix 버튼을 확인할 수 없어요.", "TARGET_MISSING")
+                ?: return missing("$prefix 버튼을 확인할 수 없어요.", "TARGET_MISSING")
             if (actual.label() != "$prefix $wanted 선택됨") return step(actual, "$prefix 선택", { n -> n.hasText("$prefix 선택") })
         }
         val date = node(o) { it.label().startsWith("가는날,") }
         if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
-        val people = node(o) { it.label().startsWith("인원,") } ?: return unsupported("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
+        val people = node(o) { it.label().startsWith("인원,") } ?: return missing("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
             p.passengerCountsReady = false
             return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
         }
-        val seat = node(o) { it.label().startsWith("좌석,") } ?: return unsupported("좌석 유형을 확인할 수 없어요.", "TARGET_MISSING")
+        val seat = node(o) { it.label().startsWith("좌석,") } ?: return missing("좌석 유형을 확인할 수 없어요.", "TARGET_MISSING")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
-        val search = node(o) { it.label() == "열차 조회" } ?: return unsupported("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
+        val search = node(o) { it.label() == "열차 조회" } ?: return missing("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         p.queried = true; p.optionsReady = false; p.train = null; p.pages = 0; p.lastPageNumbers = emptyList()
         p.resultsContext = null; p.partialLastNumber = null
         return step(search, "확인한 조건으로 열차 조회", ::results)
@@ -175,7 +175,7 @@ class KorailFlowRules(
         val found = node(o, ::stationItem)
         if (found != null) return step(found, "$wanted 역 선택", { n -> labels(n).any { it == "$prefix $wanted 선택됨" } })
         val input = o.nodes.filter { it.editable && it.enabled }.distinctBy { it.bounds }.singleOrNull()
-            ?: return unsupported("역 검색 입력란을 확인할 수 없어요.", "TARGET_MISSING")
+            ?: return missing("역 검색 입력란을 확인할 수 없어요.", "TARGET_MISSING")
         return step(input, "$wanted 역 검색", { n -> node(n, ::stationItem) != null }, ScreenAction.SetText(wanted))
     }
 
@@ -207,11 +207,11 @@ class KorailFlowRules(
         val wanted = desiredCounts(counts)
         if (p.passengerCountsReady) return applyPassengers(wanted, o)
         val current = wanted.keys.associateWith { name ->
-            val add = node(o) { it.label() == "$name 인원증가" } ?: return unsupported("$name 인원 버튼을 확인할 수 없어요.", "TARGET_MISSING")
+            val add = node(o) { it.label() == "$name 인원증가" } ?: return missing("$name 인원 버튼을 확인할 수 없어요.", "TARGET_MISSING")
             val numbers = o.nodes.filter { n -> n.text?.matches(Regex("[0-9]")) == true &&
                 kotlin.math.abs((n.bounds.top + n.bounds.bottom) - (add.bounds.top + add.bounds.bottom)) <= add.bounds.height }
                 .map { it.text!!.toInt() }.distinct()
-            numbers.singleOrNull() ?: return unsupported("$name 인원을 확실히 읽지 못했어요.", "PASSENGER_COUNT_UNREADABLE")
+            numbers.singleOrNull() ?: return missing("$name 인원을 확실히 읽지 못했어요.", "PASSENGER_COUNT_UNREADABLE")
         }
         // 총 9명 상한을 넘지 않도록 줄일 유형을 먼저 처리한다.
         val name = wanted.keys.firstOrNull { current.getValue(it) > wanted.getValue(it) }
@@ -233,7 +233,7 @@ class KorailFlowRules(
     }
 
     private fun seatType(o: ScreenObservation): RuleDecision {
-        val normal = node(o) { it.label() == "일반 좌석" } ?: return unsupported("일반 좌석 항목을 확인할 수 없어요.", "TARGET_MISSING")
+        val normal = node(o) { it.label() == "일반 좌석" } ?: return missing("일반 좌석 항목을 확인할 수 없어요.", "TARGET_MISSING")
         if (!normal.checked) return step(normal, "일반 좌석 선택", { n -> node(n) { it.label() == "일반 좌석" }?.checked == true })
         return click(o, "선택 완료", "좌석 유형 적용", { labels(it).any { s -> s.startsWith("좌석, 일반 좌석") } })
     }
@@ -340,11 +340,11 @@ class KorailFlowRules(
         if (!p.seatMapOpened) return unsupported("열차와 객실 확인을 거쳐 연 좌석 화면이 아니어서 조작하지 않았어요.", "SEATMAP_UNVERIFIED")
         // 예매를 이미 실행했으면(전달·사용자 조작 관찰) 결과를 모르는 채 좌석 화면에 돌아와도 다시 누르지 않는다.
         if (p.bookingRequested || p.bookingPrepared) return unsupported(if (p.loginSeen) "로그인 뒤 예약 완료 안내를 확인하지 못했어요. 중복 예매하지 않고 멈췄어요." else "예매 결과를 확인하지 못해 다시 누르지 않고 멈췄어요.", "BOOKING_RESULT_UNKNOWN")
-        val counts = KorailSeats.count(o) ?: return unsupported("좌석 선택 수를 확인할 수 없어요.", "SEAT_COUNT_UNKNOWN")
+        val counts = KorailSeats.count(o) ?: return missing("좌석 선택 수를 확인할 수 없어요.", "SEAT_COUNT_UNKNOWN")
         val wanted = c.passengers!!.adult + c.passengers.senior
         if (counts.first != wanted || counts.second !in 0..wanted) return unsupported("좌석 화면의 인원이 확인한 승객 수와 달라요.", "PASSENGER_MISMATCH")
         val cars = KorailSeats.cars(o)
-        val car = cars.singleOrNull { it.node.checked } ?: return unsupported("선택된 호차를 확인할 수 없어요.", "CAR_UNKNOWN")
+        val car = cars.singleOrNull { it.node.checked } ?: return missing("선택된 호차를 확인할 수 없어요.", "CAR_UNKNOWN")
         val visible = KorailSeats.seats(o)
         for (seat in visible) {
             val key = "${car.number}:${seat.number}"
@@ -353,7 +353,7 @@ class KorailFlowRules(
         if (p.chosenSeats.values.any { !it.satisfies(c) } || p.chosenSeats.size != counts.second) return unsupported("선택한 좌석과 요청 위치·방향·선택 수를 대조하지 못했어요.", "SEAT_MISMATCH")
         if (counts.second == wanted) {
             if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selectedTrain.departureMillis) != true) return RuleDecision.Reconfirm(noTrainQuestion())
-            val booking = node(o) { it.label() == "예매" && it.enabled } ?: return unsupported("좌석 선택 후 예매 버튼이 활성화되지 않았어요.", "BOOKING_DISABLED")
+            val booking = node(o) { it.label() == "예매" && it.enabled } ?: return missing("좌석 선택 후 예매 버튼이 활성화되지 않았어요.", "BOOKING_DISABLED")
             p.bookingPrepared = true
             return step(booking, "확인한 좌석으로 예매", { n -> reservationComplete(n) || (n.hasText("로그인") && n.hasText("비밀번호")) })
         }
@@ -404,7 +404,7 @@ class KorailFlowRules(
     }
 
     private fun click(o: ScreenObservation, label: String, title: String, expected: (ScreenObservation) -> Boolean): RuleDecision {
-        val n = node(o) { it.label() == label } ?: return unsupported("‘$label’ 항목을 확인할 수 없어요.", "TARGET_MISSING")
+        val n = node(o) { it.label() == label } ?: return missing("‘$label’ 항목을 확인할 수 없어요.", "TARGET_MISSING")
         return step(n, title, expected)
     }
     private fun step(n: ObservedNode, title: String, expected: (ScreenObservation) -> Boolean, action: ScreenAction = ScreenAction.Click): RuleDecision =
@@ -414,7 +414,7 @@ class KorailFlowRules(
         val n = o.nodes.filter { it.scrollable && it.enabled &&
             (if (horizontal) it.bounds.width > it.bounds.height && it.bounds.height < o.windowBounds.height / 2
             else it.bounds.height > o.windowBounds.height / 3) }.distinctBy { it.bounds }
-            .minByOrNull { it.bounds.width.toLong() * it.bounds.height } ?: return unsupported("목록을 더 확인할 수 없어요. 조건을 다시 확인해 주세요.", "SCROLL_TARGET_MISSING")
+            .minByOrNull { it.bounds.width.toLong() * it.bounds.height } ?: return missing("목록을 더 확인할 수 없어요. 조건을 다시 확인해 주세요.", "SCROLL_TARGET_MISSING")
         return step(n, title, { it.version != o.version && (if (results(o)) results(it) else labels(it).count { s -> s.isNotBlank() } > 1) }, ScreenAction.Scroll(forward, horizontal))
     }
     private fun node(o: ScreenObservation, test: (ObservedNode) -> Boolean) = o.nodes.filter { it.enabled && (it.clickable || it.checked) && test(it) }
@@ -422,6 +422,11 @@ class KorailFlowRules(
     private fun ObservedNode.label() = text?.takeIf { it.isNotBlank() } ?: description.orEmpty()
     private fun labels(o: ScreenObservation) = o.nodes.flatMap { listOfNotNull(it.text, it.description) }
     private fun unsupported(message: String, code: String) = RuleDecision.Unsupported(message, code)
+    /**
+     * 필요한 항목이 안 보이거나 아직 읽히지 않았다. 전환·가림·로딩 중일 수 있으므로 끝내지 않고 다시 읽는다.
+     * 다시 읽기는 조작을 보내지 않는다. 안전·지원 범위 판단은 [unsupported]로 즉시 멈춘다(2026-11-09).
+     */
+    private fun missing(message: String, code: String) = RuleDecision.Unrecognized(message, code)
     private fun noTrainQuestion() = ConditionQuestion("conditions", "조건에 맞는 열차나 좌석을 찾지 못했어요. 어떤 조건을 바꿀까요?",
         note = "출발 날짜나 시간, 열차 종류 등을 말씀해 주세요.")
     private fun results(o: ScreenObservation): Boolean {

@@ -249,3 +249,4 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 - Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
 - 기기(SM-X520, 안내 모드, 사용자 조작): 달력이 닫히는 순간의 54 노드 관찰에서 `DATE_UNAVAILABLE`을 다시 읽기로 처리하고 2초 뒤 조회 입력→인원 단계로 진행했다(F29 확인).
 - 같은 실행에서 인원 증감 뒤 `SCROLL_TARGET_MISSING`으로 종료됐다. 세션 종료 뒤 UI 덤프에서는 ‘선택 완료’(누를 수 있는 부모 있음)와 세로 스크롤 영역이 정상이었고, 사용자가 당시 안내 카드가 ‘선택 완료’를 덮고 있었음을 확인했다. 우리 오버레이에 가려진 항목을 관찰에 포함하고 인원 적용 버튼 미발견을 다시 읽기로 바꿨다. Unit 128개 실패/오류/생략 0, 빌드·lintDebug·androidTest APK 성공, 수정 APK 설치(11:06). 이후 사용자가 SM-X520 코레일톡에서 안내 모드로 인원 증감 뒤 ‘선택 완료’ 안내와 진행을 직접 확인했다(2026-11-09).
+- 즉시 종료 지점 점검(같은 날): 읽기 문제 13곳을 다시 읽기로 바꿨다. Unit 128개 실패/오류/생략 0(새 세션 인원 버튼 미발견 기대값을 다시 읽기로 갱신), 빌드·lintDebug·androidTest APK 성공, SM-X520 설치(11:14). 사용자가 코레일톡 안내·자동 수행으로 조회 결과까지 진행했고 중간 즉시 종료는 없었다. 결과 화면에서는 대체 OCR의 빈 결과로 추가 5회 읽은 뒤 복구 대기(READ_FAILED, OCR_EMPTY)로 갔다(로그 확인, 설계대로).
