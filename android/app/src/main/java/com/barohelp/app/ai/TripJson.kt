@@ -14,6 +14,18 @@ import org.json.JSONObject
 /** 계약 자료형과 모델 입출력 JSON 사이의 변환. 형식에 맞지 않는 값은 확정하지 않고 null로 둔다. */
 internal object TripJson {
 
+    /** 출발 시각 질문에 대한 고정 선택지 문구만 확정한다. 그 외 문구는 모델로 보낸다. */
+    fun fixedTimeAnswer(request: TripInterpretationRequest): TripInterpretation? {
+        if (request.answeringField != "departureAfter") return null
+        val previous = request.currentInterpretation ?: return null
+        val time = when (request.userText) {
+            "09:00 이후" -> "09:00"
+            "시간은 상관없어요" -> "00:00"
+            else -> null
+        } ?: return null
+        return previous.copy(conditions = previous.conditions.copy(departureAfter = time))
+    }
+
     private val PASSENGER_KEYS = listOf("adult", "child", "infant", "senior", "severeDisability", "mildDisability")
     private val CONDITION_KEYS = listOf(
         "departureStation", "arrivalStation", "travelDate", "departureAfter", "passengers",

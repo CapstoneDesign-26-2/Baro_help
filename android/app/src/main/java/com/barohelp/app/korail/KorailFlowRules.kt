@@ -4,6 +4,10 @@ import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import com.barohelp.app.session.*
 
+/** 코레일톡이 화면에 표시하는 역명 중 실기기에서 확인한 동일 역 표기. */
+internal fun stationMatches(wanted: String?, displayed: String): Boolean =
+    displayed == wanted || (wanted == "울산" && displayed == "울산(통도사)")
+
 /** 관찰한 코레일톡 정상 화면만 처리한다. 좌표 상수와 AI 화면 판단은 사용하지 않는다. */
 class KorailFlowRules(
     private val diagnostic: (String) -> Unit = {},
@@ -182,10 +186,6 @@ class KorailFlowRules(
             ?: return missing("역 검색 입력란을 확인할 수 없어요.", "TARGET_MISSING")
         return step(input, "$wanted 역 검색", { n -> node(n, ::stationItem) != null }, ScreenAction.SetText(wanted))
     }
-
-    /** 코레일톡이 화면에 표시하는 역명 중 실기기에서 확인한 동일 역 표기. */
-    private fun stationMatches(wanted: String?, displayed: String): Boolean =
-        displayed == wanted || (wanted == "울산" && displayed == "울산(통도사)")
 
     /**
      * 달력이 닫히거나 열리는 중에는 일부 항목만 보일 수 있다(F29, 2026-11-09 실기기).

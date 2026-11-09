@@ -31,7 +31,7 @@
 | 새 요청 해석 전용 계약·조건 | `main/.../engine/TripInterpretationEngine.kt`: `TripInterpretationEngine`, `TripInterpretationRequest`, `TripInterpretation`, `TripConditions`, `PassengerCounts`, `TrainType`, `CabinClass`, `SeatPosition`, `SeatDirection` |
 | OCR·음성 출력 계약 | `main/.../engine/OcrEngine.kt`: `OcrRequest`, `OcrResult`, `OcrLine`; `engine/SpeechOutputEngine.kt`: `speak` |
 | 새 경계의 개발 대체 구현 | `debug/.../dev/FakeIntegrationEngines.kt`: `FakeTripInterpretationEngine`, `FakeOcrEngine`, `FakeSpeechOutputEngine`; `test/.../dev/FakeIntegrationEnginesTest.kt`, `androidTest/.../EngineComponentsTest.kt`(팩토리와 독립적인 대체 엔진 계약 테스트) |
-| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`(확정본 사본에서 판단), `evaluate`, `Progress`·`committed`·`p`(판단 사본과 확정 진행 분리, `lastPageNumbers`: 스크롤 페이지 겹침 확인), `classify`·`Screen`(nextStep과 `screenKind`가 같은 화면 분류 순서 사용), `reset`, `stationMatches`(실기기에서 확인한 울산/울산(통도사) 동등 표기만 결과·선택 폼에 적용), `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `cabinSegment`(객실별 판매 상태 구간), `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars`; `KorailFlowRules.resultsContext`: 동일 창·조건의 날짜/정렬 검증 보관 |
+| 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`(확정본 사본에서 판단), `evaluate`, `Progress`·`committed`·`p`(판단 사본과 확정 진행 분리, `lastPageNumbers`: 스크롤 페이지 겹침 확인), `classify`·`Screen`(nextStep과 `screenKind`가 같은 화면 분류 순서 사용), `reset`, 공용 `stationMatches`(실기기에서 확인한 울산/울산(통도사) 동등 표기를 역 선택·폼·결과 카드에 적용), `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `stationNames`(결과 카드의 괄호 역명 보존), `cabinSegment`(객실별 판매 상태 구간), `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars`; `KorailFlowRules.resultsContext`: 동일 창·조건의 날짜/정렬 검증 보관 |
 | 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `readOcr`, `refreshVisual`, `perform`, `captureFrame`·`CaptureOutcome`(캡처 실패 원인 코드 보존), `awaitStill`(스크롤 뒤 화면 정지 대기), `PERMANENT_CAPTURE_ERRORS`(보안 창·권한 없음 캡처 거부); `OcrFrameMapping.kt`: `map`; `OcrTiming.kt`: 캡처/인식 대기·결과 유효 기간/간격, `isFresh` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`(`refresh`: 재시도 시 재관찰, `gap`: 관찰 없음 이유), `ScreenGap`, `TapResult`; `accessibility/ScreenObservation.kt`: `ocrFailure`(소비부 오류 구분), `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
@@ -108,7 +108,7 @@
 
 - 계약: engine/TripInterpretationEngine.kt(앱 소유). 엔진 내부 선택과 실측은 reference/ai-engine-tradeoffs.md.
 - ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat). logcat에는 첫 출력·완료·취소 시간과 출력량만 기록한다(원문 제외). debug 팩토리는 모델이 있을 때 해석 제한 20초, 없을 때 8초를 적용한다.
-- ai/TripJson.kt: 시스템 프롬프트(systemInstruction), 멀티턴 입력 조립(userMessage), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 형식 오류 값은 null), toJson.
+- ai/TripJson.kt: 시스템 프롬프트(systemInstruction), 멀티턴 입력 조립(userMessage), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 형식 오류 값은 null), toJson. `fixedTimeAnswer`는 출발 시각 질문에 대한 두 고정 선택지 문구를 09:00/00:00으로 변환하고 이전 해석의 다른 조건을 보존한다. Gemma 엔진은 이 결과를 반환한다.
 - androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱만 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
 - 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.
 

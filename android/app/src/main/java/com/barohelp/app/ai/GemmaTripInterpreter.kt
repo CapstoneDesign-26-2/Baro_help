@@ -62,6 +62,9 @@ class GemmaTripInterpreter(
 
     override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
         val loaded = engine.await() ?: return EngineResult.Failure(EngineError.NOT_AVAILABLE)
+        TripJson.fixedTimeAnswer(request)?.let { answer ->
+            return EngineResult.Success(answer)
+        }
         return mutex.withLock {
             val output = try {
                 generate(loaded, TripJson.userMessage(request))

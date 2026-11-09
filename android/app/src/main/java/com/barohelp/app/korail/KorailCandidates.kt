@@ -71,7 +71,9 @@ object KorailCandidates {
                     stationNames(n.text).isNotEmpty()
             }.sortedBy { it.bounds.left }.flatMap { stationNames(it.text) }
             if (stationRow.size != 2) { unknown += index; return@mapIndexedNotNull null }
-            if (stationRow != listOf(c.departureStation, c.arrivalStation)) return@mapIndexedNotNull null
+            if (!stationRow.zip(listOf(c.departureStation, c.arrivalStation)).all { (displayed, wanted) -> stationMatches(wanted, displayed) }) {
+                return@mapIndexedNotNull null
+            }
             val type = when {
                 match.groupValues[1].startsWith("KTX") -> TrainType.KTX
                 match.groupValues[1].contains("청춘") -> TrainType.ITX_CHEONGCHUN
@@ -142,7 +144,8 @@ object KorailCandidates {
     // 줄 분할 차이는 소비부에서 해석하고 원본 OCR과 클릭 영역은 유지한다.
     private fun stationNames(text: String?): List<String> {
         val names = time.replace(text.orEmpty(), " ").trim()
-        return if (names.matches(Regex("[가-힣]+(?:\\s+[가-힣]+)?"))) names.split(Regex("\\s+")) else emptyList()
+        val station = "(?:울산\\(통도사\\)|[가-힣]+)"
+        return if (names.matches(Regex("$station(?:\\s+$station)?"))) names.split(Regex("\\s+")) else emptyList()
     }
 
     private fun instant(date: String, time: String): Long? = runCatching {
