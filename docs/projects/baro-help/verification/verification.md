@@ -319,6 +319,12 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
 - App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.
 
+### 2026-11-09 평가 세트·프롬프트 v4
+
+- 평가 실행: `installDebug`·`installDebugAndroidTest` 뒤 `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`, 결과는 `adb logcat -s BaroEval:I`의 `SUMMARY` 줄. 모델 파일이 없으면 테스트를 건너뛴다(통과로 해석하지 않는다).
+- S25+ 결과(합성 44개): 정답 26/44, 틀린 확정값 11, 빠진 값 9, 실패 0, 예열 후 p50 2.9초·최대 3.9초, PSS 약 2.34GB. 버전별 비교는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- `TripJsonTest` 7개 통과(날짜표 포함), 빌드·Unit·Lint·androidTest APK 성공, 앱 세션 경로(글 요청 → 해석 4.0초 → 목표 확인 → 계획 확인) 재확인.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

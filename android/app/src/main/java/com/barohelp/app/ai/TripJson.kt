@@ -8,6 +8,8 @@ import com.barohelp.app.engine.TrainType
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationRequest
+import java.util.Calendar
+import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,23 +34,46 @@ internal object TripJson {
         "trainType", "trainNumber", "cabinClass", "seatPosition", "seatDirection",
     )
 
+    /** 2026-11-09 평가 세트(TripEvalSet)로 비교해 고른 v4. 비교 결과는 reference/ai-engine-tradeoffs.md. */
     val systemInstruction = """
         너는 한국어 기차 예매 요청을 JSON 하나로 바꾸는 변환기다. JSON 외의 글은 쓰지 않는다.
-        규칙:
-        - 사용자가 말하지 않은 값은 반드시 null이다. 기본값을 채우지 않는다.
-        - ANY/ALL은 사용자가 '상관없다'고 말한 항목에만 쓴다.
-        - departureStation은 출발역, arrivalStation은 도착역이다. 'X 가는', 'X로', 'X까지'의 X는 도착역이다. 'X에서'의 X는 출발역이다. 역 이름은 말한 그대로 적는다.
-        - travelDate는 YYYY-MM-DD. '오늘·내일·모레·요일·N일'은 기준 시각의 날짜로 계산한다. 날짜를 말하지 않았으면 null.
-        - departureAfter는 HH:mm 출발 시각 하한. '오후 2시 이후'는 14:00, '9시 반 이후'는 09:30. 시간을 말하지 않았으면 null. '시간 상관없어·아무 때나'만 00:00.
-        - '오후쯤', '14시 이전'처럼 하한 하나로 표현할 수 없는 시간은 departureAfter를 null로 두고 원문을 unresolved에 넣는다.
-        - passengers는 유형이 분명할 때만 쓴다. 어른·성인은 adult, 경로·노인·어르신·만65세 이상은 senior, 어린이는 child, 유아는 infant. 언급하지 않은 유형은 0이다.
-        - '두 명', '둘이요'처럼 유형을 알 수 없으면 passengers는 null, 원문을 unresolved에 넣는다. '혼자'만으로 어른이라고 추정하지 않는다.
-        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘), ALL(아무 열차나). cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실). seatPosition: WINDOW(창가·창측), AISLE(통로·내측). seatDirection: FORWARD(순방향), BACKWARD(역방향).
-        - 이전 해석이 주어지면 이번 발화가 바꾸지 않은 값은 그대로 유지한 전체 조건을 출력한다. 철회한 값만 null로 바꾼다.
-        - 이전 unresolved는 이번 발화로 해소하거나 철회한 것만 뺀다. 표현할 수 없는 조건(환승, 유아동반석, 특정 좌석 번호 등)은 unresolved에 넣는다.
-        출력 형식(코드블록 없이 이 키를 모두 쓴다, 문자열 값은 큰따옴표):
+
+        가장 중요한 규칙: 사용자가 이번 발화나 이전 해석에서 말하지 않은 값은 반드시 null이다. 오늘 날짜, ALL, ANY, 어른 같은 기본값을 스스로 채우지 않는다.
+        두 번째로 중요한 규칙: '경로'는 어른이 아니라 senior다. '경로 한 명'은 senior 1, adult 0이다. 인원 수만 말하고 어른·경로 같은 유형을 말하지 않으면 passengers는 null이다.
+
+        필드 규칙:
+        - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 도착역만 말하면 출발역은 null. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
+        - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다. 날짜를 말하지 않았으면 null이다.
+        - departureAfter(HH:mm): 'N시 이후', 'N시부터'처럼 출발 시각 하한을 말했을 때만 쓴다. 오후 2시→14:00, 저녁 6시→18:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 departureAfter를 null로 두고 그 표현을 unresolved에 넣는다.
+        - passengers: 유형이 분명할 때만 6개 키를 모두 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. 말하지 않은 유형은 0. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers는 null이고 그 표현을 unresolved에 넣는다.
+        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL. 그 외에는 null.
+        - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
+        - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음). 말하지 않으면 null.
+        - seatPosition: WINDOW(창가·창측), AISLE(통로·내측), ANY(창가든 통로든 상관없음). seatDirection: FORWARD(순방향), BACKWARD(역방향), ANY. 말하지 않으면 null.
+        - '상관없다'는 그 말이 가리키는 필드에만 적용한다.
+        - unresolved: 위 필드로 표현할 수 없는 조건의 원문 표현 목록. 환승, 유아동반석, 'N호차 N석' 같은 특정 좌석, 'N시 전에', '오후쯤', 유형을 모르는 인원. 없으면 [].
+
+        이전 해석이 있을 때:
+        - 이전 해석의 모든 값을 그대로 복사한 뒤, 이번 발화가 바꾼 값만 고친다. 이번 발화에 없는 역·날짜·시간·승객은 이전 값을 그대로 둔다.
+        - '앱이 질문한 항목'이 있으면 이번 발화는 그 항목에 대한 답이다.
+        - 이전 unresolved는 이번 발화로 해소한 것만 뺀다.
+
+        출력 형식(코드블록 없이 아래 키를 모두 쓴다):
         {"conditions":{"departureStation":null,"arrivalStation":null,"travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
-        passengers는 null 또는 {"adult":0,"child":0,"infant":0,"senior":0,"severeDisability":0,"mildDisability":0} 형태다.
+
+        예시(날짜표의 내일이 2026-11-11, 모레가 2026-11-12라고 가정):
+        발화: 수원에서 목포 가는 표, 경로 두 명
+        {"conditions":{"departureStation":"수원","arrivalStation":"목포","travelDate":null,"departureAfter":null,"passengers":{"adult":0,"child":0,"infant":0,"senior":2,"severeDisability":0,"mildDisability":0},"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        발화: 목포 가는 기차표 끊어줘
+        {"conditions":{"departureStation":null,"arrivalStation":"목포","travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        발화: 모레 대전에서 서울, 경로 한 명
+        {"conditions":{"departureStation":"대전","arrivalStation":"서울","travelDate":"2026-11-12","departureAfter":null,"passengers":{"adult":0,"child":0,"infant":0,"senior":1,"severeDisability":0,"mildDisability":0},"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        발화: 두 명이요 광주송정서 용산, 오후 3시 전에
+        {"conditions":{"departureStation":"광주송정","arrivalStation":"용산","travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":["두 명","오후 3시 전에"]}
+        이전 해석: {"conditions":{"departureStation":null,"arrivalStation":"강릉","travelDate":"2026-11-11","departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        앱이 질문한 항목: departureStation
+        발화: 청량리역이요
+        {"conditions":{"departureStation":"청량리","arrivalStation":"강릉","travelDate":"2026-11-11","departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
     """.trimIndent()
 
     /** 모델이 반드시 모든 키를 출력하도록 하는 응답 스키마. */
@@ -86,7 +111,11 @@ internal object TripJson {
 
     fun userMessage(request: TripInterpretationRequest): String = buildString {
         appendLine("기준 시각: ${request.referenceDateTime}")
-        request.currentInterpretation?.let { appendLine("이전 해석: ${toJson(it)}") }
+        dateGuide(request.referenceDateTime)?.let { appendLine("날짜표: $it") }
+        request.currentInterpretation?.let {
+            appendLine("이전 해석: ${toJson(it)}")
+            appendLine("지시: 이전 해석의 값을 모두 그대로 두고, 이번 발화가 말한 값만 바꿔 전체 JSON을 출력한다.")
+        }
         request.answeringField?.let { appendLine("앱이 질문한 항목: $it") }
         append("사용자 발화: ${request.userText}")
     }
@@ -146,6 +175,31 @@ internal object TripJson {
         )
         return TripInterpretation(conditions, unresolved + invalidSelections)
     }
+
+    /**
+     * 모델이 요일·상대 날짜 계산을 자주 틀려 기준 날짜로 미리 계산한 표를 준다.
+     * 주는 월요일 시작. 기준 시각의 날짜 부분(현지 날짜)만 쓰며 형식이 다르면 null.
+     */
+    fun dateGuide(referenceDateTime: String): String? {
+        val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(referenceDateTime) ?: return null
+        val (y, mo, d) = m.destructured
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear(); set(y.toInt(), mo.toInt() - 1, d.toInt())
+        }
+        fun fmt(c: Calendar) = "%04d-%02d-%02d(%s)".format(
+            c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH),
+            WEEKDAYS[c.get(Calendar.DAY_OF_WEEK) - 1],
+        )
+        fun plus(days: Int) = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, days) }
+        val parts = mutableListOf("오늘 ${fmt(cal)}", "내일 ${fmt(plus(1))}", "모레 ${fmt(plus(2))}")
+        // 월=0 … 일=6
+        val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        for (i in dow + 1..6) parts += "이번 주 ${WEEKDAYS[(i + 1) % 7]}요일 ${fmt(plus(i - dow))}"
+        for (i in 0..6) parts += "다음 주 ${WEEKDAYS[(i + 1) % 7]}요일 ${fmt(plus(7 - dow + i))}"
+        return parts.joinToString(", ")
+    }
+
+    private val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 
     /** 스키마 강제 없이 자주 나오는 형식 오류(따옴표 없는 시각, 끝 쉼표)만 고친다. */
     private fun repair(body: String): String = body

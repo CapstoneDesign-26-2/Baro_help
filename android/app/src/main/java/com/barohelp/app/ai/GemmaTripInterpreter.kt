@@ -44,6 +44,8 @@ class GemmaTripInterpreter(
     /** 강제하면 형식은 안정되지만 S25+에서 요청당 7~13초가 걸려 앱 해석 제한 8초를 넘는다(트레이드오프 문서 E). */
     private val useResponseFormat: Boolean = false,
     private val maxOutputTokens: Int = 256,
+    /** 평가에서 프롬프트를 바꿔 비교할 때만 지정한다. */
+    private val systemInstruction: String = TripJson.systemInstruction,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -106,7 +108,7 @@ class GemmaTripInterpreter(
         val startedAt = SystemClock.elapsedRealtime()
         val conversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(TripJson.systemInstruction),
+                systemInstruction = Contents.of(systemInstruction),
                 samplerConfig = SamplerConfig(1, 1.0, 0.0, 0),
                 enableResponseFormat = useResponseFormat,
             ),
@@ -161,6 +163,6 @@ class GemmaTripInterpreter(
 
     private companion object {
         const val TAG = "GemmaTripInterpreter"
-        const val MAX_TOKENS = 2048
+        const val MAX_TOKENS = 4096
     }
 }
