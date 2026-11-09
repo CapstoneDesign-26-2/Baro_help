@@ -49,3 +49,8 @@ node --test .agents/hooks/*.test.mjs
 ```
 
 하네스에는 Git과 Node.js 18+가 필요하다. 제품 런타임에 Node.js 사용을 강제하지 않는다.
+
+### Whisper 음성 인식 개발 빌드
+
+`android/`에서 `gradlew.bat :app:assembleDebug "-PwhisperCppDir=<whisper.cpp 절대 경로>"`를 실행한다.
+소스·모델 준비 및 앱 배치는 [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md#whisper-음성-인식-개발-빌드)를 따른다.

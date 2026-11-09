@@ -88,3 +88,10 @@
 | `android/app/src/debug/`, `release/`, 테스트 | 이 코드맵, 엣지맵, 검증 지침 |
 | `korail/`, `AppComponentsFactory.kt`, `OcrFrameMapping.kt` | 엔진 전달 안내, AI/OCR·음성 연결 안내, 개요·기술 방향·아키텍처·이 코드맵·엣지맵·검증 지침 |
 | `diagnostics/`, `debug/.../dev/DiagnosticFileWriter.kt`, `DiagnosticHud.kt` | 진단 안내(`guide/diagnostics.md`), 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
+
+## Whisper 음성 인식
+
+- `main/.../speech/WhisperSpeechRecognitionEngine.kt`는 `SpeechRecognitionEngine`을 구현한다. `main/cpp/whisper_jni.cpp`는 CPU 한국어 추론을 호출한다.
+- `debug/.../AppComponentsFactory.kt`가 앱 내부 모델 유무에 따라 STT와 마이크 필요 여부를 결정한다. Release 주입은 그대로다.
+- `HelpSessionController.finishVoice`와 `HelpSessionState.Listening.isFinishing`은 녹음 종료 중복 요청을 막고 `HelpPanel`은 처리 상태와 취소를 표시한다.
+- 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.

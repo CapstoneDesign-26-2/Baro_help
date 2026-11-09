@@ -74,3 +74,10 @@
 
 
 2026-11-08 읽기 재시도 보완: 앱은 빈 결과·일시 인식/캡처 실패를 제한된 횟수와 시간으로 다시 읽고 NOT_AVAILABLE는 반복하지 않는다. OcrEngine/OcrRequest/OcrResult 계약은 변경하지 않았다. 재시도는 앱이 새 캡처로 호출하며 클릭·예매 재실행과 구분한다. 기본 시간·횟수와 실기기 검증 한계는 [연결 안내](engine-handoff.md)를 따른다.
+
+## Whisper 음성 인식 개발 빌드
+
+- whisper.cpp 리비전 `d1be6fde11ac6e0407606b4e42fe72d34add8037`, NDK 25.2.9519653, CMake 3.22.1과 다국어 `ggml-base.bin`을 준비한다. `-PwhisperCppDir=<소스 절대 경로>`로 arm64-v8a 네이티브 빌드를 선택한다.
+- Debug 설치 후 모델을 앱 내부에 복사한다. 예: `adb push ggml-base.bin /data/local/tmp/ggml-base.bin`, `adb shell "run-as com.barohelp.app cp /data/local/tmp/ggml-base.bin files/ggml-base.bin"`, `adb shell rm /data/local/tmp/ggml-base.bin`. 앱을 완전히 종료하고 다시 시작한다.
+- 파일이 있으면 앱의 마이크 권한 절차를 사용해 Whisper로 인식한다. 모델 없이 실행하면 대체 STT를 사용한다. 모델은 APK에 포함하지 않는다. Release 팩토리에는 연결하지 않는다.
+- ‘다 말했어요’ 이후 음성 처리 중에도 취소할 수 있다. 취소하면 늦은 확정문은 버리고, 새 요청은 이전 네이티브 계산이 끝날 때까지 기다린다. 음성을 파일로 저장하거나 외부로 전송하지 않는다.

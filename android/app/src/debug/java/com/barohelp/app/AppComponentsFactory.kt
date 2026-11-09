@@ -16,10 +16,12 @@ import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.barohelp.app.speech.WhisperSpeechRecognitionEngine
 import java.io.File
 
-/** 개발 빌드는 대체 엔진과 팀 소유 테스트 화면만 도움 대상으로 사용한다. */
+/** 개발 빌드는 앱 내부 모델을 배치하면 Whisper 음성 인식을 사용한다. */
 fun createAppComponents(context: Context): AppComponents {
+    val model = File(context.filesDir, "ggml-base.bin")
     val scenario = MutableStateFlow(DevScenario.SUCCESS)
     val korail = KorailFlowRules(diagnostic = { android.util.Log.d("BaroKorail", it) })
     // 앱 내부 저장소에만 쓴다. 확인: adb exec-out run-as com.barohelp.app ls files/diagnostics
@@ -29,7 +31,8 @@ fun createAppComponents(context: Context): AppComponents {
         onIoFailure = { code -> android.util.Log.w("BaroDiag", code) },
     )
     return AppComponents(
-        speech = FakeSpeechRecognitionEngine(scenario),
+        speech = if (model.isFile) WhisperSpeechRecognitionEngine(model)
+        else FakeSpeechRecognitionEngine(scenario),
         rules = object : HelpFlowRules {
             override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
                 if (observation.packageName == TEST_TARGET_PACKAGE) TestTargetRules.nextStep(conditions, observation)
@@ -43,7 +46,7 @@ fun createAppComponents(context: Context): AppComponents {
         tripInterpreter = FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
         ocr = FakeOcrEngine(scenario),
         speechOutput = FakeSpeechOutputEngine(scenario),
-        speechRequiresMicrophone = false,
+        speechRequiresMicrophone = model.isFile,
         targets = setOf(TEST_TARGET_PACKAGE, KorailFlowRules.PACKAGE),
         diagnosticSink = diagnostics,
         engineKind = ENGINE_KIND,

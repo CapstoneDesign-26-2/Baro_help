@@ -116,3 +116,8 @@
 - 2026-11-09 F29: 코레일톡 달력에서 연월·요청 날짜·월 이동·선택 완료·시각 목록 스크롤 대상이 안 보이면 지원 불가로 끝내지 않고 다시 읽는다(전환 예산 15초). 달력이 닫히는 중의 불완전 관찰 때문에 즉시 종료되는 것을 막는다. 노드 수 임계값은 쓰지 않았다. 실제로 고를 수 없는 날짜는 15초 뒤 복구 대기(SCREEN_UNSTABLE)로 가며 원인 코드 `DATE_UNAVAILABLE`은 로그에 남는다.
 - 2026-11-09 실기기: 우리 안내 카드(터치를 받는 접근성 오버레이)가 코레일톡 인원 창 ‘선택 완료’를 덮자, 안드로이드가 그 항목을 ‘안 보임’으로 보고해 앱이 버튼을 찾지 못하고 `SCROLL_TARGET_MISSING`으로 끝났다. 게이트웨이는 `OverlayController.ownWindowBounds`(카드·B 영역)에 겹쳐 안 보임이 된 화면 안 항목을 관찰에 포함한다. 화면 밖 스크롤 항목은 계속 제외한다. 그 대상을 안내할 때 카드는 대상 반대쪽에 놓인다. 인원 적용 버튼·스크롤 대상이 모두 없으면 지원 불가 대신 다시 읽는다.
 - 2026-11-09 즉시 종료 지점 점검: `KorailFlowRules`의 읽기 문제(`TARGET_MISSING`·`SCROLL_TARGET_MISSING`·`PASSENGER_COUNT_UNREADABLE`·`SEAT_COUNT_UNKNOWN`·`CAR_UNKNOWN`·`BOOKING_DISABLED`)는 `missing()`으로 다시 읽는다(전환 15초 뒤 복구 대기). 다시 읽기는 조작을 보내지 않는다. 안전·지원 판단(`OTHER_APP`·`CONDITIONS_INVALID`·`COMPLETE_NOT_THIS_SESSION`·`LOGIN_BEFORE_BOOKING`·`SORT_UNVERIFIED`·`OCR_NOT_AVAILABLE`·`TRAIN_*`·`CABIN_UNKNOWN`·`SEATMAP_UNVERIFIED`·`BOOKING_RESULT_UNKNOWN`·`PASSENGER_MISMATCH`·`SEAT_MISMATCH`)은 즉시 멈춘다. 결과 목록·호차 탐색의 스크롤 대상 없음은 기존대로 조건 재확인으로 이어진다.
+
+### Whisper 개발 연결
+
+- 앱이 모델 파일 배치와 마이크 권한을 관리한다. 엔진이 녹음 버퍼와 네이티브 계산을 관리한다. 음성 원문을 진단에 추가하지 않는다.
+- ‘다 말했어요’ 이후에도 취소는 같은 세션 입력 상태로 복귀한다. 이미 시작한 추론의 늦은 결과는 버리며 다음 인식과 추론을 겹치지 않는다.

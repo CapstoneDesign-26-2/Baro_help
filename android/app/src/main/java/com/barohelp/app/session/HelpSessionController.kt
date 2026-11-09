@@ -190,7 +190,11 @@ class HelpSessionController(
     }
 
     fun finishVoice() {
-        if (_state.value is HelpSessionState.Listening) recognition?.finishSpeaking()
+        val listening = _state.value as? HelpSessionState.Listening ?: return
+        val current = recognition ?: return
+        if (listening.isFinishing) return
+        _state.value = listening.copy(isFinishing = true)
+        current.finishSpeaking()
     }
 
     fun cancelVoice() {
@@ -278,7 +282,10 @@ class HelpSessionController(
             started.events.firstOrNull { event ->
                 currentCoroutineContext().ensureActive()
                 // 중간 인식문 갱신은 전이가 아니므로 진단 이벤트를 남기지 않는다(글자도 기록하지 않음).
-                if (event is SpeechEvent.Partial) _state.value = HelpSessionState.Listening(event.text)
+                if (event is SpeechEvent.Partial) {
+                    val listening = _state.value as? HelpSessionState.Listening
+                    if (listening != null && !listening.isFinishing) _state.value = listening.copy(partialText = event.text)
+                }
                 event !is SpeechEvent.Partial
             }
         }
