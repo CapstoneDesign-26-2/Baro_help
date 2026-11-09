@@ -105,6 +105,12 @@ class OverlayController(
         card?.bindHud(text)
     }
 
+    /** 터치를 받는 우리 창(안내 카드·B)의 화면 영역. 게이트웨이가 이 영역에 가려진 대상 앱 항목을 구분한다. */
+    fun ownWindowBounds(): List<ScreenBounds> = listOfNotNull(cardFrame, helpButton).filter { it.isAttachedToWindow && it.width > 0 }.map { view ->
+        val location = IntArray(2).also(view::getLocationOnScreen)
+        ScreenBounds(location[0], location[1], location[0] + view.width, location[1] + view.height)
+    }
+
     /** API 30~33의 디스플레이 캡처 동안만 우리 창을 숨기고 같은 상태로 복원한다. */
     fun setCaptureHidden(hidden: Boolean) {
         captureHidden = hidden

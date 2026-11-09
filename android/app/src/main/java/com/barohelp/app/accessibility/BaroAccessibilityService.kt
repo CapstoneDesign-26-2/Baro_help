@@ -49,7 +49,7 @@ class BaroAccessibilityService : AccessibilityService() {
             onResumeTapped = session::resumeRecovery,
         )
         overlay = controller
-        container.screenGateway.bind(this, controller::setCaptureHidden)
+        container.screenGateway.bind(this, controller::setCaptureHidden, controller::ownWindowBounds)
 
         val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = serviceScope

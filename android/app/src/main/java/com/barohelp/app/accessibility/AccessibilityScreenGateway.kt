@@ -65,6 +65,8 @@ class AccessibilityScreenGateway(
     private var capturedAt = 0L
     private var lastDiagnostic: String? = null
     private var setCaptureHidden: (Boolean) -> Unit = {}
+    /** 우리 오버레이(안내 카드·B)의 화면 영역. 이 영역에 가려져 ‘안 보임’으로 보고된 대상 앱 항목을 구분한다. */
+    private var ownOverlayBounds: () -> List<ScreenBounds> = { emptyList() }
     private var visualVersion = -1L
     private var visualDigest: ByteArray? = null
     private val captureMutex = Mutex()
@@ -75,9 +77,14 @@ class AccessibilityScreenGateway(
     /** 마지막 캡처 실패의 오류 코드. 반복해도 해결되지 않는 거부(보안 창·권한 없음)를 구분한다. */
     private var lastCaptureError: Int? = null
 
-    fun bind(service: AccessibilityService, setCaptureHidden: (Boolean) -> Unit = {}) {
+    fun bind(
+        service: AccessibilityService,
+        setCaptureHidden: (Boolean) -> Unit = {},
+        ownOverlayBounds: () -> List<ScreenBounds> = { emptyList() },
+    ) {
         this.service = service
         this.setCaptureHidden = setCaptureHidden
+        this.ownOverlayBounds = ownOverlayBounds
         _connected.value = true
         diagnostics?.event("service.bind")
     }
@@ -85,6 +92,7 @@ class AccessibilityScreenGateway(
     fun unbind() {
         service = null
         setCaptureHidden = {}
+        ownOverlayBounds = { emptyList() }
         _observation.value = null
         cachedOcr = null
         _connected.value = false
@@ -454,6 +462,7 @@ class AccessibilityScreenGateway(
         val pending = ArrayDeque<Triple<AccessibilityNodeInfo, AccessibilityNodeInfo?, AccessibilityNodeInfo?>>()
         pending.addLast(Triple(root, null, null))
         var count = 0
+        val overlays = ownOverlayBounds()
         while (pending.isNotEmpty() && count < MAX_NODES) {
             val (node, inheritedOwner, inheritedSelection) = pending.removeFirst()
             count++
@@ -461,12 +470,26 @@ class AccessibilityScreenGateway(
             if (!node.refresh()) continue
             val owner = if (node.isClickable) node else inheritedOwner
             val selection = if (node.isCheckable || node.isSelected) node else inheritedSelection
-            if (node.isVisibleToUser) visit(node, owner, selection)
+            if (node.isVisibleToUser || coveredOnlyByOwnOverlay(node, overlays)) visit(node, owner, selection)
             for (index in 0 until node.childCount) {
                 node.getChild(index)?.let { pending.addLast(Triple(it, owner, selection)) }
             }
         }
         return pending.isNotEmpty()
+    }
+
+    /**
+     * 안드로이드는 위에 뜬 창에 가려진 항목을 ‘사용자에게 안 보임’으로 보고한다. 우리 안내 카드가 대상 앱 버튼을
+     * 덮어 앱이 스스로 버튼을 못 찾는 일을 막는다(2026-11-09 실기기: 인원 창 ‘선택 완료’). 화면 밖으로 스크롤돼
+     * 안 보이는 항목은 우리 오버레이 영역과 겹치지 않으므로 계속 제외한다.
+     */
+    private fun coveredOnlyByOwnOverlay(node: AccessibilityNodeInfo, overlays: List<ScreenBounds>): Boolean {
+        if (overlays.isEmpty()) return false
+        val rect = Rect().also(node::getBoundsInScreen)
+        if (rect.isEmpty) return false
+        val metrics = service?.resources?.displayMetrics ?: return false
+        if (rect.left < 0 || rect.top < 0 || rect.right > metrics.widthPixels || rect.bottom > metrics.heightPixels) return false
+        return overlays.any { o -> rect.left < o.right && o.left < rect.right && rect.top < o.bottom && o.top < rect.bottom }
     }
 
     private companion object {

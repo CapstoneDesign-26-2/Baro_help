@@ -40,6 +40,21 @@ class KorailFlowRulesTest {
         assertEquals("선택 완료", (rules.step(c, both) as RuleDecision.Next).step.target.label)
         assertEquals("09:30", c.departureAfter)
     }
+    @Test fun `F29 달력이 닫히는 중 일부 항목만 보이면 지원 불가로 끝내지 않고 다시 읽는다`() {
+        val rules = KorailFlowRules { now }
+        val closing = listOf(
+            screen("가는날 선택") to "CALENDAR_MONTH_UNKNOWN",
+            screen("가는날 선택", "2026년 11월") to "DATE_UNAVAILABLE",
+            screen("가는날 선택", "2026년 10월") to "TARGET_MISSING",
+        )
+        for ((o, code) in closing) assertEquals(code, (rules.step(c, o) as RuleDecision.Unrecognized).code)
+        val dayAndHour = screen("가는날 선택", "2026년 11월", "11월 7일 (토)", "9시").let { s ->
+            s.copy(nodes = s.nodes.map { if (it.text == "11월 7일 (토)" || it.text == "9시") it.copy(checked = true) else it })
+        }
+        assertEquals("TARGET_MISSING", (rules.step(c, dayAndHour) as RuleDecision.Unrecognized).code)
+        // 같은 달력이 다 보이면 기존 판단 그대로 진행한다.
+        assertEquals("선택 완료", (rules.step(c, dayAndHour.copy(nodes = dayAndHour.nodes + screen("", "", "", "", "선택 완료").nodes.last())) as RuleDecision.Next).step.target.label)
+    }
     @Test fun `새 세션에서 기존 결과나 선택 패널을 완료로 재사용하지 않는다`() {
         val rules = KorailFlowRules { now }
         assertEquals("수정", (rules.step(c, screen("출발 빠른 순", "가는날", "수정")) as RuleDecision.Next).step.target.label)
@@ -82,6 +97,18 @@ class KorailFlowRulesTest {
         assertTrue(apply.expected.isMetBy(screen("인원, 어른 1명, 버튼")))
         rules.reset()
         assertTrue(rules.step(c, screen("인원 선택", "선택 완료")) is RuleDecision.Unsupported)
+    }
+    @Test fun `인원이 맞았는데 적용 버튼과 스크롤 대상이 모두 안 보이면 끝내지 않고 다시 읽는다`() {
+        val rules = KorailFlowRules { now }
+        val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
+        val people = screen("인원 선택").copy(nodes = screen("인원 선택").nodes + names.flatMapIndexed { i, name ->
+            val y = 100 + i * 100
+            listOf(
+                ObservedNode("$name 인원증가", null, true, true, ScreenBounds(180, y, 210, y + 30)),
+                ObservedNode(if (name == "어른") "1" else "0", null, false, true, ScreenBounds(140, y, 170, y + 30)),
+            )
+        }, windowBounds = ScreenBounds(0, 0, 300, 800))
+        assertEquals("SCROLL_TARGET_MISSING", (rules.step(c, people) as RuleDecision.Unrecognized).code)
     }
     @Test fun `안내 제안만으로 옵션 탭을 앞당기지 않고 실제 전환 전에는 같은 안내를 유지한다`() {
         val rules = KorailFlowRules { now }

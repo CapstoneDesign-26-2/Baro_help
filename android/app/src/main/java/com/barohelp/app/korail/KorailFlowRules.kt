@@ -179,23 +179,28 @@ class KorailFlowRules(
         return step(input, "$wanted 역 검색", { n -> node(n, ::stationItem) != null }, ScreenAction.SetText(wanted))
     }
 
+    /**
+     * 달력이 닫히거나 열리는 중에는 일부 항목만 보일 수 있다(F29, 2026-11-09 실기기).
+     * 필요한 항목이 안 보이면 지원 불가로 끝내지 않고 다시 읽는다. 성공 경로의 판단은 바꾸지 않는다.
+     */
     private fun date(c: TripConditions, o: ScreenObservation): RuleDecision {
+        fun partial(d: RuleDecision) = if (d is RuleDecision.Unsupported) RuleDecision.Unrecognized(d.reason, d.code) else d
         val parts = c.travelDate!!.split('-').map(String::toInt)
         val month = labels(o).mapNotNull { Regex("^(\\d{4})년 (\\d{1,2})월$").matchEntire(it) }.firstOrNull()
-            ?: return unsupported("달력의 연월을 확인할 수 없어요.", "CALENDAR_MONTH_UNKNOWN")
+            ?: return RuleDecision.Unrecognized("달력의 연월을 확인할 수 없어요.", "CALENDAR_MONTH_UNKNOWN")
         val showing = month.groupValues[1].toInt() * 12 + month.groupValues[2].toInt()
         val wanted = parts[0] * 12 + parts[1]
-        if (showing != wanted) return click(o, if (showing < wanted) "다음달" else "이전달", "출발 월 선택", { n -> labels(n).any { it != month.value && Regex("^\\d{4}년 \\d{1,2}월$").matches(it) } })
+        if (showing != wanted) return partial(click(o, if (showing < wanted) "다음달" else "이전달", "출발 월 선택", { n -> labels(n).any { it != month.value && Regex("^\\d{4}년 \\d{1,2}월$").matches(it) } }))
         val day = node(o) { it.label().startsWith("${parts[1]}월 ${parts[2]}일 (") }
-            ?: return unsupported("선택할 수 있는 출발 날짜가 없어요.", "DATE_UNAVAILABLE")
+            ?: return RuleDecision.Unrecognized("선택할 수 있는 출발 날짜가 없어요.", "DATE_UNAVAILABLE")
         if (!day.checked) return step(day, "출발 날짜 선택", { n -> node(n) { it.label() == day.label() }?.checked == true })
         val hour = TripConditionPolicy.queryTime(c, nowMillis())!!.queryHour
         val time = node(o) { it.label() == "${hour}시" }
-        if (time == null) return scroll(o, "시간 목록에서 ${hour}시 찾기", hour >= 12, horizontal = true)
+        if (time == null) return partial(scroll(o, "시간 목록에서 ${hour}시 찾기", hour >= 12, horizontal = true))
         fun selected(n: ScreenObservation): Boolean = node(n) { it.label() == "${hour}시" }?.checked == true &&
             labels(n).filter { Regex("^\\d{2}:\\d{2}$").matches(it) }.all { it == "%02d:00".format(hour) }
         if (!selected(o)) return step(time, "${hour}시 이후로 조회", ::selected)
-        return click(o, "선택 완료", "날짜와 시간 적용", { n -> !n.hasText("가는날 선택") && labels(n).any { dateMatches(it, c) } })
+        return partial(click(o, "선택 완료", "날짜와 시간 적용", { n -> !n.hasText("가는날 선택") && labels(n).any { dateMatches(it, c) } }))
     }
 
     private fun passengers(counts: PassengerCounts, o: ScreenObservation): RuleDecision {
@@ -220,7 +225,10 @@ class KorailFlowRules(
     }
 
     private fun applyPassengers(wanted: Map<String, Int>, o: ScreenObservation): RuleDecision {
-        if (node(o) { it.label() == "선택 완료" } == null) return scroll(o, "인원 선택 완료 버튼 찾기", true)
+        // 적용 버튼도 스크롤 대상도 안 보이면 전환·가림 중일 수 있으므로 끝내지 않고 다시 읽는다.
+        if (node(o) { it.label() == "선택 완료" } == null) return scroll(o, "인원 선택 완료 버튼 찾기", true).let {
+            if (it is RuleDecision.Unsupported) RuleDecision.Unrecognized(it.reason, it.code) else it
+        }
         return click(o, "선택 완료", "승객 구성 적용", { n -> !n.hasText("인원 선택") && labels(n).any { it.startsWith("인원,") && readCounts(it) == wanted } })
     }
 
