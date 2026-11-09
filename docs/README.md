@@ -18,6 +18,7 @@
 | (과거 계획) 에뮬레이터 우선 본 앱 뼈대·핵심 기능 연결 구조 | [본 앱 뼈대 구현 계획](plan/android-app-skeleton.md) |
 | 유사 서비스·공개 소스의 기술 선택 근거와 비교 실험 | [Android 기술 스택 사례 분석](projects/baro-help/reference/android-stack-research.md) |
 | OCR 엔진 선택 근거(코레일톡 실측) | [한국어 OCR 비교](projects/baro-help/reference/korean-ocr-benchmark.md) |
+| STT 발화 범위 평가·반복 오류·AI/앱 통합 점검 인계 | [한국어 STT 평가 인계](projects/baro-help/reference/korean-stt-evaluation-handoff.md) |
 | AI 담당 1차 입력·출력 제안 계약 | [AI 연결 안내](projects/baro-help/guide/ai-integration.md) |
 | OCR·STT·TTS 담당 1차 제안 계약 | [OCR·음성 연결 안내](projects/baro-help/guide/ocr-speech-integration.md) |
 | 요청 해석 계약을 사용하는 조건 수집·앱 규칙 세션 구현 범위 | [조건 수집 세션 계획](plan/trip-condition-session.md) |
