@@ -39,8 +39,8 @@ import kotlinx.coroutines.sync.withLock
 class GemmaTripInterpreter(
     private val modelPath: String,
     private val cacheDir: String?,
-    /** 강제하면 형식이 안정되는 대신 S25+에서 요청당 7~13초가 걸린다(트레이드오프 문서 E). */
-    private val useResponseFormat: Boolean = true,
+    /** 강제하면 형식은 안정되지만 S25+에서 요청당 7~13초가 걸려 앱 해석 제한 8초를 넘는다(트레이드오프 문서 E). */
+    private val useResponseFormat: Boolean = false,
     private val maxOutputTokens: Int = 256,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
