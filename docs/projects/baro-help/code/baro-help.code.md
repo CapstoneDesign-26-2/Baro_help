@@ -77,3 +77,12 @@
 | `android/app/src/main/` Activity·UI·manifest·리소스 | 개요, 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
 | `session/`, `accessibility/`, `overlay/`, `engine/` | 기술 방향, 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 | `android/app/src/debug/`, `release/`, 테스트 | 이 코드맵, 엣지맵, 검증 지침 |
+
+## Whisper 로컬 엔진
+
+- `main/.../speech/WhisperSpeechRecognitionEngine.kt`: 단발 녹음과 Whisper 결과·실패를 기존 STT 이벤트로 전달.
+- `main/cpp/CMakeLists.txt`, `whisper_jni.cpp`: 선택형 arm64-v8a 빌드와 한국어 CPU 추론.
+
+| 변경 경로 | 갱신 문서 |
+|---|---|
+| `speech/`, `main/cpp/` | OCR·음성 연결 안내, 이 코드맵, 엣지맵, 검증 지침 |

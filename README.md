@@ -49,3 +49,5 @@ node --test .agents/hooks/*.test.mjs
 ```
 
 하네스에는 Git과 Node.js 18+가 필요하다. 제품 런타임에 Node.js 사용을 강제하지 않는다.
+
+Whisper base 로컬 엔진의 선택형 빌드와 모델 준비 절차는 [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md)를 따른다.

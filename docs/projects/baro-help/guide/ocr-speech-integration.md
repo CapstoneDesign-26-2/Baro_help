@@ -67,3 +67,11 @@
 공통 `EngineError`는 `NOT_AVAILABLE`(사용 불가), `TIMEOUT`(시간 초과), `FAILED`(처리 실패)를 사용하고 코루틴 취소를 실패값으로 바꾸지 않는다. 엔진 구현과 의존성·준비 조건, 입출력 예시, 실기기 확인 결과를 전달한다. 앱 쪽 계약 반영과 연결은 앱 담당이 한다.
 
 [OCR 비교](../reference/korean-ocr-benchmark.md)·[기존 TTS 구현 기록](https://github.com/CapstoneDesign-26-2/gemma4/blob/main/docs/voice-guidance-guide.md)은 참고 자료다. 검증은 [검증 지침](../verification/verification.md)을 따르고 성능 기준 기기는 S23이다. 원본 화면·음성의 무단 저장·전송은 하지 않으며, 외부 처리가 필요한 엔진은 적용 전에 앱 담당에게 알린다.
+
+### Whisper base 로컬 엔진
+
+`WhisperSpeechRecognitionEngine(model: File)`에 앱이 읽을 수 있는 다국어 `ggml-base.bin`을 전달한다. 실험과 같은 소스 리비전 `d1be6fde11ac6e0407606b4e42fe72d34add8037`을 준비하고 `android/`에서 `./gradlew :app:assembleDebug -PwhisperCppDir=<소스_절대_경로>`를 실행한다. 네이티브 빌드는 arm64-v8a, NDK 25.2.9519653, CMake 3.22.1을 사용한다. 소스와 모델은 로컬에 보관하며 모델은 APK에 자동으로 포함하지 않는다.
+
+앱 담당이 마이크 권한을 확보한 뒤 기존 계약으로 엔진을 연결한다. 수집을 시작하면 최대 30초 분량을 메모리에 녹음한다. ‘다 말했어요’ 또는 녹음 한도에 도달하면 마이크를 해제하고 CPU에서 한국어를 추론한다. 모델이나 런타임이 없으면 `NOT_AVAILABLE`을 반환한다. 샘플이 없거나 0으로만 채워졌거나 확정문이 비면 `FAILED`를 반환한다. 실제 환경의 무음 판정은 실기기에서 확인해야 한다.
+
+녹음 중 취소하면 마이크를 해제한다. 네이티브 추론 중 취소하면 계산이 끝난 뒤 컨텍스트를 해제하고 결과를 폐기한다. 같은 엔진에서 실행 중인 요청과 새 요청을 겹치지 않는다. 앱 권한·빌드별 주입은 앱 담당의 연결 단계다.

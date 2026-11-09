@@ -90,3 +90,11 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 미검증: 외부 앱, S23 등 실기기, API 23~35·37, 화면 잠금 중 동작, 프로세스 강제 종료 후 복구, 글자 확대, TalkBack 병행, 개발 시나리오 선택 조작, 시스템 설정 UI로 서비스 켜기(접근성 설정 화면 진입 포함), 대용량 화면의 주기 읽기 비용, 대체 엔진 시간 초과의 기기 확인(Unit만), 가로 화면의 카드 배치 품질, 키보드가 올라온 패널 배치, 시각 비교는 프로토타입 소스와 캡처 대조이며 픽셀 단위 일치가 아니다.
 
 실제 음성·OCR·AI의 성능은 후속 작업에서 지원 기기로 검증한다. 실행하지 않은 계층은 사유와 함께 미검증으로 남긴다. 프로토타입 시연이나 과거 실험 결과를 제품 APK 검증으로 기록하지 않는다.
+
+### Whisper STT 엔진 검증
+
+- Windows Android NDK 25.2.9519653, CMake 3.22.1, arm64-v8a, API 23 Release에서 `cmake --build artifacts/whisper-native-check --target baro_whisper --parallel 4` 성공. 네이티브 라이브러리 링크 결과이며 앱 동작 검증과 구분한다.
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug -PwhisperCppDir=<소스>`는 로컬 loopback 연결 오류로 시작 단계에서 중단됐다. Kotlin 컴파일, Unit, APK, Lint는 확인 필요.
+- 실기기에서 앱 연결 후 한국어 확정, 빈 결과와 모델 누락, 녹음·추론 중 취소, 이후 새 요청을 확인한다. 실제 발화는 로그·저장소에 남기지 않는다.
+
+후속 사용자 PowerShell 실행에서 앱 검증 명령이 성공했다. 로컬 XML로 기존 Unit 40개 실패·오류 0, Lint 오류 0·경고 12를 확인했다. Debug 및 unsigned Release APK 모두 `lib/arm64-v8a/libbaro_whisper.so`를 포함한다. 빌드별 엔진 주입과 마이크 권한을 연결한 뒤 실기기에서 실제 발화와 취소를 검증해야 한다.
