@@ -318,3 +318,10 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - JBR 25 / SDK 36에서 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 133개 통과, 실패/오류/생략 0. Lint 오류 0·경고 16개·힌트 2개.
 - API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
 - App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.
+
+### 2026-11-09 앱 완전 종료 버튼
+
+- Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug` 성공, Lint 오류 0·경고 16개·힌트 2개. `git diff --check` 통과.
+- App(E2E)/API 36 로컬 에뮬레이터: debug APK를 설치하고 접근성 서비스를 켠 뒤 시작 화면의 ‘앱 완전히 종료’를 선택했다. 취소는 Activity와 서비스를 유지했다. 종료 확인은 접근성 Enabled/Bound services를 비우고 B 접근성 창과 MainActivity 작업을 제거했다. 같은 프로세스 PID가 잠시 남았지만 재실행은 Idle 초기 화면·서비스 꺼짐·‘플로팅 버튼 켜기’로 시작했고 켜기를 누르면 접근성 설정이 열렸다. 화면 캡처는 사용하지 않았으며 에뮬레이터는 스냅샷 저장 없이 종료했다.
+- 갤탭 SM-X520에 debug APK를 `install -r`로 설치했다. 모델 파일 2,588,147,712바이트가 보존됐고 접근성 서비스 Enabled/Bound 상태를 확인했다. 버튼 조작·종료 동작은 사용자 검증 대기다. 완전 종료 버튼 전용 자동 App(E2E) 명령은 미정의다.

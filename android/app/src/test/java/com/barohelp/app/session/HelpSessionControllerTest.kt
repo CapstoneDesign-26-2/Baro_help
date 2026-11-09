@@ -250,6 +250,18 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `앱 종료는 지연 중인 클릭을 취소하고 다시 열 때 새 세션으로 시작한다`() = runTest {
+        val screen = FakeScreen(observation("부산"))
+        val session = ready(screen = screen, rules = normalRules())
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        session.exit(); settle()
+        assertEquals(HelpSessionState.Idle, session.state.value)
+        assertTrue(screen.commands.isEmpty())
+        session.begin()
+        assertEquals(HelpSessionState.Input(isRetry = false), session.state.value)
+    }
+
+    @Test
     fun `실행 직전 화면 변경이면 새 화면을 재판정한다`() = runTest {
         val screen = FakeScreen(observation("부산"))
         screen.result = TapResult.SCREEN_CHANGED

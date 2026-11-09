@@ -5,6 +5,9 @@
 
     <string name="floating_button_enable">플로팅 버튼 켜기</string>
     <string name="floating_button_disable">플로팅 버튼 끄기</string>
+    <string name="exit_app">앱 완전히 종료</string>
+    <string name="exit_app_explanation">진행 중인 도움을 멈추고 화면 도움 기능을 끕니다. 다시 사용하려면 접근성 설정에서 Baro Help를 켜 주세요.</string>
+    <string name="exit_app_confirm">종료하기</string>
     <string name="start_help">도움 요청하기</string>
     <string name="open_settings">설정</string>
     <string name="open_test_target">테스트 화면 열기</string>
