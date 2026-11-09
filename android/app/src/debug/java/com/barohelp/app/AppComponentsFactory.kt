@@ -16,6 +16,7 @@ import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.session.SessionTiming
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 
@@ -54,6 +55,8 @@ fun createAppComponents(context: Context): AppComponents {
         targets = setOf(TEST_TARGET_PACKAGE, KorailFlowRules.PACKAGE),
         diagnosticSink = diagnostics,
         engineKind = engineKind,
+        // 갤탭에서 모델 로딩이 끝난 뒤에도 8초 해석 제한에 걸렸다. 실제 모델만 여유를 주고 실측으로 재조정한다.
+        sessionTiming = if (model != null) SessionTiming(assistantTimeoutMillis = 20_000) else SessionTiming(),
         devTools = DevTools(
             scenario = scenario,
             openTestTarget = { context ->

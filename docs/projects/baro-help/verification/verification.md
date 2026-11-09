@@ -289,3 +289,8 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 4. 앱 연결(debug 구성): 앱 세션(`HelpSessionController.begin`·`submitText`·`confirmGoal`)을 직접 호출하는 로컬 기기 테스트로 글 요청 → 해석(4.4초) → 목표 확인 → 계획 확인까지 진행했다. API 37에서는 Compose UI 테스트가 Espresso의 `InputManager.getInstance` 부재로 실패해 화면 조작 대신 세션을 직접 호출했다.
 
 미검증: 실제 화면에서 손으로 하는 요청과 코레일톡 전체 흐름, 음성 입력과의 연결, S23 성능, OCR·STT·TTS와 동시 실행 시 메모리. 해석 의미 오류(경로→어른, ‘부산 가는’→출발역, ‘두 명’→어른 2)는 남아 있으며 데모 이후 개선한다. 로딩 대기를 포함한 첫 요청은 해석 제한 8초를 넘을 수 있어, 앱 실행 뒤 약 10초 기다린 다음 요청한다.
+
+### 2026-11-09 SM-X520 해석 시간 초과 조사
+
+- 16:11:40 새 프로세스의 `engineKind=OCR_AI_REAL`, logcat 16:12:13 GPU 모델 로딩 완료. 16:13:12 `interpret.started` 뒤 8,001ms에 `FAILURE_TIMEOUT`, `session.end`의 `INTERPRET_TIMEOUT`을 확인했다. 요청 원문·화면·모델 출력은 읽거나 저장하지 않았다. 이 실행의 모델 완료 시간은 기록되지 않았다.
+- debug에서 모델 파일이 있을 때에만 `SessionTiming.assistantTimeoutMillis=20_000`을 적용했다. `GemmaTripInterpreter`는 logcat에 첫 출력·완료·취소 시간과 조각 수/출력 길이만 기록한다. 이 변경 뒤 Unit 130개 실패/오류/생략 0, debug/release·androidTest APK와 lintDebug 성공(오류 0). 실제 모델 재실행과 20초 제한의 충분성은 사용자 검증 대기다.

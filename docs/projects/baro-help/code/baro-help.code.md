@@ -107,7 +107,7 @@
 ## AI 요청 해석 엔진
 
 - 계약: engine/TripInterpretationEngine.kt(앱 소유). 엔진 내부 선택과 실측은 reference/ai-engine-tradeoffs.md.
-- ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat).
+- ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat). logcat에는 첫 출력·완료·취소 시간과 출력량만 기록한다(원문 제외). debug 팩토리는 모델이 있을 때 해석 제한 20초, 없을 때 8초를 적용한다.
 - ai/TripJson.kt: 시스템 프롬프트(systemInstruction), 멀티턴 입력 조립(userMessage), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 형식 오류 값은 null), toJson.
 - androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱만 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
 - 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.

@@ -1,6 +1,7 @@
 package com.barohelp.app.ai
 
 import android.util.Log
+import android.os.SystemClock
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.TripInterpretation
@@ -18,6 +19,7 @@ import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
@@ -98,6 +100,7 @@ class GemmaTripInterpreter(
     }
 
     private suspend fun generate(engine: Engine, userMessage: String): String {
+        val startedAt = SystemClock.elapsedRealtime()
         val conversation = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(TripJson.systemInstruction),
@@ -108,15 +111,23 @@ class GemmaTripInterpreter(
         return try {
             suspendCancellableCoroutine { continuation ->
                 val output = StringBuilder()
-                continuation.invokeOnCancellation { runCatching { conversation.cancelProcess() } }
+                val chunks = AtomicInteger()
+                continuation.invokeOnCancellation {
+                    Log.i(TAG, "생성 취소: ${SystemClock.elapsedRealtime() - startedAt}ms, 조각 ${chunks.get()}개")
+                    runCatching { conversation.cancelProcess() }
+                }
                 conversation.sendMessageAsync(
                     userMessage,
                     object : MessageCallback {
                         override fun onMessage(message: Message) {
+                            if (chunks.getAndIncrement() == 0) {
+                                Log.i(TAG, "첫 출력: ${SystemClock.elapsedRealtime() - startedAt}ms")
+                            }
                             output.append(message.toString())
                         }
 
                         override fun onDone() {
+                            Log.i(TAG, "생성 완료: ${SystemClock.elapsedRealtime() - startedAt}ms, 조각 ${chunks.get()}개, ${output.length}자")
                             if (continuation.isActive) continuation.resume(output.toString())
                         }
 
