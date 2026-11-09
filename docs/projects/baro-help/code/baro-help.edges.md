@@ -116,3 +116,9 @@
 - 2026-11-09 F29: 코레일톡 달력에서 연월·요청 날짜·월 이동·선택 완료·시각 목록 스크롤 대상이 안 보이면 지원 불가로 끝내지 않고 다시 읽는다(전환 예산 15초). 달력이 닫히는 중의 불완전 관찰 때문에 즉시 종료되는 것을 막는다. 노드 수 임계값은 쓰지 않았다. 실제로 고를 수 없는 날짜는 15초 뒤 복구 대기(SCREEN_UNSTABLE)로 가며 원인 코드 `DATE_UNAVAILABLE`은 로그에 남는다.
 - 2026-11-09 실기기: 우리 안내 카드(터치를 받는 접근성 오버레이)가 코레일톡 인원 창 ‘선택 완료’를 덮자, 안드로이드가 그 항목을 ‘안 보임’으로 보고해 앱이 버튼을 찾지 못하고 `SCROLL_TARGET_MISSING`으로 끝났다. 게이트웨이는 `OverlayController.ownWindowBounds`(카드·B 영역)에 겹쳐 안 보임이 된 화면 안 항목을 관찰에 포함한다. 화면 밖 스크롤 항목은 계속 제외한다. 그 대상을 안내할 때 카드는 대상 반대쪽에 놓인다. 인원 적용 버튼·스크롤 대상이 모두 없으면 지원 불가 대신 다시 읽는다.
 - 2026-11-09 즉시 종료 지점 점검: `KorailFlowRules`의 읽기 문제(`TARGET_MISSING`·`SCROLL_TARGET_MISSING`·`PASSENGER_COUNT_UNREADABLE`·`SEAT_COUNT_UNKNOWN`·`CAR_UNKNOWN`·`BOOKING_DISABLED`)는 `missing()`으로 다시 읽는다(전환 15초 뒤 복구 대기). 다시 읽기는 조작을 보내지 않는다. 안전·지원 판단(`OTHER_APP`·`CONDITIONS_INVALID`·`COMPLETE_NOT_THIS_SESSION`·`LOGIN_BEFORE_BOOKING`·`SORT_UNVERIFIED`·`OCR_NOT_AVAILABLE`·`TRAIN_*`·`CABIN_UNKNOWN`·`SEATMAP_UNVERIFIED`·`BOOKING_RESULT_UNKNOWN`·`PASSENGER_MISMATCH`·`SEAT_MISMATCH`)은 즉시 멈춘다. 결과 목록·호차 탐색의 스크롤 대상 없음은 기존대로 조건 재확인으로 이어진다.
+
+## OCR 구현 초안의 소유권·연관 (2026-11-09)
+
+- A: 입력 Bitmap과 frameId는 호출자 소유다. 엔진은 frameId를 그대로 반환하고 입력을 recycle하지 않는다. ARGB_8888 복사본과 요청별 recognizer는 엔진 소유이며 Task 완료 때 정리한다.
+- B: OcrRequest/OcrResult/OcrLine은 OCR·음성 제안 v1, ScreenBounds, EngineResult, 앱 담당 캡처·오래된 프레임 폐기와 함께 검토한다. 계약 원본은 engine/OcrEngine.kt이며 MlKitOcrEngine이 이를 구현한다. 빌드 구성 연결은 별도다.
+- C: 코루틴 취소는 ML Kit Task의 물리적 중단이 아니다. 늦은 결과를 버리고 입력 소유권을 보호하되 내부 복사본은 완료까지 유지한다. 반복 취소로 작업이 겹치면 자원 사용이 증가할 수 있다. 합성 이미지 테스트는 코레일 실화면 품질을 보장하지 않는다.
