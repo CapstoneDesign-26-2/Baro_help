@@ -294,3 +294,9 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 - 16:11:40 새 프로세스의 `engineKind=OCR_AI_REAL`, logcat 16:12:13 GPU 모델 로딩 완료. 16:13:12 `interpret.started` 뒤 8,001ms에 `FAILURE_TIMEOUT`, `session.end`의 `INTERPRET_TIMEOUT`을 확인했다. 요청 원문·화면·모델 출력은 읽거나 저장하지 않았다. 이 실행의 모델 완료 시간은 기록되지 않았다.
 - debug에서 모델 파일이 있을 때에만 `SessionTiming.assistantTimeoutMillis=20_000`을 적용했다. `GemmaTripInterpreter`는 logcat에 첫 출력·완료·취소 시간과 조각 수/출력 길이만 기록한다. 이 변경 뒤 Unit 130개 실패/오류/생략 0, debug/release·androidTest APK와 lintDebug 성공(오류 0). 실제 모델 재실행과 20초 제한의 충분성은 사용자 검증 대기다.
+
+### 2026-11-09 울산역 검색 결과 미선택
+
+- SM-X520 실제 모델 요청은 9,029ms에 해석 성공했다. 진단 로그에서 `station_departure`의 `SetText`가 `SENT`, 관찰 버전 3→4 뒤 15초간 기대한 검색 결과를 찾지 못해 `NO_PROGRESS` 복구 대기에 들어갔다. 역 항목 클릭은 보내지 않았다.
+- 사용자에게 알린 뒤 1회 확인한 화면에는 검색어 `울산`, 결과 `울산(통도사)`·`북울산`이 보였다. 원인: 앱 규칙이 결과 항목을 `울산`과 정확히 일치할 때만 선택했다. 확인용 캡처는 로컬에서 삭제했다.
+- 결과 항목과 선택 후 폼에서 `울산`/`울산(통도사)`만 동등하게 처리했다. `북울산` 오선택·검색 입력란 오인·선택 폼 재진입을 Unit으로 확인했다. Unit 132개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공. 수정 APK의 실기기 정상 진행은 사용자 확인 대기다.
