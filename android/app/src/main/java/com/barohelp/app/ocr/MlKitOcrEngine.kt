@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.engine.EngineError
 import com.barohelp.app.engine.EngineResult
+import com.barohelp.app.engine.OcrEngine
 import com.barohelp.app.engine.OcrLine
 import com.barohelp.app.engine.OcrRequest
 import com.barohelp.app.engine.OcrResult
@@ -16,9 +17,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-/** 캡처·저장·로깅 없이 원문과 입력 이미지 좌표를 반환한다. 앱 주입은 별도다. */
-class MlKitOcrEngine {
-    suspend fun recognize(request: OcrRequest): EngineResult<OcrResult> =
+/** 캡처·저장·로깅 없이 원문과 입력 이미지 좌표를 반환한다. 앱 구성 연결은 AppComponentsFactory에서 한다. */
+class MlKitOcrEngine : OcrEngine {
+    override suspend fun recognize(request: OcrRequest): EngineResult<OcrResult> =
         withContext<EngineResult<OcrResult>>(Dispatchers.Default) {
             ensureActive()
             // ML Kit Task에는 취소 API가 없다. 취소 반환 후에도 입력에 접근하지 않도록 복사한다.

@@ -15,11 +15,14 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.animation.ValueAnimator
 import com.barohelp.app.R
-import com.barohelp.app.engine.HelpMode
-import com.barohelp.app.engine.StepPlan
+import com.barohelp.app.session.HelpMode
+import com.barohelp.app.session.StepPlan
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.HelpSessionState.Assisting
+import com.barohelp.app.session.recoveryAction
+import com.barohelp.app.session.recoveryBody
+import com.barohelp.app.session.recoveryTitle
 import com.barohelp.app.ui.failureMessage
 import kotlin.math.abs
 
@@ -32,6 +35,8 @@ class OverlayController(
     private val onHelpTapped: () -> Unit,
     private val onStopTapped: () -> Unit,
     private val onResultConfirmed: () -> Unit,
+    /** 복구 대기의 다시 확인·계속하기. 조작이 아니라 세션에 다시 판단을 요청한다. */
+    private val onResumeTapped: () -> Unit = {},
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -48,6 +53,9 @@ class OverlayController(
     private var card: OverlayCard? = null
     private var cardFrame: FrameLayout? = null
     private var toast: View? = null
+    private var captureHidden = false
+    private var lastUserAction: String? = null
+    private var hudText: String? = null
 
     private val removeHint = Runnable { removeHintWindow() }
     private val finishStopped = Runnable {
@@ -55,16 +63,23 @@ class OverlayController(
         onResultConfirmed()
     }
 
-    fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean) {
+    fun render(state: HelpSessionState, appForeground: Boolean, onSupportedScreen: Boolean, floatingButtonEnabled: Boolean = true) {
         val onTargetScreen = !appForeground
         val assisting = state as? Assisting
         val result = resultCard(state)
         val stopped = state is HelpSessionState.Stopped
 
-        val showHelp = onTargetScreen && assisting == null && result == null && !stopped
+        val userAction = state as? HelpSessionState.WaitingForUser
+        val showHelp = floatingButtonEnabled && onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
-        if (onTargetScreen && assisting != null) showSpotlight(assisting) else removeSpotlight()
+        // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
+        val recovering = state is HelpSessionState.Recovering
+        if (onTargetScreen && assisting != null && userAction == null && !recovering) showSpotlight(assisting) else removeSpotlight()
+        if (userAction != null && lastUserAction != userAction.title) {
+            lastUserAction = userAction.title
+            android.widget.Toast.makeText(context, userAction.title + "\n" + userAction.body, android.widget.Toast.LENGTH_LONG).show()
+        } else if (userAction == null) lastUserAction = null
 
         // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
         val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null
@@ -80,6 +95,31 @@ class OverlayController(
         } else {
             handler.removeCallbacks(finishStopped)
             removeToast()
+        }
+        applyCaptureVisibility()
+    }
+
+    /** debug 현재 상태 줄만 바꾼다. 카드 제목 유지(keepCard)와 별개로 매번 최신 값을 반영한다. */
+    fun renderHud(text: String?) {
+        hudText = text
+        card?.bindHud(text)
+    }
+
+    /** 터치를 받는 우리 창(안내 카드·B)의 화면 영역. 게이트웨이가 이 영역에 가려진 대상 앱 항목을 구분한다. */
+    fun ownWindowBounds(): List<ScreenBounds> = listOfNotNull(cardFrame, helpButton).filter { it.isAttachedToWindow && it.width > 0 }.map { view ->
+        val location = IntArray(2).also(view::getLocationOnScreen)
+        ScreenBounds(location[0], location[1], location[0] + view.width, location[1] + view.height)
+    }
+
+    /** API 30~33의 디스플레이 캡처 동안만 우리 창을 숨기고 같은 상태로 복원한다. */
+    fun setCaptureHidden(hidden: Boolean) {
+        captureHidden = hidden
+        applyCaptureVisibility()
+    }
+
+    private fun applyCaptureVisibility() {
+        listOfNotNull(helpButton, hint, spotlight, cardFrame, toast).forEach {
+            it.visibility = if (captureHidden) View.INVISIBLE else View.VISIBLE
         }
     }
 
@@ -104,11 +144,12 @@ class OverlayController(
         else -> null
     }
 
-    private fun assistingCard(state: Assisting): CardContent = when (state) {
+    private fun assistingCard(state: Assisting): CardContent? = when (state) {
+        is HelpSessionState.WaitingForUser -> null
         is HelpSessionState.Guiding -> CardContent(
             label = stepLabel(state.step.plan) ?: context.getString(R.string.overlay_guide_label),
             title = state.step.title,
-            body = state.step.body,
+            body = state.step.body.takeIf { it.isNotBlank() },
             bottomAction = CardAction(context.getString(R.string.overlay_guide_stop), onStopTapped),
             bottomIsLink = true,
         )
@@ -148,6 +189,15 @@ class OverlayController(
                 trailingAction = CardAction(context.getString(R.string.overlay_automating_stop), onStopTapped),
             )
         }
+        is HelpSessionState.Recovering -> CardContent(
+            label = context.getString(
+                if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,
+            ),
+            title = recoveryTitle(state.reason),
+            body = recoveryBody(state),
+            trailingAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
+            bottomAction = CardAction(recoveryAction(state.reason), onResumeTapped),
+        )
         is HelpSessionState.WaitingForTarget -> CardContent(
             label = context.getString(
                 if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,
@@ -363,9 +413,10 @@ class OverlayController(
         val frame = cardFrame
         if (existing != null && frame != null) {
             existing.bind(content)
+            existing.bindHud(hudText)
             windowManager.updateViewLayout(frame, params)
         } else {
-            val created = OverlayCard(context).also { it.bind(content) }
+            val created = OverlayCard(context).also { it.bind(content); it.bindHud(hudText) }
             val createdFrame = FrameLayout(context).apply {
                 // 그림자가 창 경계에서 네모나게 잘리지 않도록 여백을 둔다.
                 setPadding(dp(12), dp(CARD_SHADOW_DP), dp(12), dp(CARD_SHADOW_DP))

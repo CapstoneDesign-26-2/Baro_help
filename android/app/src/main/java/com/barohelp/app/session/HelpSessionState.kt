@@ -1,19 +1,17 @@
 package com.barohelp.app.session
 
 import com.barohelp.app.accessibility.ScreenBounds
-import com.barohelp.app.engine.AssistantReply
-import com.barohelp.app.engine.HelpMode
 
 sealed interface HelpSessionState {
     data object Idle : HelpSessionState
 
     // 앱 패널에서 요청을 받는 단계
-    data class Input(val isRetry: Boolean) : HelpSessionState
+    data class Input(val isRetry: Boolean, val editing: Boolean = false) : HelpSessionState
     data class Listening(val partialText: String) : HelpSessionState
     data object Understanding : HelpSessionState
-    data class ConfirmGoal(val userRequest: String, val reply: AssistantReply.ConfirmGoal) : HelpSessionState
-    data class Question(val reply: AssistantReply.Clarify) : HelpSessionState
-    data class ConfirmPlan(val reply: AssistantReply.ConfirmPlan) : HelpSessionState
+    data class ConfirmGoal(val userRequest: String, val summary: GoalSummary) : HelpSessionState
+    data class Question(val question: ConditionQuestion) : HelpSessionState
+    data class ConfirmPlan(val plan: ConfirmedPlan) : HelpSessionState
     data object ChooseMode : HelpSessionState
 
     /** 앱 밖 대상 화면에서 진행하는 단계. 오버레이가 표시한다. */
@@ -23,13 +21,20 @@ sealed interface HelpSessionState {
 
     data class WaitingForTarget(override val mode: HelpMode) : Assisting
     data class Thinking(override val mode: HelpMode) : Assisting
-    data class Guiding(val step: AssistantReply.GuideStep, val targetBounds: ScreenBounds) : Assisting {
+    data class WaitingForUser(override val mode: HelpMode, val title: String, val body: String) : Assisting
+    data class Guiding(val step: HelpStep, val targetBounds: ScreenBounds) : Assisting {
         override val mode: HelpMode get() = HelpMode.GUIDE
     }
 
-    data class Automating(val step: AssistantReply.ActionStep, val targetBounds: ScreenBounds) : Assisting {
+    data class Automating(val step: HelpStep, val targetBounds: ScreenBounds) : Assisting {
         override val mode: HelpMode get() = HelpMode.AUTOMATE
     }
+
+    /**
+     * 일시 관찰 실패·이탈·결과 미확인으로 멈춘 채 사용자의 다시 확인 또는 그만하기를 기다린다.
+     * 요청·확인 조건은 유지하며 이 상태에서는 조작하지 않는다.
+     */
+    data class Recovering(override val mode: HelpMode, val reason: RecoveryReason) : Assisting
 
     /** 끝난 상태. [reset][HelpSessionController.reset]으로 Idle로 돌아간다. */
     sealed interface Finished : HelpSessionState
@@ -43,6 +48,23 @@ sealed interface HelpSessionState {
         val detail: String?,
         val duringAssistance: Boolean,
     ) : Finished
+}
+
+enum class RecoveryReason {
+    /** 화면이 계속 바뀌거나 아직 분류되지 않는다. */
+    SCREEN_UNSTABLE,
+
+    /** 캡처·OCR·조작 전 확인을 정해진 횟수·시간 안에 마치지 못했다. */
+    READ_FAILED,
+
+    /** 도움 받던 화면이 오래 보이지 않는다. 돌아오면 이어간다. */
+    TARGET_AWAY,
+
+    /** 자동 수행 중 다른 앱에 다녀왔다. 사용자가 계속을 확인해야 조작을 이어간다. */
+    CONFIRM_RETURN,
+
+    /** 이미 보낸 조작의 결과를 확인하지 못했다. 같은 조작은 다시 보내지 않는다. */
+    ACTION_UNCERTAIN,
 }
 
 enum class FailureReason {
@@ -59,3 +81,23 @@ enum class FailureReason {
     NO_PROGRESS,
     STEP_LIMIT,
 }
+
+/** 복구 대기 제목·설명. 세션 음성과 앱 패널·오버레이가 같은 문장을 쓴다. */
+fun recoveryTitle(reason: RecoveryReason): String = when (reason) {
+    RecoveryReason.SCREEN_UNSTABLE -> "화면이 아직 바뀌는 중이에요"
+    RecoveryReason.READ_FAILED -> "화면을 읽지 못했어요"
+    RecoveryReason.TARGET_AWAY -> "도움 받던 화면으로 돌아와 주세요"
+    RecoveryReason.CONFIRM_RETURN -> "다시 대신 할까요?"
+    RecoveryReason.ACTION_UNCERTAIN -> "누른 결과를 확인하지 못했어요"
+}
+
+fun recoveryBody(state: HelpSessionState.Recovering): String = when (state.reason) {
+    RecoveryReason.SCREEN_UNSTABLE -> "화면이 멈추면 ‘다시 확인’을 눌러 주세요."
+    RecoveryReason.READ_FAILED -> "화면을 그대로 두고 ‘다시 확인’을 눌러 주세요."
+    RecoveryReason.TARGET_AWAY -> "돌아오면 이어서 도와드릴게요."
+    RecoveryReason.CONFIRM_RETURN -> "다른 앱에 다녀와서 멈췄어요. 이어서 하려면 ‘계속하기’를 눌러 주세요."
+    RecoveryReason.ACTION_UNCERTAIN -> "같은 버튼을 다시 누르지 않았어요. 화면을 확인한 뒤 ‘다시 확인’을 눌러 주세요."
+}
+
+/** 복구 대기의 주 버튼 문구. */
+fun recoveryAction(reason: RecoveryReason): String = if (reason == RecoveryReason.CONFIRM_RETURN) "계속하기" else "다시 확인"
