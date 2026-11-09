@@ -30,4 +30,16 @@ class ScreenObservationTest {
         assertNull(observe(plain).findUnique(TargetRef("부산")))
         assertNull(observe(disabled).findUnique(TargetRef("부산")))
     }
+    @Test
+    fun `전환 중 설명만 있는 비조작 노드는 완성된 화면이 아니다`() {
+        val shell = ObservedNode(null, "화면 설명", false, true, area)
+        org.junit.Assert.assertTrue(isTransitionPlaceholder(listOf(shell)))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell.copy(text = "안내 문구"))))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell.copy(clickable = true))))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell.copy(editable = true))))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell.copy(scrollable = true))))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell.copy(checked = true))))
+        org.junit.Assert.assertFalse(isTransitionPlaceholder(listOf(shell, shell)))
+    }
+
 }

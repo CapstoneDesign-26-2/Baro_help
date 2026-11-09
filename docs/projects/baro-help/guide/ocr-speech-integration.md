@@ -1,6 +1,6 @@
 # OCR·음성 담당 — 1차 앱 연결 계약
 
-> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고 담당자는 이 계약으로 구현하되, 문제가 있으면 변경을 요청한다. OCR·TTS는 새 제안이고 STT는 현재 코드 계약을 기준으로 한다. **실제 엔진 연결은 아직 없다.**
+> 2026-11-04 제안 계약 v1. 앱 담당이 먼저 제시하고 담당자는 이 계약으로 구현하되, 문제가 있으면 변경을 요청한다. OCR·TTS 계약·대체 구현·주입을 2026-11-04 앱에 준비했고 STT는 현행 계약을 유지한다. STT의 기존 입력 흐름을 질문 중 답변에도 연결했다. 2026-11-06 앱의 캡처/OCR 소비부·마이크 권한·TTS 호출/취소를 작성했다. **실제 담당 엔진과 최종 실기기 전체 흐름은 미검증이다.** 구성 교체와 OS/시간 제한은 [엔진 전달·연결 안내](engine-handoff.md)를 따른다.
 
 ## 맡을 기능
 
@@ -10,11 +10,11 @@
 | STT | 사용자 음성을 한국어 요청 문장으로 변환. 엔진은 담당자가 선정 | 마이크 권한·사용자 입력 흐름, 확정문을 AI 요청 해석에 전달 |
 | TTS | 전달받은 한국어 안내 문장 재생·중단. 엔진은 담당자가 선정 | 읽을 문장·호출 시점 결정, 세션 종료·중단과 연결 |
 
-앱의 1차 목표는 정상 흐름으로 열차·좌석 선택과 필요한 예매 단계를 진행하고 **결제 실행 직전**에 멈추는 것이다(2026-11-05 변경). 예매 이후 화면·정지 기준은 추가 실기기 확인이 필요하며, 2026-11-10 데모 연결·검증은 [라이브 데모 계획](../../../plan/korail-live-demo.md)을 따른다. 상세 목표 계약은 [AI 담당 안내](ai-integration.md)의 제안 범위를 따른다. 엔진 선정·인식과 후처리·자원 관리 등 내부 설계는 담당자가 맡는다. 엔진이 직접 열차 선택이나 예약을 실행하지 않는다.
+앱의 1차 목표는 정상 흐름으로 열차·좌석 선택과 필요한 예매 단계를 진행하고 **결제 실행 직전**에 멈추는 것이다(2026-11-05 변경). 2026-11-06 실기기 관찰 후 팀장이 예약 완료 팝업에서 종료하고 ‘결제’/‘장바구니 담기’를 누르지 않는 것으로 확정했다. 결제 화면 진입 전이며 실제 결제 확정 버튼 직전까지 검증한 것은 아니다. 2026-11-10 데모 연결·검증은 [라이브 데모 계획](../../../plan/korail-live-demo.md)을 따른다. 상세 목표 계약은 [AI 담당 안내](ai-integration.md)의 제안 범위를 따른다. 엔진 선정·인식과 후처리·자원 관리 등 내부 설계는 담당자가 맡는다. 엔진이 직접 열차 선택이나 예약을 실행하지 않는다.
 
-## OCR — 새 제안
+## OCR — 앱 계약 준비
 
-제안 호출: `recognize(request): EngineResult<OcrResult>`인 suspend 함수. 아래 이름은 앱 연결용 제안이며 별도 서버를 요구하지 않는다.
+호출: `OcrEngine.recognize(OcrRequest): EngineResult<OcrResult>`인 suspend 함수. 별도 서버를 요구하지 않는다.
 
 | 방향 | 필드 | 자료형·의미 |
 |---|---|---|
@@ -45,9 +45,9 @@
 
 앱은 권한을 확보한 뒤 수집한다. 권한 요청 UI는 앱에서 처리한다. 엔진은 빈 문장을 정상 확정 결과로 반환하지 않는다. 선택한 엔진의 네트워크 사용·설치 조건은 구현과 함께 알려준다. 한국어 지원 방법과 내부 처리 방식은 담당자가 정한다.
 
-## TTS — 새 제안
+## TTS — 앱 계약 준비
 
-제안은 `SpeechOutputEngine.speak(text: String): EngineResult<Unit>`인 suspend 함수다. 앱이 읽을 문장을 전달하고, 엔진이 실제 재생을 끝내면 성공을 반환한다. 재생 요청이 수락된 시점을 완료로 반환하지 않는다. 사용할 수 없거나 재생에 실패하면 실패를 반환한다.
+`SpeechOutputEngine.speak(text: String): EngineResult<Unit>`인 suspend 함수다. 앱이 읽을 문장을 전달하고, 엔진이 실제 재생을 끝내면 성공을 반환한다. 재생 요청이 수락된 시점을 완료로 반환하지 않는다. 사용할 수 없거나 재생에 실패하면 실패를 반환한다.
 
 앱은 새 안내 전에 이전 호출을 취소하며, 사용자 중단·세션 종료·음성 입력 시작 시에도 취소한다. **호출 코루틴 취소는 실제 발화 중단과 대기 발화 폐기**를 뜻한다. 엔진이 자체적으로 과거 문장을 계속 읽거나 취소 후 성공 콜백을 적용하지 않는다. 발화 속도·음성 선택 등은 담당자가 설계하며 앱 계약에는 문장과 완료·실패·취소만 둔다.
 
@@ -59,11 +59,49 @@
 |---|---|
 | `main/…/engine/SpeechRecognitionEngine.kt`, `EngineResult.kt` | 현행 STT 이벤트와 공통 결과·오류 |
 | `main/…/accessibility/ScreenObservation.kt` | 현행 `ScreenBounds` 좌표 자료형 |
-| `main/…/BaroHelpApplication.kt` | 현재 `AppComponents.speech` 주입. OCR·TTS 구성 항목은 새로 연결할 대상 |
+| `main/…/engine/OcrEngine.kt`, `SpeechOutputEngine.kt` | 이미지·frameId·줄별 원문/좌표, 발화 완료/취소 계약 |
+| `main/…/BaroHelpApplication.kt` | createAppComponents(context)의 엔진을 캡처/OCR·음성 세션 소비부에 주입. 실제 구현·의존성·자산은 전달 후 교체 |
 | debug/release의 `…/AppComponentsFactory.kt` | 빌드별 엔진 선택. 현재 STT는 대체/미연결 구현 |
-| `main/…/session/HelpSessionController.kt` | STT의 `startVoice`·`finishVoice`·`cancelVoice`·`listen`. TTS 호출·취소와 OCR 화면 연결은 앱에서 반영할 대상 |
-| `debug/…/dev/FakeEngines.kt` | 현재 STT 대체 구현 예시 |
+| `main/…/session/HelpSessionController.kt` | STT의 `startVoice`·`finishVoice`·`cancelVoice`·`listen`. TTS 문장 선택/취소 연결. OCR은 접근성 게이트웨이의 캡처/검증 소비부가 담당 |
+| `debug/…/dev/FakeEngines.kt`, `FakeIntegrationEngines.kt` | 현행 STT와 새 OCR/TTS 대체 구현. 이미지를 인식하거나 소리를 재생하지 않으며 테스트 지정 값·지연·실패·취소만 재현 |
 
 공통 `EngineError`는 `NOT_AVAILABLE`(사용 불가), `TIMEOUT`(시간 초과), `FAILED`(처리 실패)를 사용하고 코루틴 취소를 실패값으로 바꾸지 않는다. 엔진 구현과 의존성·준비 조건, 입출력 예시, 실기기 확인 결과를 전달한다. 앱 쪽 계약 반영과 연결은 앱 담당이 한다.
 
 [OCR 비교](../reference/korean-ocr-benchmark.md)·[기존 TTS 구현 기록](https://github.com/CapstoneDesign-26-2/gemma4/blob/main/docs/voice-guidance-guide.md)은 참고 자료다. 검증은 [검증 지침](../verification/verification.md)을 따르고 성능 기준 기기는 S23이다. 원본 화면·음성의 무단 저장·전송은 하지 않으며, 외부 처리가 필요한 엔진은 적용 전에 앱 담당에게 알린다.
+
+
+2026-11-08 앱 소비부 보완: OCR 시간 설정은 `AppComponents.ocrTiming`, 발화 대기는 `sessionTiming.speechOutputTimeoutMillis`로 전달한다. TTS 실패/시간 초과는 화면 진행을 유지하면서 세션당 한 번 알리고 완료·실패 결과도 읽는다. OCR 원문/좌표·엔진 계약은 그대로이며 시각/역명 줄 결합 차이는 앱에서 해석한다. 구성·테스트 구분과 실측 한계는 [연결 안내](engine-handoff.md)의 2026-11-08 항목을 따른다.
+
+
+2026-11-08 읽기 재시도 보완: 앱은 빈 결과·일시 인식/캡처 실패를 제한된 횟수와 시간으로 다시 읽고 NOT_AVAILABLE는 반복하지 않는다. OcrEngine/OcrRequest/OcrResult 계약은 변경하지 않았다. 재시도는 앱이 새 캡처로 호출하며 클릭·예매 재실행과 구분한다. 기본 시간·횟수와 실기기 검증 한계는 [연결 안내](engine-handoff.md)를 따른다.
+
+## ML Kit OCR 구현 초안 (2026-11-09)
+
+feat/ocr-mlkit의 MlKitOcrEngine은 제안 v1을 기준으로 작성한 구현 초안이다. 앱 담당의 계약·새 의존성 리뷰 대상이며 AppComponents 주입·화면 캡처·코레일 조작은 아직 없다. 기존 STT/TTS 연결 상태는 바꾸지 않는다.
+
+```kotlin
+val engine = MlKitOcrEngine()
+val result = engine.recognize(OcrRequest(frameId, uprightBitmap))
+```
+
+- 의존성은 com.google.mlkit:text-recognition-korean:16.0.1 번들이다. 모델의 최초 동적 다운로드를 요구하지 않는다. https://developers.google.com/ml-kit/vision/text-recognition/v2/android
+- OcrRequest/OcrResult/OcrLine은 engine/OcrEngine.kt(앱 계약), 구현은 OcrEngine을 구현한 ocr/MlKitOcrEngine.kt다. 원문을 보존하고 null·퇴화 좌표는 제외하며 이미지 경계로 제한한다. 축소·자르기 없이 정방향 원본 크기로 처리한다.
+- 입력 Bitmap은 호출자가 완료/취소까지 변경·recycle하지 않는다. 엔진은 작업 스레드에서 ARGB_8888 복사본을 만들고 ML Kit에 넘긴다. 입력을 recycle하지 않는다. 호출마다 recognizer를 만들고 Task 완료 시 닫는다. 초기화 비용과 이미지 복사 메모리는 실측 필요다.
+- 취소는 코루틴 취소로 전달한다. ML Kit Task 자체를 강제 중단하지는 못하므로 늦은 결과를 폐기하고 Task 완료 때 복사본을 해제한다. 취소 반환 이후 호출자의 Bitmap에 접근하지 않는다. 연속 취소 후 새 작업을 과도하게 생성하지 않도록 앱 측 호출 빈도를 관리해야 한다.
+- 사용 불가 초기화는 NOT_AVAILABLE, 입력 복사·인식 실패는 FAILED, 정상 빈 결과는 Success(lines=emptyList())다. 외부 제한시간은 호출자 withTimeout으로 적용하며 취소를 실패값으로 바꾸지 않는다.
+- 이미지·인식문을 파일이나 로그로 기록하는 코드는 없다. 통합 앱 전체의 네트워크·수집 정책 검증을 완료했다는 뜻은 아니다.
+- 자동 기기 테스트는 합성 이미지의 한글·시각·좌표, frameId, 빈 결과, 취소 후 재요청·입력 소유권을 확인한다. Task 도중 취소의 정확한 타이밍과 코레일 실화면은 별도 검증이다.
+- 초기 에이전트 빌드는 소켓 오류로 실패했지만, 후속 사용자 빌드와 기기 테스트는 아래와 같이 통과했다. 앱 통합 완료로 해석하지 않는다.
+
+후속 검증: 사용자 재빌드 성공, Unit 40개 실패 0, Lint 오류 0·경고 11개를 확인했다. S23+에서 MlKitOcrEngineTest를 adb instrumentation으로 실행해 3개 통과했다. 실제 코레일 화면·앱 주입 및 정확한 처리 중 취소 검증은 남아 있다. 상세 근거는 verification/verification.md의 후속 검증 성공 절을 따른다.
+
+### 앱 담당 인계 범위
+
+1. OcrRequest(frameId, 정방향 Bitmap)을 만들어 MlKitOcrEngine.recognize에 전달한다. Bitmap은 호출 완료/취소까지 유지한다.
+2. Success의 frameId를 현재 화면과 대조해 오래된 결과를 버리고, 입력 이미지 좌표를 실제 화면 좌표에 연결한다.
+3. 결과 카드의 역명·시간·번호·운임·상태를 해석하고 접근성 정보와 대조한다. 엔진은 선택·클릭하지 않는다.
+4. 빈 결과·Failure 시 무리한 조작 없이 중단/재확인 경로로 연결한다. 실제 코레일 화면 인식과 좌표 정합성을 함께 리허설한다.
+
+취소 테스트의 정확한 범위: runBlocking 내에서 작업을 예약한 뒤 즉시 취소하므로 시작 전 취소·다음 요청 성공을 확인한다. ML Kit Task 실행 도중 취소와 자원 해제 완료를 실측한 테스트는 아니다. 현재 엔진은 강제 Task 중단 대신 내부 복사본 보존과 늦은 결과 폐기를 구현한다.
+
+리뷰 요청 사항은 새 OcrRequest/OcrResult/OcrLine 자료형과 ML Kit 번들 의존성이다. 캡처·AppComponents 주입·코레일 규칙은 이 변경에 포함되지 않는다. 아직 팀장 리뷰나 원격 공유가 완료된 상태는 아니다.

@@ -33,16 +33,17 @@
 - Android Studio에서 저장소 전체 대신 `android/`를 프로젝트로 연다.
 - SDK Platform 36·Build Tools 36.0.0·Platform Tools가 필요하다. SDK 경로는 Git 제외 `local.properties`의 `sdk.dir` 또는 `ANDROID_HOME`으로 지정한다.
 - Gradle Wrapper 9.6.0과 JDK가 필요하다. 로컬 확인 대상은 Android Studio 2026.2의 JBR 25.0.3이다. 터미널 기본 Java가 없는 macOS에서는 명령 앞에 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'`을 붙인다. 다른 OS는 자기 설치 경로를 사용하며 사용자별 절대 경로를 Gradle 파일에 커밋하지 않는다.
-- Windows는 `gradlew.bat`를 사용한다. Windows/Linux 빌드·IDE Sync는 현재 미검증이다.
+- Windows는 `gradlew.bat`를 사용한다. Windows 사용자 빌드는 아래 OCR 검증 기록에서 확인했다. Linux 빌드와 IDE Sync는 별도 미검증이다.
 
 ### 계층별 명령
 
 | 계층 | 명령·절차 | 기준과 한계 |
 |---|---|---|
-| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. |
+| Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F14)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
 | Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
-| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. 마이크 등 민감 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스가 없어야 한다. |
+| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
+| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 파일은 저장소에 올리지 않는다. |
 | App(E2E) 도움 흐름 | 아래 수동 절차 | 자동화하지 않았다. `adb input`과 화면 캡처로 수행한다. |
 
 ```sh
@@ -90,3 +91,190 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 미검증: 외부 앱, S23 등 실기기, API 23~35·37, 화면 잠금 중 동작, 프로세스 강제 종료 후 복구, 글자 확대, TalkBack 병행, 개발 시나리오 선택 조작, 시스템 설정 UI로 서비스 켜기(접근성 설정 화면 진입 포함), 대용량 화면의 주기 읽기 비용, 대체 엔진 시간 초과의 기기 확인(Unit만), 가로 화면의 카드 배치 품질, 키보드가 올라온 패널 배치, 시각 비교는 프로토타입 소스와 캡처 대조이며 픽셀 단위 일치가 아니다.
 
 실제 음성·OCR·AI의 성능은 후속 작업에서 지원 기기로 검증한다. 실행하지 않은 계층은 사유와 함께 미검증으로 남긴다. 프로토타입 시연이나 과거 실험 결과를 제품 APK 검증으로 기록하지 않는다.
+
+
+### 2026-11-04 새 엔진 계약·주입 준비 검증
+
+`feat/request-interpretation-contract`에서 해석·OCR·TTS 계약과 대체 구현·주입만 추가했다. 기존 세션은 아직 `AssistantEngine`을 사용한다.
+
+- Unit: `:app:testDebugUnitTest` 49개 통과(기존 40 + 새 해석/TTS 대체 엔진 9), 실패/오류/생략 0. 새 해석은 지정 응답만 반환하며 실제 자연어·날짜 해석이나 조건 병합을 검증한 결과가 아니다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 종료 코드 0. Lint 오류 0·경고 10개로 기존과 같다. 실행 시 앞서 안내한 JBR의 JAVA_HOME과 로컬 SDK의 ANDROID_HOME을 지정했다.
+- 화면/구성 연결: API 36 에뮬레이터 `emulator-5554`에서 `:app:connectedDebugAndroidTest` 8개 통과(기존 HelpFlowTest 5 + EngineComponentsTest 3), 실패/오류/생략 0. 새 테스트는 합성 Bitmap만 사용해 debug 주입·입력 이미지 미해제·frameId/좌표 보존·실패/취소를 확인한다. 실제 OCR·발화·코레일톡 검증이 아니다.
+- APK 확인: `apkanalyzer`로 양쪽 manifest의 민감 권한 추가 없음과 release DEX에 `com.barohelp.app.dev` 없음 확인. debug에는 개발 패키지가 있다. 의존성·SDK·권한·지원 패키지는 바꾸지 않았다.
+- App(E2E): 서비스·오버레이 수동 흐름은 이번에 재실행하지 않았다. 새 소비부는 없고 현행 화면 회귀는 위 기기 테스트로 확인했다. 실제 엔진·코레일톡·S23 검증은 후속이다.
+- `git diff --check`와 갱신 문서 상대 링크·후행 공백을 확인한다. 새 계약 구현 완료를 전체 반영 계획 완료로 기록하지 않는다.
+
+
+### 2026-11-05 조건 수집 세션·앱 규칙 전환 검증
+
+`feat/trip-condition-session`에서 새 요청 해석 계약을 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 필수 조건 질문·기본값 확인·수정과 테스트 화면 전용 앱 규칙을 연결했다. [이번 계획](../../../plan/trip-condition-session.md)의 범위이며 실제 코레일톡 데모 완료가 아니다.
+
+- Unit: `:app:testDebugUnitTest` 50개 통과, 실패/오류/생략 0. 세션 24·조건 정책 8·테스트 화면 규칙 3·대체 STT 3·대체 해석/TTS 9·관찰 3이다. 이전 결합 계약 테스트를 새 세션/규칙 테스트로 교체했다. 미해결/누락/지원 밖 조건, 수정과 기존 조건 전달, null/명시 무관, 원본과 기본값 사본, 09:30 하한·오늘 현재 시각·날짜 변경, 안내 클릭 0회·정상 실행 중 AI 미호출·최신 화면·중단/실패를 확인한다. 즉시 STT 확정 뒤 중단 테스트가 실패하는 것을 확인하고 작업 참조를 시작 전에 배정하도록 보완한 후 전체 재실행했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 10개로 기존과 같다. 의존성·SDK·권한·허용 대상 목록은 변경하지 않았다. `apkanalyzer`로 release에 개발 패키지와 기존 결합 엔진 클래스가 없고 권한이 앱 전용 signature permission 1개뿐임을 확인했다. release 설치/실행은 미검증이다.
+- 화면/구성 연결: API 36 `Capstone_Play_API36`에서 `:app:connectedDebugAndroidTest` 10개 통과, 실패/오류/생략 0. HelpFlowTest 7개(조건 수정·시간 무관·기본값 표시·질문 글 답변 포함)와 EngineComponentsTest 3개다. 첫 실행은 연결 기기 없음으로 실패했고 기존 AVD를 부팅한 후 재실행했다.
+- App(E2E): 같은 에뮬레이터에서 글 예시 → 앱 질문(09:00 이후·어른 1명) → 기본값 표시/최종 확인 → 두 모드를 확인했다. 자동 수행은 직접 조작 없이 부산·09:00·1명 조회 결과와 완료 카드에 도달했다. 안내는 초기화한 테스트 화면에서 부산·09:00·조회하기를 `adb input`으로 직접 눌러 강조/단계 변경과 결과/완료 카드를 캡처로 확인했다. 이미 같은 조건의 결과에 있을 때 즉시 완료하는 것도 관찰했다.
+- 수동 검증 초기에는 진행 중 `uiautomator dump` 이후 서비스 해제 실패 카드가 나타났다. 해당 덤프를 제외하고 입력·화면 캡처만 사용한 두 모드는 통과했다. 도구 영향 여부를 단정해 앱을 수정하지 않았다. 기존 접근성 설정을 복원하고 이번에 실행한 AVD를 종료했다. 화면 캡처는 팀 소유 합성 테스트 화면만이며 저장소에 추가하지 않았다.
+- 현재 한계: 실제 모델/STT·OCR·TTS 소비부, 코레일톡 규칙/실제 역 대조/날짜·유형별 인원·열차·좌석 선택, 예매 이후 결제 직전 정지, S23 실기기는 미검증이다. 조회 하한 계산은 Unit으로 확인했으며 실제 후보 필터에 연결한 결과가 아니다. 개발용 응답표의 고정 구간/다음날과 정해진 답변을 실제 자연어 해석으로 기록하지 않는다. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+
+### 2026-11-06 코레일톡 규칙·엔진 소비부 검증
+
+`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
+
+- Unit: `:app:testDebugUnitTest` 76개 통과, 실패/오류/생략 0. 새 요청/재질문·안내 재판정·사용자 직접 로그인 중 양 모드 클릭 0회·일시 빈 창·원본 보존·시간 하한·OCR 프레임/창/범위·카드 실제 역/판매 상태/선택 순서·별도 OCR 배지/번호·좌석 checked/인원/선호·새 예약 흐름 완료/중복 예매 금지·TTS 취소를 검증한다. 합성 노드/OCR이므로 실제 인식 성능/모든 레이아웃 증거가 아니다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 13개. minSdk 23에서 canPerformGestures(API 24+)/canTakeScreenshot(API 30+) 속성이 쓰이지 않는다는 경고 2개와 의존성/SDK/저장 정책 경고가 남아 있다. 숨기는 설정은 추가하지 않았다. 캡처는 API 30+로 검사하고 낮은 버전은 미지원으로 처리한다.
+- 기기 연결 회귀: `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest`로 API 36 Capstone_Play_API36에서 10개 통과·명시 실행 전용 1개 생략, 실패/오류 0. 실기기 상태와 분리했다. 기존 조건 수집/수정/음성 대체/UI/주입 회귀다.
+- 명시 창 캡처 점검: `KorailDeviceProbeTest`에 `-e korailProbe true`를 주고 SM-X520/API 36의 코레일톡에서 본 앱의 허용 창·노드·기하와 캡처/OCR frameId 연결을 확인했다(1개 통과). 대체 OCR의 빈 줄 응답이며 ML Kit 인식 성공이 아니다. 캡처 소비부는 API 36 에뮬레이터에서 `-e ownScreenProbe true`로 자체 테스트 화면의 창 캡처·픽셀 지문 재확인·정지 화면 버전 유지를 별도 확인했다(1개 통과). 최종 변경의 코레일톡 전체 실기기 검증으로 대신하지 않는다.
+- 위 명시 테스트는 접근성 서비스가 테스트 프로세스 시작 후 연결돼야 한다. 초기 두 번은 연결 대기 8초 초과로 실패했다. UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES를 사용하고 테스트 시작 후 서비스를 다시 연결해 통과했다. 일반 UiAutomation은 기본적으로 접근성 서비스를 억제하므로 진행 중 uiautomator dump를 섞지 않는다([공식 문서](https://developer.android.com/reference/android/app/UiAutomation#FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)).
+- APK: `apkanalyzer`로 release 개발 패키지 없음 확인. 권한은 앱 전용 signature permission과 이번에 추가한 RECORD_AUDIO다. 실제/대체 여부를 speechRequiresMicrophone으로 구분해 대체/미연결 구성에서는 권한을 요청하지 않는다. 실제 STT를 붙인 권한 허용/거부·실제 발화 중단은 아직 미검증이다.
+- App(E2E)/실기기: SM-X520/API 36에서 본 앱의 B/접근성/ACTION_CLICK·검색 입력과 역·날짜·시각 변경/조회 옵션을 점검했다. 발견한 빈 창, 입력란과 검색 결과의 동일 문구, 클릭 불가 selected radio, 옵션 닫기 뒤 노드 1개의 로딩을 기록하고 각 원인에 맞춰 보완했다. 최종 로딩 상태의 긍정 대조 보완과 이후 좌석/예매 규칙은 Unit으로 확인했으며 그 최종 APK의 전체 흐름을 실기기에서 재실행하지 않았다.
+- 별도 수동 관찰: 팀장 승인 조건으로 좌석 선택→예매 1회→사용자 직접 로그인→예약 완료 팝업을 확인했다. 팀장은 팝업에서 종료하고 결제/장바구니 버튼을 자동으로 누르지 않도록 확정했다. 승인한 테스트 예약 한 건은 취소 확인 후 빈 장바구니/대상 카드 없음/예약취소 버튼 0개로 정리했다. 결제는 없었다. 앱 OCR/자동 선택으로 수행한 예매 결과가 아니다.
+- 기기 분리 후: 최종 변경은 로컬에서 마무리했으므로 갤탭에 남은 APK는 중간 검증 빌드다. 다시 연결할 때 최종 APK를 재설치한다. 이번 검증용 에뮬레이터는 종료하며 기기 화면·접근성 원본/개인정보는 저장소에 추가하지 않는다.
+
+남은 검증: 실제 AI/ML Kit/STT/TTS 구현·의존성·자산 연결, 최종 APK의 코레일톡 양 모드 전체 리허설, S23 성능·휴대전화 화면, API 30~33 숨김/자르기 경로, 다양한 열차/객실·다인원/여러 호차·권한·실제 음성/취소. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 실행하지 않은 항목은 통과로 간주하지 않는다.
+
+- review에서 TTS 취소 완료 전에 STT 수집이 시작될 수 있는 순서 경계를 발견해, 이전 재생의 cancelAndJoin 뒤에만 인식을 수집하도록 보완했다. 늦게 예약된 이전 문장도 현재 상태와 대조한다. 취소 정리가 지연되는 모의 엔진으로 중단 완료→인식 시작 순서를 확인하고 해당 Unit/기기 회귀를 재실행했다.
+
+### 2026-11-06 플로팅 버튼과 표시 이름
+- `:app:testDebugUnitTest` 76개 실패 0, `:app:assembleDebug :app:assembleRelease :app:lintDebug` 성공.
+- 갤탭 SM-X520에 debug APK 업데이트 설치. 런처 라벨 리소스·시작 화면·접근성 서비스 이름을 Baro Help로 통일했다.
+- 시작 화면에서 B 끄기/켜기, 프로세스 강제 종료 후 꺼짐 선호 유지 확인. 강제 종료로 OS가 접근성 서비스를 해제하여 테스트 전 활성 상태로 복원했다.
+- 홈 화면에서 앱 소유 가시 ACCESSIBILITY_OVERLAY 창 수 1 → 0 → 1 확인. UIAutomator 기본 트리에는 해당 창이 빠져 WindowManager의 타입/소유 패키지/가시 상태로 확인했다.
+- 플로팅 창 자동 E2E 명령은 미정의다. 이번 검증은 adb를 이용한 실기기 수동 검증이며 코레일톡 전체 실행 검증을 추가로 수행한 것은 아니다.
+
+### 2026-11-06 인원 적용과 전환 관찰 수정
+- Unit 78개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공.
+- 설명 전용 비조작 단일 노드와 실제 텍스트/클릭/입력/스크롤/선택 상태 노드를 구분하는 회귀 검증 추가.
+- 인원 대조 뒤 적용 버튼 스크롤 탐색, 행이 가려진 뒤 적용, 실제 승객 구성 대조 및 reset 검증 추가.
+- SM-X520 자동 수행: B → 경로 1명 → 인원 대조 → 화면 밖 적용 버튼 탐색 → 조회 복귀 → 조회/필터 → OCR 미연결 안내. 임시 상세 진단은 제거했으며 화면/음성 원문을 진단 로그에 남기지 않았다.
+- 코레일톡 전체 자동 E2E 명령 미정의. 실제 OCR 이후 전체 흐름·예약·결제는 이번에 검증하지 않았다.
+
+- 안내 모드: B → 어른 1명 요청 → 인원 창에서 경로 감소·어른 증가·선택 완료를 직접 조작 → 조회 화면 복귀와 다음 열차 조회 안내 확인. 초기 점검의 성급한 좌표 입력으로 중단 버튼을 누른 것은 점검 절차 오류로 구분했다. 임시 상태 이름 진단도 최종 코드에서 제거했다.
+
+### 2026-11-06 화면 문구 정리
+- 사용자 지정 4건: 시작/설정/패널의 개발용 배너 제거, 시간·승객 질문의 부가 설명 제거, 자동 수행 설명의 테스트 화면 제한 문장 제거.
+- 질문·선택지·지원 조건·대체 엔진 동작은 유지한다. 다른 문구 후보는 사용자 검토 전까지 변경하지 않는다.
+- Unit 78개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공. 무선 ADB로 SM-X520에 업데이트 설치 후 시작 화면의 배너 제거 확인.
+- 질문/모드 화면은 소스와 기존 Unit으로 확인했으며 이번에 전체 화면 E2E는 재실행하지 않았다.
+- 문구 표시만 바뀌어 코드맵·소유권·엔진 계약·아키텍처 설명은 그대로다. 과거 계획의 배너 표시는 당시 기록으로 보존한다.
+
+### 2026-11-07 추가 문구 후보 반영
+- 사용자가 승인한 후보 반영: 완료 제목을 ‘완료했어요’, 요청 확인 라벨을 ‘요청 확인’, 지원 앱 힌트를 ‘도움을 받을 수 있는 앱이에요’로 변경했다.
+- 시작 인사와 코레일톡 단계의 반복 설명, 조건을 임의로 바꾸지 않는다는 문장을 제거했다. 빈 단계 설명은 오버레이에서 공간을 차지하지 않는다.
+- OCR 실패 문구는 ‘열차 정보를 읽지 못했어요.’로 줄였고 Baro Help 뒤의 조사를 수정했다. OCR 연결 상태와 동작은 그대로다.
+- Unit 78개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공. 갤탭에 무선 ADB로 업데이트 설치했다. 화면별 수동 확인과 전체 코레일톡 흐름은 이번에 재실행하지 않았다.
+- 표시 문구만 변경했으므로 엔진 계약·지원 범위·코드맵과 소유권 문서는 갱신하지 않는다.
+
+### 2026-11-07 승객 직접 입력과 최종 확인 화면
+- 최종 사용자 요청: 승객 질문의 어른·경로 증감 입력은 유지한다. 확인 화면은 핵심 요약과 기존 수정/확인만 두며 승객 수 변경·세부 조건 보기 버튼 및 전용 분기를 제거했다. 기본값은 실행 조건에 유지한다.
+- Unit 83개 실패/오류/생략 0. 승객 직접 입력과 유효 범위/원본 보존, 핵심 요약, 양 모드 미분류→빈 관찰→정상 복원, 갱신 노이즈에도 대기 마감 유지, 중단 및 명시적 실패 즉시 종료 검증.
+- debug/release 빌드·lintDebug·androidTest APK 빌드 성공.
+- API 36 에뮬레이터 connectedDebugAndroidTest: 10개 통과, 명시 프로브 1개 의도된 생략, 실패/오류 0. 합계 9명 경계와 최종 확인의 추가 버튼 부재를 검증했다.
+- SM-X520 무선 ADB 업데이트 설치. 접근성 트리에서 추가 버튼 부재 확인. 조회·옵션 적용 후 본 앱의 실패 본문에서 ‘열차 정보를 읽지 못했어요.’를 확인했고 미분류 오류는 없었다. 스크린샷 사용 없음.
+- 이번 실기기에서 동일 미분류 분기가 매번 재현되는 것은 아니므로, 2개 노드 뒤 정상 복원의 시간 순서/노이즈/상한/중단은 합성 회귀 테스트 결과로 구분한다.
+- 코레일톡 전체 자동 E2E 명령 미정의. 실제 AI/OCR 이후 예약·결제는 이번 범위가 아니다.
+
+### 2026-11-07 안내 옵션 단계 수정
+- Unit 85개 실패/오류/생략 0. 같은 옵션 화면을 반복 관찰해도 사용자 조작 전에 다음 탭으로 진행하지 않는지, 조회 옵션의 두 토글이 모두 읽힐 때까지 기다리는지 검증했다.
+- debug/release 빌드·lintDebug 성공. 일반 엔진 구성과 계약은 유지한다.
+- 이번 정리 후 실기기 안내 전체 흐름은 재검증하지 않았다. OCR 이후 코레일톡 전체 자동 E2E 명령 미정의.
+- 코드맵의 공개 심볼·엔진 계약·아키텍처 계층에는 변경이 없어 별도 갱신하지 않는다. 옵션 단계의 소유권 경계와 오류 근거만 edges/오류 보고에 반영했다.
+
+
+### 2026-11-08 엔진 연결 전 앱 소비부 보완
+
+- Unit `:app:testDebugUnitTest`: 92개 통과, 실패/오류/생략 0. 기존 85개에 시각/역명 결합 OCR·불확실 카드, OCR 유효 시간 경계/잘못된 설정, TTS 실패/시간 초과/취소·세션별 알림·완료/실패 발화 7개를 추가했다. 원본 OCR·좌표, 미확정 앞 카드 거부, 화면 검증과 실제 발화 중단 대기 회귀를 유지했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. 새 엔진 의존성·권한·모델 자산은 추가하지 않았다.
+- API 36 Capstone_Play_API36 에뮬레이터에서 `ANDROID_SERIAL=emulator-5554 :app:connectedDebugAndroidTest`: 10개 통과, 명시 프로브 1개 생략, 실패/오류 0. 대체 엔진 테스트는 팩토리의 고정 응답을 단정하지 않고 대체 구현을 직접 생성한다. HelpFlowTest는 계속 대체 구성 전용이다.
+- 갤탭의 앱 설치/데이터는 변경하지 않았으며 이번 검증용 에뮬레이터는 스냅샷 저장 없이 종료했다. 스크린샷과 실제 예약 생성은 없었다.
+- App(E2E) 실제 코레일톡/ML Kit·AI·STT·TTS 전체 흐름과 실제 토스트/발화는 미검증. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 실제 성능에 맞춘 시간값은 엔진 전달 후 결정한다.
+- review: 화면 지문·frameId·이미지 수명/취소, AI 원본 조건, 예약 완료 정지와 조작 주체를 유지하는지 점검했다. 추가 수정 발견 없음.
+- 문서 역방향 매핑에 따라 코드맵·edges·OCR/음성 연결 안내·엔진 인계·개요·기술 방향·아키텍처를 갱신했다. AI 해석 계약의 필드·기본값·정책은 바꾸지 않아 AI 계약 문서는 유지했다.
+
+
+### 2026-11-08 조회 스크롤 판별·유한 읽기 재시도
+
+- 근거: SM-X520에서 실제 조회 결과가 남아 있지만 스크롤로 ‘출발 빠른 순’/‘가는날’이 사라졌고, 앱 로그 results=false 및 Failed의 ‘현재 코레일톡 화면을 확인하지 못했어요.’를 확인했다. 사용자 허락으로 본 화면 캡처는 확인 후 삭제했다.
+- Unit 101개 통과(실패/오류/생략 0). 기존 92개에 조회 스크롤/검증 맥락 폐기/날짜·정렬 재검사/미연결 구분 5개와 양 모드 OCR 재시도 회복·횟수/중단·복구 마감·미연결 호출 1회 검증 4개를 추가했다. 화면 지문·원본 보존·클릭/예매 무재시도 회귀 유지.
+- debug/release 빌드·lintDebug·androidTest APK 빌드 성공. API 36 에뮬레이터 connectedDebugAndroidTest는 10개 통과·명시 프로브 1개 생략, 실패/오류 0. 스냅샷 저장 없이 종료했다.
+- review: 조회 검증은 동일 창/조건에 한정하고 헤더 재등장 시 재검사한다. 날짜/정렬 검증과 후보의 실제 구간·시각/판매 상태 대조를 생략하지 않는다. 엔진 계약은 불변이며 읽기 복구만 반복한다. 추가 수정 발견 없음.
+- App(E2E): 최종 APK는 갤탭에 배포하지 않았으며 실제 엔진/코레일톡 전체 흐름은 미검증이다. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`. 기본 OCR 호출 상한과 첫 실패 뒤의 복구 마감은 구분한다.
+- 역방향 매핑에 따라 코드맵·edges·연결 안내·OCR/음성 안내·개요·기술 방향·아키텍처를 갱신했다. AI 자료형·정책은 불변이므로 AI 계약 문서는 유지했다.
+
+
+### 2026-11-08 진단 로그·HUD(리팩토링 단계 0·1)
+
+- 계획: [app-resilience-refactor](../../../plan/app-resilience-refactor.md) 단계 0(F09/F14/F03 결함 재현)과 단계 1(F01/F02/F15 진단 이벤트·파일·HUD). 재시도/대기 정책·규칙 동작은 바꾸지 않았다.
+- 단계 0: 세 재현 테스트는 `@Ignore`를 뺀 상태에서 모두 실패했다. F03은 `Failed(UNSUPPORTED_REQUEST, "전환 중")`로 이전 미분류 사유가 첫 OCR 마감에 재사용됐다. 다시 `@Ignore`로 둔다.
+- Unit `:app:testDebugUnitTest`: 116개, 실패/오류 0, 생략 3(위 재현분). 기존 101개 유지. 3회 재실행 결과 같음. 세션 재시도 번호/상한 설정 반영·결과 확인 뒤 마지막 종료 보존·seq 연속·Thinking 반복 기록·원문 sentinel 미기록·회복 후 표시 초기화, writer JSONL/회전·용량·기간/저장 실패 1회 알림/큐 포화 유실 요약/중단 세션 표식, HUD 문구를 검증했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개는 모두 기존 코드 위치다.
+- APK: release DEX(dexdump)에 `DiagnosticFileWriter`·`DiagnosticHud`·대체 엔진·`TestTargetActivity`가 없다. 기록하지 않는 `SessionDiagnostics`와 빈 HUD 자리는 포함된다(사용자 결정). 권한은 기존 RECORD_AUDIO와 앱 전용 signature permission뿐이다.
+- 기기(SM-X520/API 36, 무선 ADB, 사용자 승인 후 debug APK `install -r`): 접근성 서비스는 설치 뒤에도 켜진 상태로 연결됐다. 테스트 화면에서 패널 HUD(`요청 확인 중`)·오버레이 HUD(`사용자 조작 기다림 · testtarget.guide`)를 확인했다. 홈으로 이탈하면 `대상 화면 기다림 · x/60.0초 · TARGET_LEFT`, 60초 뒤 실패 카드에 `직전 종료 FAILED · TARGET_WAIT_TIMEOUT`가 표시됐다. 결과 확인 후 Idle에서도 파일에 `session.end`(TARGET_WAIT_TIMEOUT, WAIT_TARGET)·`result.confirmed`가 남았고 heartbeat가 약 10초 간격이었다. 파일에 한글·요청 글·패키지 이름이 없음을 확인했다. 확인용 화면 캡처는 로컬 임시 파일로만 보고 저장소에 넣지 않았다.
+- 미실행: `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음, 갤탭 미사용), 코레일톡 OCR 재시도 경로·프로세스 재시작 `session.abandoned`·저장 실패의 실기기 확인, release APK 설치 확인. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+- review: 재시도 끝 성공 뒤 이전 이유 코드가 HUD에 남는 문제와 캡처 취소 시 원인 기록 누락을 발견해 수정했고, Unit·빌드 계층을 재실행했다.
+
+
+### 2026-11-08 재시도·대기 재설계(리팩토링 단계 2)
+
+- 범위: F03(전환 대기가 첫 OCR을 자름)·F04(일시 실패의 즉시 종료)·F05(관찰 없음 이유·대상 고정)·F06(모드별 이탈 처리 차이)·F17(단계 상한의 노이즈 소모). 새 상태 `Recovering`과 다시 확인(`resumeRecovery`)을 앱 패널·오버레이·음성에 연결했다.
+- Unit `:app:testDebugUnitTest`: 120개, 실패/오류 0, 생략 2(F09/F14 재현). F03 재현 테스트는 해제 후 통과한다. 정책 변경으로 기대값이 바뀐 기존 테스트 7개를 새 정책에 맞췄다: 대상 대기 시간 초과·안정화 소진·읽기 재시도 소진·느린 OCR·무진척·전달 실패·진단 종료 보존. 다른 앱 복귀 계속하기 확인, 자사 패널/전환 공백 비이탈, 허용된 다른 대상 앱 이탈 판정, 화면 노이즈 상한, 도움 중 날짜 경과 재질문, 결과 미확인 재전송 차단·늦은 결과 수용을 추가했다. 2회 재실행 결과 같음.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기(SM-X520, debug APK 재설치): 테스트 화면 안내 중 홈으로 이탈 → 60초 뒤 실패 대신 복구 대기 카드(`도움 받던 화면으로 돌아와 주세요`, 다시 확인/그만하기, 배경을 어둡게 덮지 않음)·HUD `복구 대기(사용자 선택) · TARGET_WAIT_TIMEOUT` 확인. 최근 앱에서 테스트 화면으로 돌아오자 같은 요청으로 안내가 자동 재개됐다(`recovery.resume by AUTO`). 로그에 한글·요청 글 없음. 기기 화면이 꺼진 첫 시도는 입력이 전달되지 않아 다시 수행했다.
+- 미실행: 자동 수행의 다른 앱 복귀 계속하기·결과 미확인·OCR 재시도 소진의 실기기 확인, 코레일톡 화면, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+- 정책값(추가 5회·2초·90초, 전환 0.5초·15초, 조작 확인 15초, 대상 대기 60초)은 계획의 초깃값 제안이며 실측 결정이 아니다.
+
+
+### 2026-11-08 판단·확정 분리(리팩토링 단계 3)
+
+- 범위: F09(평가 반복으로 탐색 횟수 소비)·F10(버린 판단의 상태 변경)·예매 실행 추적. `HelpFlowRules.commit`과 `HelpStep.onExecuted`를 추가하고 `KorailFlowRules` 진행 상태를 판단 사본·확정본으로 나눴다.
+- Unit `:app:testDebugUnitTest`: 123개, 실패/오류 0, 생략 1(F14 재현). F09 재현 테스트는 해제 후 통과한다(확정 없이 21회·버전만 바꾼 21회 판단 모두 같은 다음 열차 확인). 코레일톡 규칙 테스트는 실행한 단계를 명시적으로 확정하도록 바꿨다. 예매 제안만으로는 재제안·완료 불인정, 실행 후 결과 없는 좌석 화면 재예매 거부, 제안만 한 열차 선택의 좌석 맥락 불사용, 세션의 수락/전달/안내 관찰 확정 시점을 추가했다. 재실행 결과 같음.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기(SM-X520, debug APK 재설치): 테스트 화면 자동 수행 전체 흐름이 완료 카드까지 진행했다. 로그상 조작 3건은 각각 전달 직후, 완료 판단은 수락 시 확정됐다. 원문 없음. 테스트 화면 규칙은 상태가 없어 코레일톡 확정 경로의 실기기 증거는 아니다.
+- 미실행: 코레일톡 화면의 안내/자동 수행 확정 경로, `connectedDebugAndroidTest`(테스트용 에뮬레이터 없음). `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+
+
+### 2026-11-08 스크롤·후보 대조와 개발 재현 보완(리팩토링 단계 4·7)
+
+- 단계 4 범위: F14(객실 운임 결합), F13(빠른 스크롤 카드 누락), F12(스크롤 후 정지 확인), F15(반복해도 해결되지 않는 캡처 거부 구분). F11은 새 조회·조건 변경·헤더 재검사 무효화(단계 3 기록)에 페이지 겹침 기록 초기화를 더했다. F16(프레임별 캡처 시각 소유권)은 미실행이다.
+- 단계 7 범위: F24 날짜 미정 대체 응답(`NO_DATE` 표식·내일/모레 답변), F28 문서 정리(라이브 데모 계획의 과거 표기 현재 상태 메모, 코드맵 권한 설명). §12의 debug 수동 선택 인계 경계는 구현하지 않았다. 코레일톡 규칙 진행 상태에 넣으려면 main 쪽 연결점이 필요해 ‘release에 경계·구현 없음’ 조건과 충돌하며, 계획도 ‘필요하면’으로 둔 항목이다. 조회→선택→좌석→로그인→완료 합성 테스트 화면도 이번에 추가하지 않았다.
+- Unit `:app:testDebugUnitTest`: 126개, 실패/오류/생략 0. F14 재현 해제·반대 경우·한 줄 OCR·세로 배치, 스크롤 겹침 없음/있음, 날짜 미정 대체 응답을 추가했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기: 토큰 절약 요청에 따라 단계 4·7은 기기 검증을 생략했다. 바뀐 경로(스크롤 정지 대기·후보 대조·캡처 거부)는 코레일톡 화면에서만 나타나 테스트 화면으로 확인할 수 없다. 대체 응답표는 Unit으로만 확인했다.
+- 미실행: 코레일톡 스크롤·객실 레이아웃 실측, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동 코레일톡 정상 흐름)`.
+
+
+### 2026-11-09 달력 전환 중 즉시 종료 수정(F29)
+
+- 근거: SM-X520 로그에서 달력(196·197 노드) 뒤 79 노드 관찰을 달력으로 판정해 `DATE_UNAVAILABLE`로 종료했고, 2초 뒤 조회 입력 화면(102 노드)이었다. 화면 글자는 기록하지 않아 79 노드의 실제 항목은 미확인이다.
+- Unit `:app:testDebugUnitTest`: 127개, 실패/오류/생략 0. 일부만 보이는 달력(연월 없음·날짜 없음·월 이동 버튼 없음·선택 완료 없음)이 `Unrecognized`이고, 다 보이면 기존대로 진행하는지 추가 검증했다.
+- Integration `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, 경고 14개(기존 위치).
+- 기기(SM-X520, 안내 모드, 사용자 조작): 달력이 닫히는 순간의 54 노드 관찰에서 `DATE_UNAVAILABLE`을 다시 읽기로 처리하고 2초 뒤 조회 입력→인원 단계로 진행했다(F29 확인).
+- 같은 실행에서 인원 증감 뒤 `SCROLL_TARGET_MISSING`으로 종료됐다. 세션 종료 뒤 UI 덤프에서는 ‘선택 완료’(누를 수 있는 부모 있음)와 세로 스크롤 영역이 정상이었고, 사용자가 당시 안내 카드가 ‘선택 완료’를 덮고 있었음을 확인했다. 우리 오버레이에 가려진 항목을 관찰에 포함하고 인원 적용 버튼 미발견을 다시 읽기로 바꿨다. Unit 128개 실패/오류/생략 0, 빌드·lintDebug·androidTest APK 성공, 수정 APK 설치(11:06). 이후 사용자가 SM-X520 코레일톡에서 안내 모드로 인원 증감 뒤 ‘선택 완료’ 안내와 진행을 직접 확인했다(2026-11-09).
+- 즉시 종료 지점 점검(같은 날): 읽기 문제 13곳을 다시 읽기로 바꿨다. Unit 128개 실패/오류/생략 0(새 세션 인원 버튼 미발견 기대값을 다시 읽기로 갱신), 빌드·lintDebug·androidTest APK 성공, SM-X520 설치(11:14). 사용자가 코레일톡 안내·자동 수행으로 조회 결과까지 진행했고 중간 즉시 종료는 없었다. 결과 화면에서는 대체 OCR의 빈 결과로 추가 5회 읽은 뒤 복구 대기(READ_FAILED, OCR_EMPTY)로 갔다(로그 확인, 설계대로).
+
+## OCR 최소 엔진 검증 (2026-11-09)
+
+android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용한다.
+
+1. Unit/빌드: :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest
+2. Integration/기기: :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.barohelp.app.ocr.MlKitOcrEngineTest
+3. App(E2E): 앱 담당 캡처·주입 후 실제 코레일 조회 화면의 글자와 줄 좌표, 빈 화면, 인식 도중 취소·재요청을 확인한다. 개인정보 포함 화면은 로그·저장하지 않는다.
+
+기기 테스트는 합성 이미지 기반이며 실제 코레일 품질·성능과 별개다. 초기화 시간·복사본 메모리·Task 도중 취소와 연속 요청은 미검증이다. 현재 에이전트에서는 JBR 25/Gradle 9.6.0 실행이 Unable to establish loopback connection으로 컴파일 전에 실패했다. 이 초기 실패 기록과 아래 후속 사용자 빌드·기기 테스트 성공을 구분한다.
+
+### 후속 검증 성공
+
+사용자 PowerShell에서 타입 명시 수정 후 전체 명령이 BUILD SUCCESSFUL(1분 31초, 128개 작업 중 106개 실행)로 완료됐다. 로컬 JUnit XML의 기존 Unit 40개는 실패·오류 0, Lint XML은 오류 0·경고 11개다. 에이전트가 생성된 debug 앱과 androidTest APK를 S23+ SM-S916N에 설치하고 다음을 실행해 OK (3 tests)를 확인했다.
+
+`adb -s <기기ID> shell am instrument -w -r -e class com.barohelp.app.ocr.MlKitOcrEngineTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`
+
+통과 항목은 빈 결과·frameId·입력 보존, 합성 한국어/시각 인식·범위 내 좌표, 취소 후 재요청이다. Task 도중 취소의 정확한 타이밍, 좌표의 실제 글자 정합성, 코레일 실화면 및 앱 연결은 미검증이다. 테스트 전체 실행 시간 0.6초를 OCR 한 장 처리 시간으로 해석하지 않는다.
+
+
+### 2026-11-09 OCR PR #4 통합과 debug 연결
+
+- PR #4 리뷰: OCR 계약(빈 결과=성공·실패·취소, 입력 이미지 수명, 입력 좌표, frameId) 위반 없음. main(#5)과 같은 자료형을 정의한 `engine/OcrResult.kt`를 제거하고 `MlKitOcrEngine`이 `OcrEngine`을 구현하게 했다. 문서 7개는 양쪽 내용을 병합했다. 호출마다 인식기를 새로 만드는 비용과 처리 도중 취소는 실측 대상이다.
+- 확인: Unit 128개 실패/오류/생략 0, debug/release·lintDebug(오류 0·경고 14)·androidTest APK 성공. SM-X520(API 36)에서 테스트 APK만 설치해 `am instrument -e class com.barohelp.app.ocr.MlKitOcrEngineTest`로 3개 통과(앱 제거 없음, 테스트 APK는 실행 후 제거).
+- debug 구성의 OCR을 ML Kit으로 연결하고 SM-X520에 설치했다(12:00). 코레일톡 결과 카드 실제 인식·열차 선택은 사용자 화면 확인 대기다. 요청 해석·STT·TTS는 대체 엔진이다.
+- 첫 실기기 실행(12:02, 안내 모드): 조회 결과 화면에서 ML Kit OCR 6회 모두 성공(각 50줄, 0.4~0.8초)했으나 카드 해석이 6회 모두 `CARD_UNREADABLE`이었다. 같은 화면에서 같은 결과가 반복돼 추가 5회 뒤 복구 대기로 갔다. 재시도 길이 문제가 아니라 실제 갤탭(가로) 결과 카드 배치와 `KorailCandidates` 해석 규칙의 불일치로 보이며, 화면 배치 확인이 필요하다(원인 미확정).
+- 원인 확인: 캡처를 갤탭에서 같은 ML Kit·카드 해석에 넣는 임시 기기 테스트(커밋하지 않고 삭제)로 첫 카드 머리글이 `|KTX 103. 7개역 정차`로 읽혀 카드로 인식되지 않음을 확인했다. 머리글 앞 기호 제외와 목록 맨 위 앞 카드 누락 시 선택 중단을 추가했다. Unit 130개 실패/오류/생략 0, 빌드 성공, 설치(12:06).
+- 수정 후 실기기(12:07, 안내 모드, 사용자 조작): OCR 1회 성공(0.66초) 뒤 열차 선택→객실·좌석→예매→로그인 대기까지 진행했다. 달력·인원·조회 입력·열차 선택 창의 일시 미발견은 다시 읽기로 이어졌고 복구 대기·조작 거부·캡처 실패는 없었다. 안내 좌석과 다른 좌석 선택 시 진행은 계획 F30으로 기록했다. 예약 완료 팝업까지는 확인하지 않았다.

@@ -122,8 +122,8 @@ fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () 
 private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val connected by container.screenGateway.connected.collectAsState()
     val context = LocalContext.current
+    val floatingEnabled by container.floatingButtonEnabled.collectAsState()
     ScreenColumn {
-        DevNotice(container)
         Row(verticalAlignment = Alignment.CenterVertically) {
             HelperOrb(56.dp)
             Spacer(Modifier.width(12.dp))
@@ -135,12 +135,15 @@ private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                 modifier = Modifier.semantics { heading() },
             )
         }
-        Text(
-            stringResource(R.string.welcome_message),
-            fontSize = 23.sp,
-            lineHeight = 33.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Palette.Ink,
+        OutlineAction(
+            stringResource(if (floatingEnabled) R.string.floating_button_disable else R.string.floating_button_enable),
+            onClick = {
+                val enable = !floatingEnabled
+                container.setFloatingButtonEnabled(enable)
+                if (enable && !connected) {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            },
         )
         FilledAction(stringResource(R.string.start_help), container.session::begin)
         Text(
@@ -160,7 +163,6 @@ private fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val connected by container.screenGateway.connected.collectAsState()
     ScreenColumn {
-        DevNotice(container)
         PanelTitle(stringResource(R.string.settings_title))
         Text(
             stringResource(R.string.accessibility_explanation),
@@ -234,17 +236,6 @@ internal fun AccessibilitySettingsAction() {
     OutlineAction(
         stringResource(R.string.open_accessibility_settings),
         onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-    )
-}
-
-@Composable
-internal fun DevNotice(container: AppContainer) {
-    if (container.devTools == null) return
-    Text(
-        stringResource(R.string.dev_notice),
-        modifier = Modifier.padding(top = 8.dp),
-        fontSize = 14.sp,
-        color = Palette.Warning,
     )
 }
 
