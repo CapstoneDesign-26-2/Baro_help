@@ -37,7 +37,7 @@
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`(`Recovering` 카드·다시 확인 `onResumeTapped`), `renderHud`(debug 상태 줄만 갱신), `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
-| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`(OCR은 `ocr/MlKitOcrEngine`, 진단 엔진 구분 `OCR_REAL`): `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답(`NO_DATE` 표식으로 날짜 질문 재현, 날짜 답변 내일/모레); `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
+| 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`(OCR은 `ocr/MlKitOcrEngine`, 요청 해석은 기기에 모델 파일이 있으면 `ai/GemmaTripInterpreter`·없으면 대체, 진단 엔진 구분 `OCR_AI_REAL`/`OCR_REAL`): `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답(`NO_DATE` 표식으로 날짜 질문 재현, 날짜 답변 내일/모레); `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
 | Unit 테스트 | `test/.../session/HelpSessionControllerTest.kt`(진단 재시도 번호·종료 보존·원문 미기록 포함), `test/.../dev/DiagnosticFileWriterTest.kt`, `test/.../dev/DiagnosticHudTest.kt`, 단계 0 결함 재현(`@Ignore`): `KorailResultsReadingTest`의 F09, `KorailCandidatesTest`의 F14, `HelpSessionControllerTest`의 F03, `test/.../dev/FakeEnginesTest.kt`, `test/.../accessibility/ScreenObservationTest.kt`, `test/.../session/TripConditionPolicyTest.kt`, `test/.../dev/TestTargetRulesTest.kt`, `test/.../accessibility/OcrFrameMappingTest.kt`, `OcrTimingTest.kt`, `test/.../korail/`(`KorailResultsReadingTest`: 헤더 없는 목록·검증 맥락 폐기), `test/.../session/SessionSpeechOutputTest.kt` |
@@ -103,3 +103,18 @@
 |---|---|
 | ocr/MlKitOcrEngine.kt, engine/OcrEngine.kt | OCR·음성 연결 안내, 이 코드맵, 엣지맵, 검증 지침, 기술 방향, 아키텍처 설명 |
 | androidTest/.../ocr/MlKitOcrEngineTest.kt | 이 코드맵, 검증 지침 |
+
+## AI 요청 해석 엔진
+
+- 계약: engine/TripInterpretationEngine.kt(앱 소유). 엔진 내부 선택과 실측은 reference/ai-engine-tradeoffs.md.
+- ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat).
+- ai/TripJson.kt: 시스템 프롬프트(systemInstruction), 멀티턴 입력 조립(userMessage), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 형식 오류 값은 null), toJson.
+- androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱만 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
+- 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.
+
+### AI 코드 → 문서 역방향 매핑
+
+| 변경 경로 | 갱신 문서 |
+|---|---|
+| ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
+| androidTest/.../ai/TripJsonTest.kt | 이 코드맵, 검증 지침 |

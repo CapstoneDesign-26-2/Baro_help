@@ -278,3 +278,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 첫 실기기 실행(12:02, 안내 모드): 조회 결과 화면에서 ML Kit OCR 6회 모두 성공(각 50줄, 0.4~0.8초)했으나 카드 해석이 6회 모두 `CARD_UNREADABLE`이었다. 같은 화면에서 같은 결과가 반복돼 추가 5회 뒤 복구 대기로 갔다. 재시도 길이 문제가 아니라 실제 갤탭(가로) 결과 카드 배치와 `KorailCandidates` 해석 규칙의 불일치로 보이며, 화면 배치 확인이 필요하다(원인 미확정).
 - 원인 확인: 캡처를 갤탭에서 같은 ML Kit·카드 해석에 넣는 임시 기기 테스트(커밋하지 않고 삭제)로 첫 카드 머리글이 `|KTX 103. 7개역 정차`로 읽혀 카드로 인식되지 않음을 확인했다. 머리글 앞 기호 제외와 목록 맨 위 앞 카드 누락 시 선택 중단을 추가했다. Unit 130개 실패/오류/생략 0, 빌드 성공, 설치(12:06).
 - 수정 후 실기기(12:07, 안내 모드, 사용자 조작): OCR 1회 성공(0.66초) 뒤 열차 선택→객실·좌석→예매→로그인 대기까지 진행했다. 달력·인원·조회 입력·열차 선택 창의 일시 미발견은 다시 읽기로 이어졌고 복구 대기·조작 거부·캡처 실패는 없었다. 안내 좌석과 다른 좌석 선택 시 진행은 계획 F30으로 기록했다. 예약 완료 팝업까지는 확인하지 않았다.
+
+## AI 요청 해석 엔진 검증 (2026-11-09)
+
+조건: Galaxy S25+(SM-S936N, Android 17 / API 37), LiteRT-LM `0.16.1`, `gemma-4-E2B-it.litertlm`(sha256 `1819381…a63c`, 전체 값은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)), GPU 백엔드, 응답 스키마 강제 끔, 합성 문장만 사용.
+
+1. 빌드·Unit: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 종료 코드 0.
+2. 파싱(기기, 모델 불필요): `adb shell am instrument -w -e class com.barohelp.app.ai.TripJsonTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` 6개 통과. `connectedDebugAndroidTest`는 앱을 제거하며 모델 파일도 지우므로 `installDebug`·`installDebugAndroidTest` 뒤 `am instrument`로 실행한다.
+3. 실제 모델(로컬 실측 테스트, 커밋 제외): 합성 10문장(멀티턴 4개)·취소 뒤 요청 모두 `Success`, 파싱 실패 0. 로딩 후 요청당 2.1~3.1초, 로딩 대기 포함 첫 요청 6.9~12.7초, PSS 약 2.2GB. 취소는 `CancellationException`으로 끝나고 다음 요청이 정상 처리됐다.
+4. 앱 연결(debug 구성): 앱 세션(`HelpSessionController.begin`·`submitText`·`confirmGoal`)을 직접 호출하는 로컬 기기 테스트로 글 요청 → 해석(4.4초) → 목표 확인 → 계획 확인까지 진행했다. API 37에서는 Compose UI 테스트가 Espresso의 `InputManager.getInstance` 부재로 실패해 화면 조작 대신 세션을 직접 호출했다.
+
+미검증: 실제 화면에서 손으로 하는 요청과 코레일톡 전체 흐름, 음성 입력과의 연결, S23 성능, OCR·STT·TTS와 동시 실행 시 메모리. 해석 의미 오류(경로→어른, ‘부산 가는’→출발역, ‘두 명’→어른 2)는 남아 있으며 데모 이후 개선한다. 로딩 대기를 포함한 첫 요청은 해석 제한 8초를 넘을 수 있어, 앱 실행 뒤 약 10초 기다린 다음 요청한다.
