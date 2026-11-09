@@ -76,7 +76,7 @@
 
 **팀 결정(2026-11-02):** 최소 사양 기기는 **갤럭시 S23**이다. 성능 측정과 시연은 이 기기 이상을 기준으로 한다.
 
-초기 compile/target SDK는 36, minSdk는 23이다. UI 의존성과 기존 API 36 개발 환경에 맞춘 시작 설정이며, 이전 OS나 실제 제품의 최종 지원 범위를 검증한 결과는 아니다. S23 결정에 맞춘 minSdk 조정은 아직 하지 않았다. 최종 최소 OS·클라우드 API·학습 방식·성능 목표는 미결정이다. 음성 인식/TTS 엔진은 OCR·음성 담당이 선정한다. 후보 비교 근거는 [기술 스택 사례 분석](../reference/android-stack-research.md), 실행·검증 조건은 [검증 지침](../verification/verification.md)을 따른다.
+compile/target SDK는 36, minSdk는 24다. 초기값 23은 UI 의존성과 기존 API 36 개발 환경에 맞춘 시작 설정이었고, 2026-11-09 AI 엔진의 LiteRT-LM(`litertlm-android` 최소 SDK 24) 때문에 24로 올렸다(PR #7). 이전 OS나 실제 제품의 최종 지원 범위를 검증한 결과는 아니며, 이전 OS나 실제 제품의 최종 지원 범위를 검증한 결과는 아니다. S23 결정에 맞춘 minSdk 조정은 아직 하지 않았다. 최종 최소 OS·클라우드 API·학습 방식·성능 목표는 미결정이다. 음성 인식/TTS 엔진은 OCR·음성 담당이 선정한다. 후보 비교 근거는 [기술 스택 사례 분석](../reference/android-stack-research.md), 실행·검증 조건은 [검증 지침](../verification/verification.md)을 따른다.
 
 ## 연결 문서와 출처
 

@@ -57,10 +57,10 @@
 
 | 항목 | 확인 내용 | 영향 |
 |---|---|---|
-| 최소 SDK | `litertlm-android` AAR의 minSdk는 24 | 앱 minSdk 23과 충돌. **minSdk 24로 올려야 한다 — 팀장 확인 필요.** 최소 사양 S23과는 무관 |
+| 최소 SDK | `litertlm-android` AAR의 minSdk는 24 | 앱 minSdk를 23에서 24로 올렸다(2026-11-09, PR #7). 최소 사양 S23과는 무관 |
 | Kotlin 메타데이터 | 0.16.1은 Kotlin 메타데이터 2.3, 0.17.0 이상은 2.4 | 현재 Kotlin 2.2.10은 0.17 이상을 그대로 읽지 못한다 |
 | 코루틴 | 0.16.1의 Flow 기반 `sendMessageAsync`는 앱의 코루틴 1.10.2와 바이너리가 맞지 않아 `NoSuchMethodError`(`SendChannel.close$default`)로 종료 | 콜백(`MessageCallback`) API를 사용한다. Gallery도 콜백을 쓴다 |
-| GPU | debug manifest에 `libOpenCL.so`·`libvndksupport.so`를 `uses-native-library`(required=false)로 선언 | 실제 연결 시 main/release 반영 여부는 팀장과 정한다 |
+| GPU | debug manifest에 `libOpenCL.so`·`libvndksupport.so`를 `uses-native-library`(required=false)로 선언 | debug 구성에만 연결했으므로 debug manifest에만 둔다(release는 미연결) |
 | 모델 파일 | 약 2.6GB. APK·Git에 넣지 않는다([협업 방식](../../../collaboration.md)) | 기기 배치 방식 필요(아래 G) |
 
 ## 선택지와 1차 선택
@@ -73,7 +73,7 @@
 | D. 백엔드 | ① GPU 우선, 초기화 실패 시 CPU ② GPU만 ③ CPU만 | GPU가 실측에서 빠르고 RSS가 작지만 로딩이 길다. Gallery에는 자동 전환이 없어 직접 작성한다. NPU용 공개 모델은 S25+ 칩(Snapdragon 8 Elite) 대상이 목록에 없어 제외 | ① | GPU 두 번째 로딩(cacheDir 효과), 기기별 GPU 실패 여부 |
 | E. 출력 형식 | ① JSON 스키마 강제(`ResponseFormat.json`) + 출력 길이 제한 + temperature 0 ② 자유 출력 후 파싱 | ①은 형식·enum 오류를 막지만 의미 오류(경로→어른)는 막지 못한다. 스키마 강제 시 길이 제한이 없으면 공백을 계속 출력할 수 있다(Gallery 주석). ②는 단순하지만 형식 오류를 코드로 처리해야 한다 | ② + 출력 예시 + 관대한 파싱 (2026-11-09 AI 담당 결정: 앱은 해석 8초 초과를 실패로 처리하므로, 형식은 안정되지만 절반가량 시간을 넘는 ①보다 ②가 실제 성공률이 높다) | 정확도·출력 토큰 수·지연, 미언급 키 생략 시 시간 단축 |
 | F. 취소 | 코루틴 취소 시 `cancelProcess()`, 대화 `close()`는 콜백 스레드가 아닌 IO 스레드에서 | Gallery 주석: 콜백 스레드에서 닫으면 자기 작업 스레드를 기다리는 문제가 생긴다 | 이대로 | 취소 후 늦은 결과 미반환, 연속 요청 안정성 |
-| G. 모델 위치 | ① 앱 전용 외부 저장소(`getExternalFilesDir`)에 adb로 복사 ② 앱 안에서 다운로드 ③ `/data/local/tmp` | ①은 개발·데모에 충분하지만 앱 삭제 시 함께 지워지고 `connectedDebugAndroidTest`가 앱을 제거하면 다시 복사해야 한다. ②는 제품용이지만 다운로드·저장 공간 처리 필요. Gallery는 ①의 경로에 ②로 받는다 | ① — **팀장 확인 필요** | 데모 기기 준비 절차 |
+| G. 모델 위치 | ① 앱 전용 외부 저장소(`getExternalFilesDir`)에 adb로 복사 ② 앱 안에서 다운로드 ③ `/data/local/tmp` | ①은 개발·데모에 충분하지만 앱 삭제 시 함께 지워지고 `connectedDebugAndroidTest`가 앱을 제거하면 다시 복사해야 한다. ②는 제품용이지만 다운로드·저장 공간 처리 필요. Gallery는 ①의 경로에 ②로 받는다 | ① (2026-11-09 AI 담당 결정) | 데모 기기 준비 절차 |
 
 ## 이후 개선 후보 (측정 후 결정)
 

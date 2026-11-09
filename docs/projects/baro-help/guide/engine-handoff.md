@@ -37,7 +37,7 @@
 
 ## OCR 이미지와 좌표
 
-API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱의 기존 minSdk 23과 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
+API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱 minSdk 24와 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
 
 앱은 이미지를 호출 완료/취소 반환까지 유지한 뒤 해제한다. 결과의 frameId, 이미지 범위, 창 ID·패키지·기하·관찰 버전과 비율을 검사해 실제 화면 좌표 사본을 만든다. OCR 좌표 클릭 직전에는 다시 캡처한 픽셀 지문까지 대조한다. 접근성 글자가 그대로인 목록 스크롤도 지문 변화로 버전을 갱신한다. 원본 화면·픽셀·인식 원문은 로그/파일로 내보내지 않는다. 오래된/잘못된 결과는 클릭에 쓰지 않는다.
 
