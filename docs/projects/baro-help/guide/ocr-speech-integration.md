@@ -67,3 +67,34 @@
 공통 `EngineError`는 `NOT_AVAILABLE`(사용 불가), `TIMEOUT`(시간 초과), `FAILED`(처리 실패)를 사용하고 코루틴 취소를 실패값으로 바꾸지 않는다. 엔진 구현과 의존성·준비 조건, 입출력 예시, 실기기 확인 결과를 전달한다. 앱 쪽 계약 반영과 연결은 앱 담당이 한다.
 
 [OCR 비교](../reference/korean-ocr-benchmark.md)·[기존 TTS 구현 기록](https://github.com/CapstoneDesign-26-2/gemma4/blob/main/docs/voice-guidance-guide.md)은 참고 자료다. 검증은 [검증 지침](../verification/verification.md)을 따르고 성능 기준 기기는 S23이다. 원본 화면·음성의 무단 저장·전송은 하지 않으며, 외부 처리가 필요한 엔진은 적용 전에 앱 담당에게 알린다.
+
+## ML Kit OCR 구현 초안 (2026-11-09)
+
+feat/ocr-mlkit의 MlKitOcrEngine은 제안 v1을 기준으로 작성한 구현 초안이다. 앱 담당의 계약·새 의존성 리뷰 대상이며 AppComponents 주입·화면 캡처·코레일 조작은 아직 없다. 기존 STT/TTS 연결 상태는 바꾸지 않는다.
+
+```kotlin
+val engine = MlKitOcrEngine()
+val result = engine.recognize(OcrRequest(frameId, uprightBitmap))
+```
+
+- 의존성은 com.google.mlkit:text-recognition-korean:16.0.1 번들이다. 모델의 최초 동적 다운로드를 요구하지 않는다. https://developers.google.com/ml-kit/vision/text-recognition/v2/android
+- OcrRequest/OcrResult/OcrLine은 engine/OcrResult.kt, 구현은 ocr/MlKitOcrEngine.kt다. 원문을 보존하고 null·퇴화 좌표는 제외하며 이미지 경계로 제한한다. 축소·자르기 없이 정방향 원본 크기로 처리한다.
+- 입력 Bitmap은 호출자가 완료/취소까지 변경·recycle하지 않는다. 엔진은 작업 스레드에서 ARGB_8888 복사본을 만들고 ML Kit에 넘긴다. 입력을 recycle하지 않는다. 호출마다 recognizer를 만들고 Task 완료 시 닫는다. 초기화 비용과 이미지 복사 메모리는 실측 필요다.
+- 취소는 코루틴 취소로 전달한다. ML Kit Task 자체를 강제 중단하지는 못하므로 늦은 결과를 폐기하고 Task 완료 때 복사본을 해제한다. 취소 반환 이후 호출자의 Bitmap에 접근하지 않는다. 연속 취소 후 새 작업을 과도하게 생성하지 않도록 앱 측 호출 빈도를 관리해야 한다.
+- 사용 불가 초기화는 NOT_AVAILABLE, 입력 복사·인식 실패는 FAILED, 정상 빈 결과는 Success(lines=emptyList())다. 외부 제한시간은 호출자 withTimeout으로 적용하며 취소를 실패값으로 바꾸지 않는다.
+- 이미지·인식문을 파일이나 로그로 기록하는 코드는 없다. 통합 앱 전체의 네트워크·수집 정책 검증을 완료했다는 뜻은 아니다.
+- 자동 기기 테스트는 합성 이미지의 한글·시각·좌표, frameId, 빈 결과, 취소 후 재요청·입력 소유권을 확인한다. Task 도중 취소의 정확한 타이밍과 코레일 실화면은 별도 검증이다.
+- 초기 에이전트 빌드는 소켓 오류로 실패했지만, 후속 사용자 빌드와 기기 테스트는 아래와 같이 통과했다. 앱 통합 완료로 해석하지 않는다.
+
+후속 검증: 사용자 재빌드 성공, Unit 40개 실패 0, Lint 오류 0·경고 11개를 확인했다. S23+에서 MlKitOcrEngineTest를 adb instrumentation으로 실행해 3개 통과했다. 실제 코레일 화면·앱 주입 및 정확한 처리 중 취소 검증은 남아 있다. 상세 근거는 verification/verification.md의 후속 검증 성공 절을 따른다.
+
+### 앱 담당 인계 범위
+
+1. OcrRequest(frameId, 정방향 Bitmap)을 만들어 MlKitOcrEngine.recognize에 전달한다. Bitmap은 호출 완료/취소까지 유지한다.
+2. Success의 frameId를 현재 화면과 대조해 오래된 결과를 버리고, 입력 이미지 좌표를 실제 화면 좌표에 연결한다.
+3. 결과 카드의 역명·시간·번호·운임·상태를 해석하고 접근성 정보와 대조한다. 엔진은 선택·클릭하지 않는다.
+4. 빈 결과·Failure 시 무리한 조작 없이 중단/재확인 경로로 연결한다. 실제 코레일 화면 인식과 좌표 정합성을 함께 리허설한다.
+
+취소 테스트의 정확한 범위: runBlocking 내에서 작업을 예약한 뒤 즉시 취소하므로 시작 전 취소·다음 요청 성공을 확인한다. ML Kit Task 실행 도중 취소와 자원 해제 완료를 실측한 테스트는 아니다. 현재 엔진은 강제 Task 중단 대신 내부 복사본 보존과 늦은 결과 폐기를 구현한다.
+
+리뷰 요청 사항은 새 OcrRequest/OcrResult/OcrLine 자료형과 ML Kit 번들 의존성이다. 캡처·AppComponents 주입·코레일 규칙은 이 변경에 포함되지 않는다. 아직 팀장 리뷰나 원격 공유가 완료된 상태는 아니다.

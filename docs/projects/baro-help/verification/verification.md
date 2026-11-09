@@ -33,7 +33,7 @@
 - Android Studio에서 저장소 전체 대신 `android/`를 프로젝트로 연다.
 - SDK Platform 36·Build Tools 36.0.0·Platform Tools가 필요하다. SDK 경로는 Git 제외 `local.properties`의 `sdk.dir` 또는 `ANDROID_HOME`으로 지정한다.
 - Gradle Wrapper 9.6.0과 JDK가 필요하다. 로컬 확인 대상은 Android Studio 2026.2의 JBR 25.0.3이다. 터미널 기본 Java가 없는 macOS에서는 명령 앞에 `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'`을 붙인다. 다른 OS는 자기 설치 경로를 사용하며 사용자별 절대 경로를 Gradle 파일에 커밋하지 않는다.
-- Windows는 `gradlew.bat`를 사용한다. Windows/Linux 빌드·IDE Sync는 현재 미검증이다.
+- Windows는 `gradlew.bat`를 사용한다. Windows 사용자 빌드는 아래 OCR 검증 기록에서 확인했다. Linux 빌드와 IDE Sync는 별도 미검증이다.
 
 ### 계층별 명령
 
@@ -90,3 +90,21 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 미검증: 외부 앱, S23 등 실기기, API 23~35·37, 화면 잠금 중 동작, 프로세스 강제 종료 후 복구, 글자 확대, TalkBack 병행, 개발 시나리오 선택 조작, 시스템 설정 UI로 서비스 켜기(접근성 설정 화면 진입 포함), 대용량 화면의 주기 읽기 비용, 대체 엔진 시간 초과의 기기 확인(Unit만), 가로 화면의 카드 배치 품질, 키보드가 올라온 패널 배치, 시각 비교는 프로토타입 소스와 캡처 대조이며 픽셀 단위 일치가 아니다.
 
 실제 음성·OCR·AI의 성능은 후속 작업에서 지원 기기로 검증한다. 실행하지 않은 계층은 사유와 함께 미검증으로 남긴다. 프로토타입 시연이나 과거 실험 결과를 제품 APK 검증으로 기록하지 않는다.
+
+## OCR 최소 엔진 검증 (2026-11-09)
+
+android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용한다.
+
+1. Unit/빌드: :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest
+2. Integration/기기: :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.barohelp.app.ocr.MlKitOcrEngineTest
+3. App(E2E): 앱 담당 캡처·주입 후 실제 코레일 조회 화면의 글자와 줄 좌표, 빈 화면, 인식 도중 취소·재요청을 확인한다. 개인정보 포함 화면은 로그·저장하지 않는다.
+
+기기 테스트는 합성 이미지 기반이며 실제 코레일 품질·성능과 별개다. 초기화 시간·복사본 메모리·Task 도중 취소와 연속 요청은 미검증이다. 현재 에이전트에서는 JBR 25/Gradle 9.6.0 실행이 Unable to establish loopback connection으로 컴파일 전에 실패했다. 이 초기 실패 기록과 아래 후속 사용자 빌드·기기 테스트 성공을 구분한다.
+
+### 후속 검증 성공
+
+사용자 PowerShell에서 타입 명시 수정 후 전체 명령이 BUILD SUCCESSFUL(1분 31초, 128개 작업 중 106개 실행)로 완료됐다. 로컬 JUnit XML의 기존 Unit 40개는 실패·오류 0, Lint XML은 오류 0·경고 11개다. 에이전트가 생성된 debug 앱과 androidTest APK를 S23+ SM-S916N에 설치하고 다음을 실행해 OK (3 tests)를 확인했다.
+
+`adb -s <기기ID> shell am instrument -w -r -e class com.barohelp.app.ocr.MlKitOcrEngineTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`
+
+통과 항목은 빈 결과·frameId·입력 보존, 합성 한국어/시각 인식·범위 내 좌표, 취소 후 재요청이다. Task 도중 취소의 정확한 타이밍, 좌표의 실제 글자 정합성, 코레일 실화면 및 앱 연결은 미검증이다. 테스트 전체 실행 시간 0.6초를 OCR 한 장 처리 시간으로 해석하지 않는다.

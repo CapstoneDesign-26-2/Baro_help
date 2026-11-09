@@ -77,3 +77,17 @@
 | `android/app/src/main/` Activity·UI·manifest·리소스 | 개요, 기술 방향, 이 코드맵, 엣지맵, 검증 지침 |
 | `session/`, `accessibility/`, `overlay/`, `engine/` | 기술 방향, 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 | `android/app/src/debug/`, `release/`, 테스트 | 이 코드맵, 엣지맵, 검증 지침 |
+
+## OCR 구현 초안
+
+- engine/OcrResult.kt: OcrRequest, OcrResult, OcrLine. ScreenBounds·EngineResult 재사용.
+- ocr/MlKitOcrEngine.kt: recognize. 한국어 번들 인식, 내부 이미지 복사본 수명 관리, 취소 후 결과 폐기.
+- androidTest/.../ocr/MlKitOcrEngineTest.kt: 합성 이미지·frameId·빈 결과·시작 전 취소 테스트. S23+에서 3개 통과했으며 처리 도중 취소는 미검증.
+- 호출·실패·인계는 guide/ocr-speech-integration.md를 따른다. 앱 구성 주입은 아직 없다.
+
+### OCR 코드 → 문서 역방향 매핑
+
+| 변경 경로 | 갱신 문서 |
+|---|---|
+| ocr/MlKitOcrEngine.kt, engine/OcrResult.kt | OCR·음성 연결 안내, 이 코드맵, 엣지맵, 검증 지침, 기술 방향, 아키텍처 설명 |
+| androidTest/.../ocr/MlKitOcrEngineTest.kt | 이 코드맵, 검증 지침 |
