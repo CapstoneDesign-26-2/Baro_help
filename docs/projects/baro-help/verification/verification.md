@@ -41,8 +41,8 @@
 |---|---|---|
 | Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F14)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
-| Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
-| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
+| Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 모델 없는 에뮬레이터의 대체 해석 구성을 검증한다. 실행 후 앱이 제거될 수 있으며 모델 파일도 삭제될 수 있다. |
+| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. minSdk 24, RECORD_AUDIO와 AndroidX signature permission을 확인한다. ML Kit 전이 의존성에서 합쳐진 INTERNET·ACCESS_NETWORK_STATE의 출처를 확인하고 앱이 직접 추가한 권한과 구분한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
 | debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 파일은 저장소에 올리지 않는다. |
 | App(E2E) 도움 흐름 | 아래 수동 절차 | 자동화하지 않았다. `adb input`과 화면 캡처로 수행한다. |
 
@@ -312,3 +312,9 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - SM-X520 진단에서 `열차 조회`는 18:31:10 한 번 전송됐다. 결과 화면의 두 `results.act`는 날짜·시간 확인과 열차/조회 옵션 설정이고, 18:31:28의 제안은 화면 변화로 전송되지 않았다. 조회 버튼 중복 전송은 확인되지 않았다.
 - 첫 결과 OCR부터 6회 모두 `SUCCESS`·각 47줄·서로 다른 frameId였지만 `CARD_UNREADABLE`이 반복됐다. 추가 5회 제한에 약 24.8초 만에 도달해 `COUNT`로 복구 대기했다. 90초 시간 예산은 남았다. 한 번의 화면 캡처에서 결과 카드의 `울산(통도사)` 표기를 확인하고 캡처를 삭제했다. OCR 원문은 기록되지 않아 그 줄의 실제 인식 표기는 미확인이다.
 - 기존 결과 카드 파서는 괄호 역명을 역 토큰으로 받지 않고 요청 역명과 정확히 일치시켰다. 합성 재현 테스트가 수정 전 실패하고, 역 선택·폼의 `울산`/`울산(통도사)` 기준을 결과 카드에도 적용한 뒤 통과했다. Unit 133개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공(오류 0). 18:39 SM-X520에 수정 debug APK 설치 및 2.4GB 모델 파일 보존을 확인했다. 사용자가 좌석 선택 후 예매 직전에 중단했다고 확인했다. 새 로그에서 결과 카드 OCR 2회 `SUCCESS`·각 48줄, 두 번 모두 `Next` 판정 후 열차 선택과 좌석 단계 진입을 확인했다. 마지막 `seats.act`는 `SENT` 뒤 38ms 만에 `STOPPED`/`USER_STOP`으로 끝났다. 진단에 대상 이름은 없어 예매 버튼 클릭 여부는 확정하지 못하며 예약 완료 판정도 없다.
+
+### 2026-11-09 main 병합 전 Gemma 파서 경계 검증
+
+- JBR 25 / SDK 36에서 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 133개 통과, 실패/오류/생략 0. Lint 오류 0·경고 16개·힌트 2개.
+- API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
+- App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.

@@ -126,21 +126,25 @@ internal object TripJson {
             is String -> listOfNotNull(u.trim().takeIf { it.isNotEmpty() && it != "null" })
             else -> emptyList()
         }
-        return TripInterpretation(
-            conditions = TripConditions(
-                departureStation = c.text("departureStation"),
-                arrivalStation = c.text("arrivalStation"),
-                travelDate = c.text("travelDate")?.takeIf { DATE.matches(it) },
-                departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) },
-                passengers = c.optJSONObject("passengers")?.let(::passengers),
-                trainType = c.enumValue<TrainType>("trainType"),
-                trainNumber = c.text("trainNumber"),
-                cabinClass = c.enumValue<CabinClass>("cabinClass"),
-                seatPosition = c.enumValue<SeatPosition>("seatPosition"),
-                seatDirection = c.enumValue<SeatDirection>("seatDirection"),
-            ),
-            unresolved = unresolved,
+        val conditions = TripConditions(
+            departureStation = c.text("departureStation"),
+            arrivalStation = c.text("arrivalStation"),
+            travelDate = c.text("travelDate")?.takeIf { DATE.matches(it) },
+            departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) },
+            passengers = c.optJSONObject("passengers")?.let(::passengers),
+            trainType = c.enumValue<TrainType>("trainType"),
+            trainNumber = c.text("trainNumber"),
+            cabinClass = c.enumValue<CabinClass>("cabinClass"),
+            seatPosition = c.enumValue<SeatPosition>("seatPosition"),
+            seatDirection = c.enumValue<SeatDirection>("seatDirection"),
         )
+        val invalidSelections = listOfNotNull(
+            c.text("trainType")?.takeIf { conditions.trainType == null }?.let { "열차 종류" },
+            c.text("cabinClass")?.takeIf { conditions.cabinClass == null }?.let { "객실 등급" },
+            c.text("seatPosition")?.takeIf { conditions.seatPosition == null }?.let { "좌석 위치" },
+            c.text("seatDirection")?.takeIf { conditions.seatDirection == null }?.let { "좌석 방향" },
+        )
+        return TripInterpretation(conditions, unresolved + invalidSelections)
     }
 
     /** 스키마 강제 없이 자주 나오는 형식 오류(따옴표 없는 시각, 끝 쉼표)만 고친다. */
@@ -153,7 +157,13 @@ internal object TripJson {
         .put("senior", p.senior).put("severeDisability", p.severeDisability).put("mildDisability", p.mildDisability)
 
     private fun passengers(o: JSONObject): PassengerCounts? {
-        val counts = PASSENGER_KEYS.map { key -> if (o.isNull(key)) 0 else o.optInt(key, -1) }
+        val counts = PASSENGER_KEYS.map { key ->
+            if (!o.has(key)) 0 else {
+                val value = o.opt(key)
+                if (value !is Number || !INTEGER.matches(value.toString())) return null
+                value.toString().toIntOrNull() ?: return null
+            }
+        }
         // 음수·잘못된 형식, 또는 모두 0(미언급을 0으로 채운 경우)은 확정하지 않는다.
         if (counts.any { it < 0 } || counts.all { it == 0 }) return null
         return PassengerCounts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5])
@@ -169,4 +179,5 @@ internal object TripJson {
     private val TRAILING_COMMA = Regex(""",\s*([}\]])""")
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d""")
+    private val INTEGER = Regex("""-?\d+""")
 }

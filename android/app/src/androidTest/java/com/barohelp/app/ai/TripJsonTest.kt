@@ -6,6 +6,7 @@ import com.barohelp.app.engine.TrainType
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.barohelp.app.session.TripConditionPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -55,7 +56,29 @@ class TripJsonTest {
         assertNull(r.conditions.travelDate)
         assertNull(r.conditions.departureAfter)
         assertNull(r.conditions.cabinClass)
-        assertEquals(listOf("환승"), r.unresolved)
+        assertEquals(listOf("환승", "객실 등급"), r.unresolved)
+    }
+
+    @Test
+    fun invalidSelectionDoesNotBecomeMissingDefault() {
+        for ((field, label) in listOf(
+            "trainType" to "열차 종류", "cabinClass" to "객실 등급",
+            "seatPosition" to "좌석 위치", "seatDirection" to "좌석 방향",
+        )) {
+            val r = TripJson.parse("""{"conditions":{"departureStation":"서울","arrivalStation":"부산","travelDate":"2026-11-10","departureAfter":"09:00","passengers":{"adult":1},"$field":"UNKNOWN"},"unresolved":[]}""")!!
+            assertEquals(listOf(label), r.unresolved)
+            assertEquals("unresolved", TripConditionPolicy.question(r, 0L)?.field)
+        }
+    }
+
+    @Test
+    fun passengerNumbersMustBeActualIntegers() {
+        fun count(value: String) = TripJson.parse("""{"conditions":{"passengers":{"adult":$value}},"unresolved":[]}""")!!.conditions.passengers
+        assertNull(count("1.9"))
+        assertNull(count("\"1\""))
+        assertNull(count("2147483648"))
+        assertNull(count("null"))
+        assertEquals(PassengerCounts(adult = 1), count("1"))
     }
 
     @Test
