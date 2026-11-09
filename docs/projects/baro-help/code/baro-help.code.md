@@ -89,6 +89,20 @@
 | `korail/`, `AppComponentsFactory.kt`, `OcrFrameMapping.kt` | 엔진 전달 안내, AI/OCR·음성 연결 안내, 개요·기술 방향·아키텍처·이 코드맵·엣지맵·검증 지침 |
 | `diagnostics/`, `debug/.../dev/DiagnosticFileWriter.kt`, `DiagnosticHud.kt` | 진단 안내(`guide/diagnostics.md`), 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 
+## OCR 구현 초안
+
+- 계약: engine/OcrEngine.kt의 OcrEngine·OcrRequest·OcrResult·OcrLine(앱 소유). PR #4의 별도 engine/OcrResult.kt는 main 계약과 중복돼 2026-11-09 머지 때 제거했다.
+- ocr/MlKitOcrEngine.kt: OcrEngine 구현, recognize. 한국어 번들 인식, 내부 이미지 복사본 수명 관리, 취소 후 결과 폐기.
+- androidTest/.../ocr/MlKitOcrEngineTest.kt: 합성 이미지·frameId·빈 결과·시작 전 취소 테스트. S23+에서 3개 통과했으며 처리 도중 취소는 미검증.
+- 호출·실패·인계는 guide/ocr-speech-integration.md를 따른다. 빌드 구성 연결은 별도 작업이다.
+
+### OCR 코드 → 문서 역방향 매핑
+
+| 변경 경로 | 갱신 문서 |
+|---|---|
+| ocr/MlKitOcrEngine.kt, engine/OcrEngine.kt | OCR·음성 연결 안내, 이 코드맵, 엣지맵, 검증 지침, 기술 방향, 아키텍처 설명 |
+| androidTest/.../ocr/MlKitOcrEngineTest.kt | 이 코드맵, 검증 지침 |
+
 ## Whisper 음성 인식
 
 - `main/.../speech/WhisperSpeechRecognitionEngine.kt`는 `SpeechRecognitionEngine`을 구현한다. `main/cpp/whisper_jni.cpp`는 CPU 한국어 추론을 호출한다.

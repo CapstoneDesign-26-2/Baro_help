@@ -53,6 +53,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.mlkit.text.korean)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)

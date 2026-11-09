@@ -50,6 +50,8 @@ node --test .agents/hooks/*.test.mjs
 
 하네스에는 Git과 Node.js 18+가 필요하다. 제품 런타임에 Node.js 사용을 강제하지 않는다.
 
+OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md)를 참고한다. ML Kit 한국어 번들 의존성이 추가됐으며 빌드·합성 OCR 기기 테스트를 통과했으며 앱 화면 연결은 미완료다.
+
 ### Whisper 음성 인식 개발 빌드
 
 `android/`에서 `gradlew.bat :app:assembleDebug "-PwhisperCppDir=<whisper.cpp 절대 경로>"`를 실행한다.
