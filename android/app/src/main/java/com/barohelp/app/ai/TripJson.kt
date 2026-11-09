@@ -34,6 +34,9 @@ internal object TripJson {
         - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘), ALL(아무 열차나). cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실). seatPosition: WINDOW(창가·창측), AISLE(통로·내측). seatDirection: FORWARD(순방향), BACKWARD(역방향).
         - 이전 해석이 주어지면 이번 발화가 바꾸지 않은 값은 그대로 유지한 전체 조건을 출력한다. 철회한 값만 null로 바꾼다.
         - 이전 unresolved는 이번 발화로 해소하거나 철회한 것만 뺀다. 표현할 수 없는 조건(환승, 유아동반석, 특정 좌석 번호 등)은 unresolved에 넣는다.
+        출력 형식(코드블록 없이 이 키를 모두 쓴다, 문자열 값은 큰따옴표):
+        {"conditions":{"departureStation":null,"arrivalStation":null,"travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        passengers는 null 또는 {"adult":0,"child":0,"infant":0,"senior":0,"severeDisability":0,"mildDisability":0} 형태다.
     """.trimIndent()
 
     /** 모델이 반드시 모든 키를 출력하도록 하는 응답 스키마. */
@@ -100,12 +103,17 @@ internal object TripJson {
         val start = output.indexOf('{')
         val end = output.lastIndexOf('}')
         if (start < 0 || end <= start) return null
-        val root = runCatching { JSONObject(output.substring(start, end + 1)) }.getOrNull() ?: return null
+        val body = output.substring(start, end + 1)
+        val root = runCatching { JSONObject(body) }.getOrNull()
+            ?: runCatching { JSONObject(repair(body)) }.getOrNull()
+            ?: return null
         // 스키마 강제 없이 조건을 최상위에 낸 경우도 받아들인다.
         val c = root.optJSONObject("conditions") ?: root
-        val unresolved = root.optJSONArray("unresolved")
-            ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }
-            .orEmpty()
+        val unresolved = when (val u = root.opt("unresolved")) {
+            is JSONArray -> (0 until u.length()).mapNotNull { u.optString(it).trim().takeIf(String::isNotEmpty) }
+            is String -> listOfNotNull(u.trim().takeIf { it.isNotEmpty() && it != "null" })
+            else -> emptyList()
+        }
         return TripInterpretation(
             conditions = TripConditions(
                 departureStation = c.text("departureStation"),
@@ -123,13 +131,19 @@ internal object TripJson {
         )
     }
 
+    /** 스키마 강제 없이 자주 나오는 형식 오류(따옴표 없는 시각, 끝 쉼표)만 고친다. */
+    private fun repair(body: String): String = body
+        .replace(BARE_TIME, ": \"$1\"")
+        .replace(TRAILING_COMMA, "$1")
+
     private fun passengersJson(p: PassengerCounts) = JSONObject()
         .put("adult", p.adult).put("child", p.child).put("infant", p.infant)
         .put("senior", p.senior).put("severeDisability", p.severeDisability).put("mildDisability", p.mildDisability)
 
     private fun passengers(o: JSONObject): PassengerCounts? {
         val counts = PASSENGER_KEYS.map { key -> if (o.isNull(key)) 0 else o.optInt(key, -1) }
-        if (counts.any { it < 0 }) return null
+        // 음수·잘못된 형식, 또는 모두 0(미언급을 0으로 채운 경우)은 확정하지 않는다.
+        if (counts.any { it < 0 } || counts.all { it == 0 }) return null
         return PassengerCounts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5])
     }
 
@@ -139,6 +153,8 @@ internal object TripJson {
     private inline fun <reified E : Enum<E>> JSONObject.enumValue(key: String): E? =
         text(key)?.let { value -> enumValues<E>().firstOrNull { it.name == value } }
 
+    private val BARE_TIME = Regex(""":\s*(\d{1,2}:\d{2})(?=\s*[,}])""")
+    private val TRAILING_COMMA = Regex(""",\s*([}\]])""")
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d""")
 }
