@@ -6,7 +6,7 @@ import com.barohelp.app.dev.TestTargetRules
 import com.barohelp.app.dev.TestTripReplies
 import com.barohelp.app.dev.FakeSpeechRecognitionEngine
 import com.barohelp.app.dev.FakeTripInterpretationEngine
-import com.barohelp.app.dev.FakeOcrEngine
+import com.barohelp.app.ocr.MlKitOcrEngine
 import com.barohelp.app.dev.FakeSpeechOutputEngine
 import com.barohelp.app.dev.TestTargetActivity
 import com.barohelp.app.dev.DiagnosticFileWriter
@@ -44,7 +44,8 @@ fun createAppComponents(context: Context): AppComponents {
                 if (observation.packageName == TEST_TARGET_PACKAGE) "testtarget" else korail.screenKind(observation)
         },
         tripInterpreter = FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
-        ocr = FakeOcrEngine(scenario),
+        // 실제 OCR(ML Kit)만 연결했다. 요청 해석·음성은 담당 엔진 전달 전까지 대체 구현이다.
+        ocr = MlKitOcrEngine(),
         speechOutput = FakeSpeechOutputEngine(scenario),
         speechRequiresMicrophone = model.isFile,
         targets = setOf(TEST_TARGET_PACKAGE, KorailFlowRules.PACKAGE),
@@ -61,4 +62,5 @@ fun createAppComponents(context: Context): AppComponents {
 }
 
 private const val TEST_TARGET_PACKAGE = "com.barohelp.app"
-private const val ENGINE_KIND = "FAKE"
+/** 진단 기록용: OCR은 실제, 해석·음성은 대체. */
+private const val ENGINE_KIND = "OCR_REAL"
