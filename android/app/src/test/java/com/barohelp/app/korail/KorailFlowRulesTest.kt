@@ -69,6 +69,24 @@ class KorailFlowRulesTest {
         val step = (KorailFlowRules { now }.step(c, o) as RuleDecision.Next).step
         assertEquals(result.bounds, step.target.bounds)
     }
+    @Test fun `울산 검색 결과의 통도사 표기는 선택하고 북울산은 선택하지 않는다`() {
+        val conditions = c.copy(departureStation = "울산")
+        val base = screen("출발역 선택")
+        val input = ObservedNode("울산", null, true, true, ScreenBounds(0, 40, 100, 70), editable = true)
+        val result = ObservedNode("울산(통도사)", null, true, true, ScreenBounds(0, 80, 100, 110))
+        val other = ObservedNode("북울산", null, true, true, ScreenBounds(0, 120, 100, 150))
+        val searching = (KorailFlowRules { now }.step(conditions, base.copy(nodes = base.nodes + input + result + other)) as RuleDecision.Next).step
+        assertEquals(result.bounds, searching.target.bounds)
+        assertFalse(searching.expected.isMetBy(base.copy(nodes = base.nodes + input + other)))
+        assertTrue(searching.expected.isMetBy(screen("출발역 울산(통도사) 선택됨")))
+    }
+    @Test fun `통도사 표기로 선택된 울산역을 다시 선택하지 않는다`() {
+        val conditions = c.copy(departureStation = "울산")
+        val form = screen("출발역 울산(통도사) 선택됨", "도착역 부산 선택됨", "가는날, 2026년 11월 7일 (토) 9시 이후, 버튼",
+            "인원, 어른 1명, 버튼", "좌석, 일반 좌석, 버튼", "열차 조회")
+        val step = (KorailFlowRules { now }.step(conditions, form) as RuleDecision.Next).step
+        assertNotEquals("출발역 울산(통도사) 선택됨", step.target.label)
+    }
     @Test fun `이미 선택돼 클릭 불가인 라디오 항목도 상태로 읽고 다음 옵션으로 진행한다`() {
         val o = screen("선택된 옵션", "전체 열차", "환승 여부").let { s ->
             s.copy(nodes = s.nodes.map { if (it.text == "전체 열차") it.copy(clickable = false, checked = true) else it })

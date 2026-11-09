@@ -108,6 +108,16 @@ class KorailCandidatesTest {
         assertEquals("103", page.candidates.first().number)
         assertTrue(first.any { it.text == "|KTX 103. 7개역 정차" })
     }
+    @Test fun `울산 통도사 표기는 울산 요청에만 맞고 OCR 원문은 보존한다`() {
+        val trip = c.copy(departureStation = "울산", arrivalStation = "부산")
+        val original = row(0, "024", "10:30", destination = "부산").mapIndexed { index, node ->
+            if (index == 3) node.copy(text = "울산(통도사)") else node
+        }
+        val observation = screen(original)
+        assertEquals("024", KorailCandidates.read(observation, trip, now).single().number)
+        assertTrue(KorailCandidates.read(observation, trip.copy(departureStation = "북울산"), now).isEmpty())
+        assertEquals("울산(통도사)", original[3].text)
+    }
     @Test fun `목록 맨 위에서 머리글을 못 읽은 앞 카드가 있으면 뒤 열차를 고르지 않는다`() {
         val headless = row(0, "103", "09:40").filterNot { it.text == "KTX 103" }
         val o = screen(headless + row(200, "023", "10:30"))

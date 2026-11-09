@@ -18,7 +18,9 @@
 | `ocrTiming` | 담당 실측에 맞춘 `OcrTiming` | 캡처·인식 대기 상한, 결과 유효 기간, 캡처 간격을 게이트웨이에 전달 |
 | `engineKind` | 실제 구현 연결 시 기본값 `REAL` 유지 | 진단 기록의 엔진 구분. debug 대체 구성은 `FAKE`, release 미연결은 `NOT_AVAILABLE` |
 
-현재 debug는 OCR만 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결)이고 요청 해석·STT·TTS는 대체 엔진이다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+현재 debug는 OCR이 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결), 요청 해석이 Gemma(`GemmaTripInterpreter`, 2026-11-09 연결. 기기에 모델 파일이 없으면 대체 엔진)이고 STT·TTS는 대체 엔진이다. debug 개발 시나리오(성공/지연/실패 등)는 실제 요청 해석에도 적용되지 않는다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+
+코레일톡 역 선택·조회 결과 카드에서 앱 규칙은 실기기에서 확인한 `울산` 요청과 `울산(통도사)` 표시만 같은 역으로 대조한다. `북울산`은 다른 역이다. 이 표기 대조는 AI 해석값이나 접근성·OCR 원본을 수정하지 않는다. 수정 APK의 실기기 로그에서 결과 카드 통과와 열차·좌석 단계 진입을 확인했다. 실제 ML Kit 원문과 예약 완료 판정은 미확인이다.
 
 실제 구현을 연결할 때 담당 구현을 위 네 필드에 지정하고, 필요한 Gradle 의존성·모델/사전 파일·준비 조건을 함께 반영한다. 규칙을 엔진 안으로 옮기거나 입력/출력 자료형을 새로 만드는 작업은 필요하지 않다. 계약 문제가 있으면 필드와 이유를 짚어 변경 요청한다.
 
@@ -37,7 +39,7 @@
 
 ## OCR 이미지와 좌표
 
-API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱의 기존 minSdk 23과 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
+API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱 minSdk 24와 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
 
 앱은 이미지를 호출 완료/취소 반환까지 유지한 뒤 해제한다. 결과의 frameId, 이미지 범위, 창 ID·패키지·기하·관찰 버전과 비율을 검사해 실제 화면 좌표 사본을 만든다. OCR 좌표 클릭 직전에는 다시 캡처한 픽셀 지문까지 대조한다. 접근성 글자가 그대로인 목록 스크롤도 지문 변화로 버전을 갱신한다. 원본 화면·픽셀·인식 원문은 로그/파일로 내보내지 않는다. 오래된/잘못된 결과는 클릭에 쓰지 않는다.
 
@@ -47,7 +49,7 @@ API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다.
 
 담당자는 구현 클래스·필요 의존성/자산·지원 OS·설치/네트워크 조건·입출력 예시·실패/취소 동작·측정 기기/지연을 전달한다. 앱 담당은 두 빌드의 구성을 교체하고 [검증 지침](../verification/verification.md)의 Unit → Integration → 실기기 순으로 확인한다.
 
-현재 해석 8초/음성 인식 30초의 기본 시간 제한은 실제 엔진의 로딩/추론 성능 기준이 아니다. 실측 후 구성에서 조정한다. TTS 성공은 발화 완료, 취소는 실제 중단이며 단순 요청 수락을 성공으로 반환하지 않는다.
+기본 해석 8초/음성 인식 30초 제한은 실제 엔진의 성능 기준이 아니다. 2026-11-09 갤탭(SM-X520)에서 GPU 로딩 완료 뒤 해석이 정확히 8초에 중단돼, debug에서 모델 파일이 있을 때만 해석 제한을 20초로 임시 조정했다. 첫 출력·완료·취소의 소요 시간만 logcat에 기록해 다음 사용자 검증에서 적절한 제한을 판단한다. 모델이 없거나 release인 구성의 기본값은 8초다. TTS 성공은 발화 완료, 취소는 실제 중단이며 단순 요청 수락을 성공으로 반환하지 않는다.
 
 현재 확인한 것과 남은 것은 검증 지침의 2026-11-06 기록을 따른다. 합성 OCR의 규칙 테스트와 실제 화면의 수동 관찰, 앱 접근성/캡처 확인을 실제 ML Kit 인식·전체 자동 예약 성공으로 합쳐 기록하지 않는다. 실제 엔진 연결 후에는 S23·휴대전화 화면, 마이크 권한 허용/거부, 실제 발화 중단, 다양한 열차/객실/승객·호차를 다시 검증한다.
 
