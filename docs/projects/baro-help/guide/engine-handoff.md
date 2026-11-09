@@ -18,7 +18,7 @@
 | `ocrTiming` | 담당 실측에 맞춘 `OcrTiming` | 캡처·인식 대기 상한, 결과 유효 기간, 캡처 간격을 게이트웨이에 전달 |
 | `engineKind` | 실제 구현 연결 시 기본값 `REAL` 유지 | 진단 기록의 엔진 구분. debug 대체 구성은 `FAKE`, release 미연결은 `NOT_AVAILABLE` |
 
-현재 debug는 대체 엔진, release는 NOT_AVAILABLE 구현이다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+현재 debug는 OCR만 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결)이고 요청 해석·STT·TTS는 대체 엔진이다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
 
 실제 구현을 연결할 때 담당 구현을 위 네 필드에 지정하고, 필요한 Gradle 의존성·모델/사전 파일·준비 조건을 함께 반영한다. 규칙을 엔진 안으로 옮기거나 입력/출력 자료형을 새로 만드는 작업은 필요하지 않다. 계약 문제가 있으면 필드와 이유를 짚어 변경 요청한다.
 
