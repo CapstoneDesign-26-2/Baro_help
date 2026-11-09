@@ -30,6 +30,7 @@ class BaroAccessibilityService : AccessibilityService() {
 
     private var scope: CoroutineScope? = null
     private var overlay: OverlayController? = null
+    private var lastRenderedState: HelpSessionState = HelpSessionState.Idle
 
     override fun onServiceConnected() {
         val session = container.session
@@ -45,9 +46,10 @@ class BaroAccessibilityService : AccessibilityService() {
             },
             onStopTapped = session::stop,
             onResultConfirmed = session::reset,
+            onResumeTapped = session::resumeRecovery,
         )
         overlay = controller
-        container.screenGateway.bind(this)
+        container.screenGateway.bind(this, controller::setCaptureHidden, controller::ownWindowBounds)
 
         val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = serviceScope
@@ -57,8 +59,17 @@ class BaroAccessibilityService : AccessibilityService() {
                 container.appForeground,
                 container.screenGateway.observation.map { it != null }.distinctUntilChanged(),
             ) { state, foreground, supported -> Triple(state, foreground, supported) }
-                .collect { (state, foreground, supported) ->
-                    controller.render(state, foreground, supported)
+                .combine(container.floatingButtonEnabled) { observation, enabled -> observation to enabled }
+                .collect { (observation, floatingEnabled) ->
+                    val (state, foreground, supported) = observation
+                    val reopen = !foreground && state is HelpSessionState.Question && lastRenderedState is HelpSessionState.Assisting
+                    lastRenderedState = state
+                    if (reopen) {
+                        startActivity(Intent(this@BaroAccessibilityService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(MainActivity.EXTRA_FROM_OVERLAY, true))
+                    }
+                    controller.render(state, foreground, supported, floatingEnabled)
                     scheduleRefresh()
                 }
         }
@@ -70,8 +81,21 @@ class BaroAccessibilityService : AccessibilityService() {
                     while (assisting) {
                         delay(ASSIST_POLL_MILLIS)
                         container.screenGateway.refresh()
+                        container.diagnostics.heartbeatIfDue()
                     }
                 }
+        }
+        container.devTools?.hud?.let { hud ->
+            // 표시 갱신만 한다. 세션 상태·음성·화면 버전에 영향을 주지 않는다.
+            serviceScope.launch {
+                container.diagnostics.snapshot.collectLatest { snapshot ->
+                    while (true) {
+                        controller.renderHud(hud(snapshot, container.diagnostics.now()))
+                        if (!snapshot.active) break
+                        delay(HUD_TICK_MILLIS)
+                    }
+                }
+            }
         }
         scheduleRefresh()
     }
@@ -119,5 +143,6 @@ class BaroAccessibilityService : AccessibilityService() {
 
         /** 화면이 바뀌어도 대상 앱이 이벤트를 보내지 않는 경우가 있어 도움 중에는 주기적으로 다시 읽는다. */
         const val ASSIST_POLL_MILLIS = 500L
+        const val HUD_TICK_MILLIS = 500L
     }
 }
