@@ -122,3 +122,4 @@
 - A: 입력 Bitmap과 frameId는 호출자 소유다. 엔진은 frameId를 그대로 반환하고 입력을 recycle하지 않는다. ARGB_8888 복사본과 요청별 recognizer는 엔진 소유이며 Task 완료 때 정리한다.
 - B: OcrRequest/OcrResult/OcrLine은 OCR·음성 제안 v1, ScreenBounds, EngineResult, 앱 담당 캡처·오래된 프레임 폐기와 함께 검토한다. 계약 원본은 engine/OcrEngine.kt이며 MlKitOcrEngine이 이를 구현한다. 빌드 구성 연결은 별도다.
 - C: 코루틴 취소는 ML Kit Task의 물리적 중단이 아니다. 늦은 결과를 버리고 입력 소유권을 보호하되 내부 복사본은 완료까지 유지한다. 반복 취소로 작업이 겹치면 자원 사용이 증가할 수 있다. 합성 이미지 테스트는 코레일 실화면 품질을 보장하지 않는다.
+- 2026-11-09 실기기 OCR: ML Kit이 열차 배지 테두리를 머리글 앞 `|`로 읽었다(`|KTX 103. 7개역 정차`). `KorailCandidates`는 머리글 판정에서만 앞 기호를 떼고 원본 OCR은 보존한다. 정렬 헤더가 보이는 목록 맨 위에서 첫 머리글 위에 시각만 있는 카드가 있으면 앞 카드를 놓친 것으로 보고 고르지 않는다. 스크롤된 페이지의 위가 잘린 카드는 페이지 겹침 확인에 맡긴다.

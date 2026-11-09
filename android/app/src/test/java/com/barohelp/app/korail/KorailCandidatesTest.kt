@@ -99,6 +99,24 @@ class KorailCandidatesTest {
         assertTrue(KorailCandidates.read(screen(stacked), c, now).isEmpty())
         assertEquals("024", KorailCandidates.read(screen(row(0, "024", "10:30")), c, now).single().number)
     }
+    @Test fun `실기기처럼 배지 테두리가 머리글 앞 기호로 읽혀도 첫 카드를 인식한다`() {
+        // 2026-11-09 SM-X520 ML Kit 결과: "|KTX 103. 7개역 정차"
+        val first = row(0, "103", "09:40").map { if (it.text == "KTX 103") it.copy(text = "|KTX 103. 7개역 정차") else it }
+        val o = screen(first + row(200, "023", "10:30"))
+        val page = KorailCandidates.page(o, c, now, atListTop = true)
+        assertEquals(listOf("103", "023"), page.numbers)
+        assertEquals("103", page.candidates.first().number)
+        assertTrue(first.any { it.text == "|KTX 103. 7개역 정차" })
+    }
+    @Test fun `목록 맨 위에서 머리글을 못 읽은 앞 카드가 있으면 뒤 열차를 고르지 않는다`() {
+        val headless = row(0, "103", "09:40").filterNot { it.text == "KTX 103" }
+        val o = screen(headless + row(200, "023", "10:30"))
+        val top = KorailCandidates.page(o, c, now, atListTop = true)
+        assertTrue(top.unreadable)
+        assertTrue(top.candidates.isEmpty())
+        // 스크롤된 페이지의 위가 잘린 카드는 페이지 겹침 확인에 맡긴다.
+        assertEquals("023", KorailCandidates.page(o, c, now, atListTop = false).candidates.single().number)
+    }
     private fun screen(nodes: List<ObservedNode>) = ScreenObservation(1, KorailFlowRules.PACKAGE, emptyList(), 7,
         ScreenBounds(0, 0, 1000, 2000), ScreenOcr(42, nodes))
     private fun row(y: Int, number: String, departure: String, destination: String = "서울", status: String = "59,800원") = listOf(
