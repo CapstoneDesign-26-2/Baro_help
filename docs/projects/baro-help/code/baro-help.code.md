@@ -86,3 +86,7 @@
 | 변경 경로 | 갱신 문서 |
 |---|---|
 | `speech/`, `main/cpp/` | OCR·음성 연결 안내, 이 코드맵, 엣지맵, 검증 지침 |
+
+- 디버그 `AppComponentsFactory.createAppComponents(Context)`는 앱 내부 모델 파일이 있으면 Whisper를 선택한다. `BaroHelpApplication`이 Context를 제공한다. 디버그 매니페스트에서 실기기 검증용 마이크 권한을 선언한다.
+
+- `HelpSessionState.Listening.isFinishing`은 음성 결과를 기다리는 상태를 표시한다. 음성 입력 패널은 종료 요청을 한 번만 보내며 결과를 기다리는 동안 취소할 수 있다. Whisper의 후속 요청은 이전 작업 종료를 기다린다.

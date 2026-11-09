@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class BaroHelpApplication : Application() {
-    val container: AppContainer by lazy { AppContainer(createAppComponents()) }
+    val container: AppContainer by lazy { AppContainer(createAppComponents(this)) }
 }
 
 /** 빌드 변형별로 다른 부분. `createAppComponents`는 debug/release source set에 있다. */

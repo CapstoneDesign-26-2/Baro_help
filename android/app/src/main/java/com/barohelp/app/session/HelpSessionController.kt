@@ -90,7 +90,11 @@ class HelpSessionController(
     }
 
     fun finishVoice() {
-        if (_state.value is HelpSessionState.Listening) recognition?.finishSpeaking()
+        val listening = _state.value as? HelpSessionState.Listening ?: return
+        val current = recognition ?: return
+        if (listening.isFinishing) return
+        _state.value = listening.copy(isFinishing = true)
+        current.finishSpeaking()
     }
 
     fun cancelVoice() {
@@ -161,7 +165,10 @@ class HelpSessionController(
     private suspend fun listen(started: SpeechRecognition) {
         val last = withTimeoutOrNull(timing.speechTimeoutMillis) {
             started.events.firstOrNull { event ->
-                if (event is SpeechEvent.Partial) _state.value = HelpSessionState.Listening(event.text)
+                if (event is SpeechEvent.Partial) {
+                    val listening = _state.value as? HelpSessionState.Listening
+                    if (listening != null && !listening.isFinishing) _state.value = listening.copy(partialText = event.text)
+                }
                 event !is SpeechEvent.Partial
             }
         }

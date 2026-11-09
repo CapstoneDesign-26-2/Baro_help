@@ -9,7 +9,7 @@ sealed interface HelpSessionState {
 
     // 앱 패널에서 요청을 받는 단계
     data class Input(val isRetry: Boolean) : HelpSessionState
-    data class Listening(val partialText: String) : HelpSessionState
+    data class Listening(val partialText: String, val isFinishing: Boolean = false) : HelpSessionState
     data object Understanding : HelpSessionState
     data class ConfirmGoal(val userRequest: String, val reply: AssistantReply.ConfirmGoal) : HelpSessionState
     data class Question(val reply: AssistantReply.Clarify) : HelpSessionState

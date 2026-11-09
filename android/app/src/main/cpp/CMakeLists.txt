@@ -7,6 +7,8 @@ set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# 실기기 디버그 검증에도 CPU 추론 최적화를 적용한다.
+add_compile_options($<$<CONFIG:Debug>:-O2>)
 add_subdirectory("${WHISPER_CPP_DIR}" whisper-build EXCLUDE_FROM_ALL)
 
 add_library(baro_whisper SHARED whisper_jni.cpp)

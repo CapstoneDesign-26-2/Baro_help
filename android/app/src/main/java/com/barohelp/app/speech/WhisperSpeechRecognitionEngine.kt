@@ -18,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** 호출자가 마이크 권한과 로컬 모델 파일을 준비한다. */
 class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitionEngine {
@@ -28,15 +29,11 @@ class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitio
         private val collected = AtomicBoolean()
 
         override val events = flow {
-            if (!collected.compareAndSet(false, true) || !active.tryLock()) {
+            if (!collected.compareAndSet(false, true)) {
                 emit(SpeechEvent.Failed(EngineError.NOT_AVAILABLE))
                 return@flow
             }
-            val result = try {
-                recognize(finished)
-            } finally {
-                active.unlock()
-            }
+            val result = active.withLock { recognize(finished) }
             emit(result)
         }.flowOn(Dispatchers.IO)
 
