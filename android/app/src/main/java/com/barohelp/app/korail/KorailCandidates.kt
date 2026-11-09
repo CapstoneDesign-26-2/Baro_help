@@ -31,20 +31,25 @@ object KorailCandidates {
 
     fun read(observation: ScreenObservation, c: TripConditions, now: Long): List<KorailTrain> = page(observation, c, now).candidates
 
-    fun page(observation: ScreenObservation, c: TripConditions, now: Long): KorailPage {
+    /**
+     * [atListTop]은 정렬 헤더가 보이는 목록 맨 위라는 뜻이다. 그때 첫 열차 머리글 위에 시각만 있는 카드가 있으면
+     * 앞 카드를 확인하지 못한 것이므로 뒤 열차를 고르지 않는다(2026-11-09 실기기: 배지 테두리로 머리글 미인식).
+     */
+    fun page(observation: ScreenObservation, c: TripConditions, now: Long, atListTop: Boolean = false): KorailPage {
         val ocr = observation.ocr ?: return KorailPage(emptyList(), true)
         val limit = TripConditionPolicy.queryTime(c, now) ?: return KorailPage(emptyList(), true)
         val lines = ocr.nodes.distinctBy { it.text to it.bounds }
         // 엔진의 줄 분할에 따라 열차 배지와 번호가 나뉠 수 있다. 가까운 같은 행만 합성해 읽는다.
-        val separate = lines.filter { it.text?.trim()?.matches(Regex(kind)) == true }.mapNotNull { badge ->
+        val separate = lines.filter { cleanHead(it.text).matches(Regex(kind)) }.mapNotNull { badge ->
             val number = lines.filter { n -> n.bounds.left >= badge.bounds.right &&
                 n.bounds.left - badge.bounds.right < badge.bounds.height * 5 &&
                 kotlin.math.abs((n.bounds.top + n.bounds.bottom) - (badge.bounds.top + badge.bounds.bottom)) <= maxOf(n.bounds.height, badge.bounds.height) &&
                 n.text?.trim()?.matches(Regex("\\d{1,5}(?:\\s*[·∙].*|\\s+타는.*)?")) == true
             }.singleOrNull() ?: return@mapNotNull null
-            badge.copy(text = badge.text!!.trim() + " " + number.text!!.trim(), bounds = badge.bounds.copy(top = minOf(badge.bounds.top, number.bounds.top)))
+            badge.copy(text = cleanHead(badge.text) + " " + number.text!!.trim(), bounds = badge.bounds.copy(top = minOf(badge.bounds.top, number.bounds.top)))
         }
-        val headers = (lines.filter { heading.find(it.text.orEmpty().trim())?.range?.first == 0 }.map { it.copy(text = it.text!!.trim()) } + separate)
+        // 배지 테두리가 ‘|’ 등으로 읽혀 머리글 앞에 붙을 수 있다. 판정에서만 떼고 원본 OCR은 보존한다.
+        val headers = (lines.filter { heading.find(cleanHead(it.text))?.range?.first == 0 }.map { it.copy(text = cleanHead(it.text)) } + separate)
             .distinctBy { heading.find(it.text.orEmpty())?.groupValues?.get(2) to it.bounds.top }
             .sortedBy { it.bounds.top }
         val unknown = mutableSetOf<Int>()
@@ -97,6 +102,10 @@ object KorailCandidates {
             KorailTrain(number, type, departure, cabin, TargetRef(target.text!!, target.bounds, ocrFrameId = ocr.frameId)).also { candidateIndices[it] = index }
         }.sortedBy { it.departureMillis }
         val numbers = headers.mapNotNull { heading.find(it.text.orEmpty())?.groupValues?.get(2) }
+        val pureTime = Regex("^[0-2]\\d:[0-5]\\d$")
+        if (atListTop && headers.isNotEmpty() &&
+            lines.any { it.bounds.bottom <= headers.first().bounds.top && pureTime.matches(it.text.orEmpty().trim()) }
+        ) return KorailPage(emptyList(), true, numbers = numbers)
         val firstUnknown = unknown.minOrNull()
         val first = candidates.firstOrNull()
         // 출발 빠른 순 화면에서 앞 카드가 불확실하면 뒤의 편을 가장 이르다고 단정하지 않는다.
@@ -111,6 +120,8 @@ object KorailCandidates {
     }
 
     private val cabinLabels = listOf("일반실", "특실", "우등실")
+
+    private fun cleanHead(text: String?): String = text.orEmpty().trim().trimStart { !it.isLetterOrDigit() }
 
     /** [node]의 [label]에서 시작해 같은 줄 오른쪽 다음 객실 라벨 전까지의 글자. 다른 객실 운임을 섞지 않는다. */
     private fun cabinSegment(row: List<ObservedNode>, node: ObservedNode, label: String): String {

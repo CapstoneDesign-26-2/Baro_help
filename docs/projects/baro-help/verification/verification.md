@@ -268,3 +268,13 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 `adb -s <기기ID> shell am instrument -w -r -e class com.barohelp.app.ocr.MlKitOcrEngineTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`
 
 통과 항목은 빈 결과·frameId·입력 보존, 합성 한국어/시각 인식·범위 내 좌표, 취소 후 재요청이다. Task 도중 취소의 정확한 타이밍, 좌표의 실제 글자 정합성, 코레일 실화면 및 앱 연결은 미검증이다. 테스트 전체 실행 시간 0.6초를 OCR 한 장 처리 시간으로 해석하지 않는다.
+
+
+### 2026-11-09 OCR PR #4 통합과 debug 연결
+
+- PR #4 리뷰: OCR 계약(빈 결과=성공·실패·취소, 입력 이미지 수명, 입력 좌표, frameId) 위반 없음. main(#5)과 같은 자료형을 정의한 `engine/OcrResult.kt`를 제거하고 `MlKitOcrEngine`이 `OcrEngine`을 구현하게 했다. 문서 7개는 양쪽 내용을 병합했다. 호출마다 인식기를 새로 만드는 비용과 처리 도중 취소는 실측 대상이다.
+- 확인: Unit 128개 실패/오류/생략 0, debug/release·lintDebug(오류 0·경고 14)·androidTest APK 성공. SM-X520(API 36)에서 테스트 APK만 설치해 `am instrument -e class com.barohelp.app.ocr.MlKitOcrEngineTest`로 3개 통과(앱 제거 없음, 테스트 APK는 실행 후 제거).
+- debug 구성의 OCR을 ML Kit으로 연결하고 SM-X520에 설치했다(12:00). 코레일톡 결과 카드 실제 인식·열차 선택은 사용자 화면 확인 대기다. 요청 해석·STT·TTS는 대체 엔진이다.
+- 첫 실기기 실행(12:02, 안내 모드): 조회 결과 화면에서 ML Kit OCR 6회 모두 성공(각 50줄, 0.4~0.8초)했으나 카드 해석이 6회 모두 `CARD_UNREADABLE`이었다. 같은 화면에서 같은 결과가 반복돼 추가 5회 뒤 복구 대기로 갔다. 재시도 길이 문제가 아니라 실제 갤탭(가로) 결과 카드 배치와 `KorailCandidates` 해석 규칙의 불일치로 보이며, 화면 배치 확인이 필요하다(원인 미확정).
+- 원인 확인: 캡처를 갤탭에서 같은 ML Kit·카드 해석에 넣는 임시 기기 테스트(커밋하지 않고 삭제)로 첫 카드 머리글이 `|KTX 103. 7개역 정차`로 읽혀 카드로 인식되지 않음을 확인했다. 머리글 앞 기호 제외와 목록 맨 위 앞 카드 누락 시 선택 중단을 추가했다. Unit 130개 실패/오류/생략 0, 빌드 성공, 설치(12:06).
+- 수정 후 실기기(12:07, 안내 모드, 사용자 조작): OCR 1회 성공(0.66초) 뒤 열차 선택→객실·좌석→예매→로그인 대기까지 진행했다. 달력·인원·조회 입력·열차 선택 창의 일시 미발견은 다시 읽기로 이어졌고 복구 대기·조작 거부·캡처 실패는 없었다. 안내 좌석과 다른 좌석 선택 시 진행은 계획 F30으로 기록했다. 예약 완료 팝업까지는 확인하지 않았다.

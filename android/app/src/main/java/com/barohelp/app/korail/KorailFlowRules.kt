@@ -292,7 +292,7 @@ class KorailFlowRules(
         if (o.ocrFailure == EngineError.NOT_AVAILABLE) return unsupported("이 기기에서 화면 인식을 사용할 수 없어요.", "OCR_NOT_AVAILABLE")
         if (o.ocr == null || o.ocr.nodes.isEmpty()) return RuleDecision.Unrecognized("열차 정보를 읽지 못했어요.",
             o.ocrFailure?.let { "OCR_$it" } ?: if (o.ocr == null) "OCR_MISSING" else "OCR_EMPTY")
-        val page = KorailCandidates.page(o, c, nowMillis())
+        val page = KorailCandidates.page(o, c, nowMillis(), atListTop = o.hasText("출발 빠른 순"))
         if (p.partialLastNumber != null && p.partialLastNumber !in page.numbers) return RuleDecision.Unrecognized("이어 확인할 열차 카드가 화면에서 빠져 가장 이른 편을 확정하지 못했어요.", "CARD_GAP")
         // 목록 맨 위(정렬 헤더)가 아니면 직전 페이지와 겹치는 카드가 있어야 사이 카드를 건너뛰지 않았다고 본다(F13).
         if (o.hasText("출발 빠른 순")) p.lastPageNumbers = emptyList()
