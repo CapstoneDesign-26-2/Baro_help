@@ -104,3 +104,5 @@ plan·review는 조건이 맞거나 사용자가 `/plan`·`/review`로 부를 �
 
 - 소문자 kebab-case를 사용한다. 약자도 소문자로 쓰고 camelCase·공백·`_`는 사용하지 않는다.
 - 예외: `code/`의 `baro-help.code.md`·`baro-help.edges.md`, `reports/`의 `yyyy-MM-dd.md`.
+
+Android TTS 구현·실기기 검증·인계는 docs/projects/baro-help/guide/android-tts.md를 읽는다.
