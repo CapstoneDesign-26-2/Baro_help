@@ -23,7 +23,7 @@
 | 도움 허용 대상 | `AppComponents.targets` | debug는 앱 패키지(테스트 화면)와 코레일톡, release는 코레일톡이다. release의 엔진은 아직 NOT_AVAILABLE다. 앱 패널이 떠 있는 동안에는 대상 화면을 읽지 않는다. |
 | 확인 조건·표시 | `HelpSessionController` | 원래 해석과 기본값을 적용한 확인용 사본을 구분한다. 수정하면 확인을 무효화하고 다시 확인한다. 실제 조회 시각은 원래 조건을 덮어쓰지 않고 계산한다. |
 | 화면 단계·완료 결정 | `HelpFlowRules` | 앱의 확인 조건과 관찰만 사용한다. 판단(`nextStep`)은 진행을 바꾸지 않고, 세션이 수락(`commit`)·실행(`HelpStep.onExecuted`)한 것만 확정한다(2026-11-08 단계 3). 실행부가 대상 유일성·화면 버전·기대 조건을 다시 검사하며 정상 단계에서 AI를 호출하지 않는다. |
-| 새 요청 해석값 | `TripInterpretationEngine`의 반환값 | 앱은 미언급 null과 명시 무관을 구분하고 검증·기본값 확인·실행을 맡는다. 세션이 기존 해석과 질문 필드를 전달한다. 질문·확인 문구는 앱이 생성한다. debug는 기기에 모델 파일이 있으면 Gemma(`GemmaTripInterpreter`)를 쓰고, release는 미연결이다. 엔진은 사용자 발화와 모델 원문을 로그로 남기지 않는다. |
+| 새 요청 해석값 | `TripInterpretationEngine`의 반환값 | 앱은 미언급 null과 명시 무관을 구분하고 검증·기본값 확인·실행을 맡는다. 세션이 기존 해석과 질문 필드를 전달한다. 질문·확인 문구는 앱이 생성한다. debug는 기기에 모델 파일이 있으면 Gemma(`GemmaTripInterpreter`)를 쓰고, release는 미연결이다. 엔진은 사용자 발화와 모델 원문을 로그로 남기지 않는다. debug 구성은 엔진을 `TracingTripInterpreter`로 감싸 공개 속성(`lastRawOutput`·`backendName`)만 읽어 진단에 남기며 결과·엔진 내부를 바꾸지 않는다(2026-11-10). |
 | OCR 입력 이미지·frameId | 앱 | 앱이 호출 완료/취소 반환까지 이미지를 유지하고 해제한다. 엔진은 입력을 recycle하거나 반환 뒤 접근하지 않는다. 게이트웨이가 frameId·이미지 범위·창 ID/기하·패키지·버전·화면 지문을 검사한다. 좌표는 사본으로 변환하며 입력 원문을 수정하지 않는다. |
 | 음성 출력 호출 | 앱의 호출 코루틴 | `SpeechOutputEngine` 성공은 실제 발화 완료다. 취소는 발화 중단·대기 발화 폐기다. 현재 대체 구현은 실제 소리를 내지 않는다. 앱은 실패/시간 초과를 세션당 한 번 알리며 화면 진행은 유지한다. 완료·실패 결과도 발화 대상으로 전달한다. |
 | 캡처 이미지·화면 지문 | 앱 접근성 게이트웨이 | 허용 창을 캡처하고 호출 완료/취소 뒤 이미지 해제. 지문은 메모리 안에서만 비교한다. 캡처 실패·화면 변경은 이전 OCR 클릭/강조를 중단한다. |
@@ -31,7 +31,8 @@
 | 예약 완료 판정 | 앱 규칙과 이번 세션 | 조건/열차/객실/좌석을 확인한 예매 진행 뒤 새 예약 완료 팝업을 확인한다. 과거 팝업을 새 완료로 처리하지 않는다. 결제/장바구니 버튼은 누르지 않는다(2026-11-06 팀장 확정). |
 | 대체 엔진·테스트 화면 | debug source set | release에 포함하지 않는다. 결과를 실제 기능 성능으로 기록하지 않는다. |
 | 진단 진행 값(단계·재시도·횟수·마지막 종료) | `SessionDiagnostics`(세션이 갱신, 게이트웨이는 캡처/OCR 호출만 보고) | 상태 전이를 결정하지 않는다. HUD·writer는 별도 카운터·타이머를 두지 않고 이 스냅샷만 표시·기록한다. 결과 확인·Idle 전환으로 마지막 종료를 지우지 않는다. |
-| 진단 로그 파일 | debug `DiagnosticFileWriter`, 앱 내부 `files/diagnostics/` | 2026-11-08 사용자가 디버그 메타데이터 지속 기록을 승인했다. 고정 코드·수치만 기록하고 화면/OCR/요청/음성 원문·대상 밖 패키지 이름은 기록하지 않는다. 외부 전송 없음. 용량·보존 기간은 제안값이다. release는 기록하지 않는다. |
+| 진단 로그 파일 | debug `DiagnosticFileWriter`, 앱 내부 `files/diagnostics/` | 2026-11-08 사용자가 디버그 메타데이터 지속 기록을 승인했다. 고정 코드·수치만 기록하고 화면/OCR/요청/음성 원문·대상 밖 패키지 이름은 기록하지 않는다. 예외: 2026-11-10 사용자 결정으로 adb로 켠 동안만 요청 글·모델 출력·해석 조건·요청 단계 패널 문구를 `raw.` 이벤트로 남긴다(기본 꺼짐, HUD `원문 기록 중`). 화면/OCR 글자는 켜도 남기지 않는다. 외부 전송 없음. 용량·보존 기간은 제안값이다. release는 기록하지 않는다. |
+| debug adb 명령·원문 스위치 | debug `DebugCommandReceiver`, SharedPreferences `debug_tools` | 셸(DUMP 권한)만 보낸다. 세션 명령(`begin`·`submitText`)만 호출하고 상태를 직접 바꾸지 않는다. 스위치는 재시작·`install -r` 뒤에도 유지되고 끄더라도 기존 파일을 지우지 않는다. release에 없다. |
 | SDK 경로·JDK 경로·에뮬레이터 | 개발자 로컬 환경 | SDK 경로는 Git 제외 `local.properties`/환경 변수로 제공한다. 전역 설정·가상 기기 데이터를 자동 덮어쓰지 않는다. |
 
 ## B. 연관
@@ -49,7 +50,8 @@
 | 앱 종료 버튼 | 세션의 지연 작업·접근성 서비스 연결·오버레이·앱 작업·재실행 화면 | B 표시 선호만 바꾸면 서비스가 남는다. 종료는 세션 정리 후 서비스를 해제하고 앱 작업을 닫는다. 재실행하면 서비스가 꺼진 상태를 표시하고 켜기에서 시스템 설정을 연다. |
 | 세션 상태 추가·전이 | 앱 화면의 `when`, `OverlayController`의 카드·B·토스트 표시 규칙, `HelpSessionController.move`의 진단 기록·종료 판정, Unit 테스트 | 같은 상태를 앱과 오버레이가 함께 표시한다. `Assisting`·`Finished.duringAssistance`가 오버레이 표시를 결정한다. 상태 변경은 `move`를 거쳐야 진단 파일에 남는다. |
 | 복구 대기·이탈 판별 | `HelpSessionState.Recovering`·`RecoveryReason`, 앱 패널·오버레이·음성 `when`, `ScreenGateway.gap`, `SessionTiming` 예산, Unit 테스트 | 실패로 끝내던 일시 상황을 사용자 선택 대기로 바꾼다. 대기 중 조작하지 않으며, 다시 확인은 조작이 아니라 현재 화면 재판단이다. 결과를 모르는 조작은 다시 보내지 않는다. |
-| 진단 이벤트·HUD·이유 코드 | `SessionDiagnostics`, `HelpFlowRules.screenKind`, `RuleDecision.code`, debug `DiagnosticFileWriter`·`DiagnosticHud`, 패널/오버레이 HUD 자리, release DEX 확인, 원문 sentinel Unit | 화면 원문을 넣으면 `REDACTED`가 되지만 코드 형식의 값은 그대로 기록되므로 규칙 작성자가 사용자 값을 코드에 넣지 않는다. HUD 숫자는 세션의 실제 재시도 상한을 따른다. |
+| 진단 이벤트·HUD·이유 코드 | `SessionDiagnostics`, `HelpFlowRules.screenKind`, `RuleDecision.code`, debug `DiagnosticFileWriter`·`DiagnosticHud`, 패널/오버레이 HUD 자리, release DEX 확인, 원문 sentinel Unit | 화면 원문을 넣으면 `REDACTED`가 되지만 코드 형식의 값은 그대로 기록되므로 규칙 작성자가 사용자 값을 코드에 넣지 않는다. HUD 숫자는 세션의 실제 재시도 상한을 따른다. 원문은 `SessionDiagnostics.rawText`로만 넣으며 화면 관찰에서 만든 문구(안내 단계·실패 상세)는 넘기지 않는다. |
+| 요청 해석 진단(`interpret.model`·`raw.interpret.*`) | debug `TracingTripInterpreter`, `GemmaTripInterpreter`의 공개 속성, 세션 `interpretText`, Unit | AI 담당이 `lastRawOutput`·`backendName`의 이름·의미를 바꾸면 debug 구성이 깨지거나 잘못 기록한다. `lastRawOutput`이 같은 객체면 모델을 부르지 않은 요청(고정 선택지·실패)으로 본다. |
 | 프로토타입 색·문구 | 앱의 `Palette`, 오버레이의 `OverlayColors`, HTML 원본 | Compose와 View가 같은 값을 따로 갖는다. |
 | 요청 해석 계약 | 대체 구현·release 미연결 구현·세션 조건 수집·AI 담당 구현 | 같은 입출력·취소 계약을 사용한다. 조건 지원 범위와 확인은 앱 책임이다. |
 | 새 해석·OCR·TTS 계약 | `AppComponents`·`AppContainer`·양 빌드 팩토리·대체 엔진·Unit/기기 테스트 | 해석·OCR·STT·TTS 소비부를 작성했고 실제 담당 엔진을 연결한 최종 검증은 남아 있다. 담당자는 앱의 계약으로 구현하고 문제가 있으면 변경을 요청한다. |
@@ -105,6 +107,7 @@
 - 2026-11-08 조회 조건/날짜/정렬은 KorailFlowRules가 동일 창·동일 조건에만 보관한다. 헤더 없는 중간 목록은 수정 버튼·스크롤 목록과 화면 제외 조건을 함께 확인한다. 새 조회/reset/조건 변경은 폐기하고 다시 보이는 날짜·정렬은 재검사한다.
 - ScreenObservation.ocrFailure는 앱 소비부 오류 메타데이터다. 팀원 OcrResult의 원문/좌표를 바꾸지 않으며 NOT_AVAILABLE와 일시 읽기 실패를 구분한다. 읽기 재시도에는 ScreenGateway.refresh와 새 캡처를 사용한다.
 
+- 2026-11-10 원문 기록 스위치는 진단 기록 범위만 바꾼다. 세션 상태·질문·확인 문구·엔진 결과를 바꾸지 않으며, 켜졌다고 release나 외부 전송 경로가 생기지 않는다. adb `submit`은 패널 보내기와 같은 세션 경로지만 키보드 입력·화면 표시 자체의 증거가 아니다.
 - 2026-11-08 진단: frameId는 성공 캡처 번호이지 OCR 호출 수가 아니다. 엔진 호출은 `ocr.started`/`ocr.finished`, 캡처는 요청/성공/실패를 따로 센다. HUD의 재시도 i/N은 최초 읽기를 제외한 추가 재시도이며 N은 `SessionTiming.screenReadRetryCount`다.
 - 진단 스냅샷 갱신·HUD 표시 주기는 `HelpSessionState`를 바꾸지 않는다. 음성 재발화·관찰 버전·읽기 예산을 초기화하는 신호로 쓰지 않는다.
 - release APK에는 debug writer·HUD 문구 생성기·대체 엔진이 없다. 기록하지 않는 `SessionDiagnostics`와 빈 HUD 표시 자리(패널 Compose 함수, 오버레이 TextView)는 main에 있어 포함되며 표시되지 않는다(2026-11-08 사용자 결정).

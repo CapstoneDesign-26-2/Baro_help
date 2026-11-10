@@ -10,14 +10,41 @@
 | 기록 지점 | `HelpSessionController`(전이·판단·조작·종료), `AccessibilityScreenGateway`(관찰·캡처·OCR 호출) | 발생 지점에서 바로 기록한다. StateFlow 구독이 아니므로 빠른 전이나 같은 상태 반복(Thinking)도 빠지지 않는다. |
 | 파일 writer | `debug/.../dev/DiagnosticFileWriter.kt` | debug만 연결한다. release는 `diagnosticSink=null`로 기록하지 않는다. |
 | HUD 문구 | `debug/.../dev/DiagnosticHud.kt` | 앱 패널 머리글 아래와 오버레이 카드 제목 위에 1~2줄로 표시한다. release에는 문구 생성기가 없고 빈 표시 자리만 남는다(2026-11-08 사용자 결정). |
+| 원문 기록 스위치·adb 명령 | `debug/.../dev/DebugCommandReceiver.kt`, `AppComponentsFactory.kt`(`DevTools.rawTextLogging`) | 기본 꺼짐. adb로 켜고 끄며 SharedPreferences `debug_tools`에 남아 재시작·`install -r` 뒤에도 유지된다. 요청 글 주입·세션 시작·상태 조회도 같은 수신기가 받는다. |
+| 모델 출력 기록 | `debug/.../dev/TracingTripInterpreter.kt` | 실제 Gemma 엔진을 감싸 공개 값(`lastRawOutput`·`backendName`)만 읽는다. 엔진 내부(`ai/`)는 바꾸지 않는다. |
 
 세션이 값의 소유자이고 writer는 기록만, UI는 표시만 한다. HUD 갱신(0.5초)은 세션 상태·음성·화면 버전·재시도 예산을 바꾸지 않는다.
 
 ## 기록하는 것과 하지 않는 것
 
-- 기록: 이벤트 이름, 고정 이유 코드(`OCR_EMPTY`, `TARGET_WAIT_TIMEOUT` 등), 화면 종류 코드(`results`, `login` 등 `HelpFlowRules.screenKind`), 단계(`DiagnosticPhase`), 관찰 버전·창 ID·노드 수·잘림 여부, frameId, 소요 시간, 재시도 번호/상한, 빌드(versionName·versionCode·설치 시각)·OS/API·기기 모델·엔진 구분(FAKE/NOT_AVAILABLE/REAL)·시간 정책값.
-- 기록하지 않음: 접근성/OCR 글자, 화면 이미지·지문, 요청 글·음성·STT 결과, 모델 응답, 역명·일정·좌석·예약번호·계정, 다른 앱 패키지 이름(대상 밖은 `EXTERNAL_APP`), `HelpStep` 문구·`Failed.detail`·예외 메시지.
-- 강제 방식: 문자열 값은 `[A-Za-z0-9_.:-]{1,64}` 코드 형식만 남고 나머지는 `REDACTED`로 바뀐다. 한글 원문은 형식상 들어갈 수 없다. 외부 전송은 없다.
+- 기록: 이벤트 이름, 고정 이유 코드(`OCR_EMPTY`, `TARGET_WAIT_TIMEOUT` 등), 화면 종류 코드(`results`, `login` 등 `HelpFlowRules.screenKind`), 단계(`DiagnosticPhase`), 관찰 버전·창 ID·노드 수·잘림 여부, frameId, 소요 시간, 재시도 번호/상한, 빌드(versionName·versionCode·설치 시각)·OS/API·기기 모델·엔진 구분(FAKE/NOT_AVAILABLE/REAL)·시간 정책값. 2026-11-10부터 요청 해석의 원문 없는 값도 남긴다: `interpret.finished`의 `travelDateSet`·`departureAfterSet`, `interpret.model`의 모델 백엔드(`gpu`/`cpu`)·새 출력 여부·출력 글자 수, 질문 상태(`state`)의 질문 항목(`field`), `process.start`의 원문 기록 스위치 값(`rawText`).
+- 기록하지 않음: 접근성/OCR 글자, 화면 이미지·지문, 역명이 든 화면 안내·좌석·예약번호·계정, 다른 앱 패키지 이름(대상 밖은 `EXTERNAL_APP`), `HelpStep` 문구·`Failed.detail`·예외 메시지, 음성 녹음. 요청 글(음성 요청의 STT 확정문 포함)·모델 응답은 아래 원문 기록 스위치를 켠 동안에만 남는다.
+- 강제 방식: 일반 이벤트(`SessionDiagnostics.event`)의 문자열 값은 `[A-Za-z0-9_.:-]{1,64}` 코드 형식만 남고 나머지는 `REDACTED`로 바뀐다. 한글 원문은 형식상 들어갈 수 없다. 원문은 별도 경로(`SessionDiagnostics.rawText`)로만 들어가며 외부 전송은 없다.
+
+## 요청·모델 원문 기록 (debug, 기본 꺼짐)
+
+2026-11-10 사용자 결정으로 2026-11-08의 "요청 글·모델 응답 미기록"을 이 범위에서만 바꿨다. "12시" 같은 출발 시각이 모델 출력·파싱·질문·확인 중 어디서 사라졌는지 원문 없이는 확정할 수 없었기 때문이다([계획](../../../plan/departure-time-trace.md)). 실제 사용자(데모·사용자 테스트)의 요청이 기기에 남지 않도록 기본은 꺼짐이고, 켜진 동안 HUD에 `원문 기록 중`이 항상 보인다.
+
+| 이벤트 | 내용 |
+|---|---|
+| `raw.interpret.input` | 요청·답변 글(`text`), 질문 항목(`answeringField`) |
+| `raw.interpret.model` | 모델 출력 전문(`output`). 고정 선택지 지름길·실패처럼 모델을 부르지 않으면 남지 않는다. |
+| `raw.interpret.result` | 앱이 받은 조건 전체(미언급은 `"null"`)와 `unresolved` |
+| `raw.display` | 요청 단계 패널 문구: 첫 확인(`ConfirmGoal`) 문장, 질문·안내·선택지, 최종 확인 rows |
+
+- 화면·OCR 글자, 안내 단계 문구, 실패 문구는 스위치를 켜도 남기지 않는다. 값 하나는 4,000자에서 자른다. release는 진단 sink가 없어 켜도 기록하지 않는다.
+- 스위치를 꺼도 이미 쓴 파일은 지워지지 않는다. 보존 상한은 위와 같고, 바로 지우려면 `adb exec-out run-as com.barohelp.app sh -c 'rm files/diagnostics/*.jsonl'`을 쓴다. 파일은 저장소·이슈에 올리지 않는다.
+
+```sh
+R=com.barohelp.app/.dev.DebugCommandReceiver
+adb -s <기기> shell am broadcast -n $R --es cmd raw-text --ez enabled true   # 끄기: false
+adb -s <기기> shell am broadcast -n $R --es cmd begin                        # B 버튼처럼 세션 시작·패널 열기
+adb -s <기기> shell am broadcast -n $R --es cmd submit --es text "'서울에서 부산으로 가는 12시 열차'"
+adb -s <기기> shell am broadcast -n $R --es cmd state                        # 결과 data: 예) Question:departureAfter
+```
+
+- 수신기는 DUMP 권한(셸·시스템)을 요구해 일반 앱은 보낼 수 없다. `submit`은 입력·질문 상태에서만 패널의 보내기와 같은 `HelpSessionController.submitText`를 호출하고 그 밖에서는 `IGNORED`를 돌려준다. `adb shell input text`는 한글을 입력하지 못해 이 경로를 쓴다. 키보드 입력 자체는 검증하지 않는다.
+- 명령마다 `debug.command`(명령·결과 코드·현재 상태)가 일반 이벤트로 남는다. 요청 글은 원문 스위치를 켠 경우에만 `raw.interpret.input`으로 남는다.
 - frameId는 성공 캡처 번호다. OCR 호출 수는 `ocr.started`/`ocr.finished`(HUD의 `인식 완료/시작`)로 따로 센다.
 
 ## 파일 위치·형식·상한
@@ -44,9 +71,11 @@ adb -s <기기> exec-out run-as com.barohelp.app sh -c 'cat files/diagnostics/*.
 - 1줄: `재시도 i/N · 단계 · 경과[/제한]초`. i는 같은 화면 OCR 복구의 추가 재시도 번호(0은 최초 읽기라 표시하지 않음), N은 `SessionTiming.screenReadRetryCount`(단계 2부터 기본 5)다. 고정 숫자가 아니다. 전환 대기는 `화면 안정화 중 · 경과/15.0초`, 사용자 선택 대기는 `복구 대기(사용자 선택)`로 표시한다.
 - 2줄: `stepId(화면종류.단계) · 이유 코드 · v관찰버전 · f프레임 · 캡처 성공/요청 · 인식 완료/시작 · 엔진 구분`.
 - 끝난 뒤: `직전 종료 결과 · 이유 코드 · stepId · 재시도 i/N`. 결과 확인으로 Idle이 돼도 스냅샷과 파일에 남는다.
+- 마지막 줄 `원문 기록 중`: 요청·모델 원문 기록 스위치가 켜져 있다. 세션이 없어도 표시한다.
 - TalkBack이 읽지 않게 했다. `WaitingForUser`(직접 로그인)는 현재 오버레이 카드가 없어 HUD도 없다(계획 단계 5 F07).
 
 ## 한계와 남은 것
 
 - 기준 git commit은 기록하지 않는다(BuildConfig 미사용). 설치 시각·버전으로 구분한다.
+- 2026-11-10 원문 기록·adb 명령: Unit·빌드·release DEX 제외와 SM-X520에서 명령 응답·원문 이벤트 기록을 확인했다. HUD 표시를 눈으로 본 확인, 스위치의 재시작 뒤 유지는 남아 있다. [검증 기록](../verification/verification.md)을 본다.
 - 검증: Unit(허브·writer·HUD·세션 연결)과 2026-11-08 SM-X520 테스트 화면에서 HUD 표시, 대상 이탈 60초 실패 → 결과 확인 → 파일 보존, 원문 미포함을 확인했다. 코레일톡 OCR 재시도 경로·프로세스 재시작·저장 실패의 실기기 확인은 남아 있다. [검증 기록](../verification/verification.md)을 본다.

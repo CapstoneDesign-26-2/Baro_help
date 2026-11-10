@@ -48,7 +48,10 @@ data class DiagnosticSnapshot(
     val lastEnd: DiagnosticEnd? = null,
 )
 
-/** 기록할 한 줄. [fields]의 문자열은 고정 코드 형식만 남고 나머지는 [REDACTED]로 바뀐다. */
+/**
+ * 기록할 한 줄. [fields]의 문자열은 고정 코드 형식만 남고 나머지는 [REDACTED]로 바뀐다.
+ * 예외는 스위치를 켠 debug의 `raw.` 이벤트뿐이다([SessionDiagnostics.rawText]).
+ */
 class DiagnosticEvent(
     val seq: Long,
     val wallMillis: Long,
@@ -80,6 +83,8 @@ class SessionDiagnostics(
     private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val wallMillis: () -> Long = System::currentTimeMillis,
     val processRunId: String = UUID.randomUUID().toString().take(8),
+    /** debug에서 adb로 켠 동안만 참이다. release는 sink가 없어 켜져도 기록하지 않는다. */
+    private val rawTextEnabled: () -> Boolean = { false },
 ) {
     private val startedAt = monotonicMillis()
     private val lock = Any()
@@ -97,6 +102,18 @@ class SessionDiagnostics(
         val context = listOf("stepId" to current.stepId, "attemptId" to current.attemptId,
             "requestRevision" to current.requestRevision.takeIf { current.sessionId != null })
         record(name, current.sessionId, context + fields)
+    }
+
+    /**
+     * 요청·답변·모델 원문과 해석값, 요청 단계 화면 문구만 남기는 경로(2026-11-10 사용자 결정).
+     * 스위치가 꺼져 있으면 아무것도 기록하지 않는다. 화면·OCR 원문은 이 경로로도 넘기지 않는다.
+     * 이벤트 이름은 `raw.`으로 시작하며 [event]의 원문 차단 규칙은 바뀌지 않는다.
+     */
+    fun rawText(name: String, vararg fields: Pair<String, Any?>) {
+        if (sink == null || !rawTextEnabled()) return
+        val current = _snapshot.value
+        val context = listOf("stepId" to current.stepId, "requestRevision" to current.requestRevision.takeIf { current.sessionId != null })
+        record("raw.$name", current.sessionId, context + fields, raw = true)
     }
 
     fun startSession(): String = synchronized(lock) {
@@ -227,17 +244,20 @@ class SessionDiagnostics(
         _snapshot.value = change(_snapshot.value)
     }
 
-    private fun record(name: String, sessionId: String?, fields: List<Pair<String, Any?>>) {
+    private fun record(name: String, sessionId: String?, fields: List<Pair<String, Any?>>, raw: Boolean = false) {
         val event = synchronized(lock) {
             lastEventAt = now()
             DiagnosticEvent(++seq, wallMillis(), lastEventAt - startedAt, processRunId, sessionId, code(name),
-                fields.filter { (key, value) -> value != null && KEY.matches(key) }.associate { (key, value) -> key to sanitize(value) })
+                fields.filter { (key, value) -> value != null && KEY.matches(key) }
+                    .associate { (key, value) -> key to if (raw) rawValue(value) else sanitize(value) })
         }
         sink?.record(event)
     }
 
     companion object {
         const val HEARTBEAT_MILLIS = 10_000L
+        /** 원문 한 값의 최대 길이. 모델 출력 상한(256토큰)보다 넉넉하다. */
+        private const val MAX_RAW_CHARS = 4_000
         private val KEY = Regex("[a-zA-Z][a-zA-Z0-9]{0,31}")
         private val CODE = Regex("[A-Za-z0-9_.:\\-]{1,64}")
 
@@ -249,6 +269,13 @@ class SessionDiagnostics(
             is Enum<*> -> value.name
             is String -> code(value)
             else -> DiagnosticEvent.REDACTED
+        }
+
+        private fun rawValue(value: Any?): Any? = when (value) {
+            null, is Boolean, is Int, is Long -> value
+            is Enum<*> -> value.name
+            is Collection<*> -> value.joinToString(" | ").take(MAX_RAW_CHARS)
+            else -> value.toString().take(MAX_RAW_CHARS)
         }
     }
 }

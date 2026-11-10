@@ -73,3 +73,5 @@ API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다.
 ## 2026-11-08 진단 기록
 
 debug 빌드는 OCR 호출마다 `ocr.started`/`ocr.finished`(frameId·결과 코드·소요 시간·줄 수)와 캡처 요청/성공/실패 원인을 앱 내부 파일에 남긴다. 인식 글자·이미지는 기록하지 않는다. 엔진 입출력 계약은 바뀌지 않았으며, 담당 실측 때 지연·실패 분포를 이 기록으로 함께 볼 수 있다. [진단 안내](diagnostics.md)를 따른다.
+
+2026-11-10부터 debug 구성은 `GemmaTripInterpreter`를 `TracingTripInterpreter`로 감싸 모델 백엔드·출력 글자 수(`interpret.model`)를 남기고, adb로 원문 기록을 켠 동안에는 모델 출력 전문도 남긴다. 엔진 코드·결과는 바꾸지 않으며 공개 속성 `lastRawOutput`·`backendName`만 읽는다. AI 담당이 두 속성의 이름이나 의미를 바꾸면 debug 구성도 함께 고쳐야 하므로 PR에 적어 준다.

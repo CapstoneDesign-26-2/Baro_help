@@ -12,6 +12,8 @@ import com.barohelp.app.dev.FakeSpeechOutputEngine
 import com.barohelp.app.dev.TestTargetActivity
 import com.barohelp.app.dev.DiagnosticFileWriter
 import com.barohelp.app.dev.DiagnosticHud
+import com.barohelp.app.dev.DebugCommandReceiver
+import com.barohelp.app.dev.TracingTripInterpreter
 import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
@@ -34,6 +36,16 @@ fun createAppComponents(context: Context): AppComponents {
     // connectedDebugAndroidTest는 앱을 지우며 모델도 지우므로 대체 구성 전용 테스트(HelpFlowTest)는 그대로 돈다.
     val model = context.getExternalFilesDir(null)?.let { File(it, MODEL_FILE) }?.takeIf { it.isFile }
     val engineKind = if (model != null) "OCR_AI_REAL" else "OCR_REAL"
+    // 원문 기록 스위치: 기본 꺼짐, adb 명령(DebugCommandReceiver)으로 켜고 끈다. 재설치(install -r)·재시작 뒤에도 유지된다.
+    val rawText = MutableStateFlow(
+        context.getSharedPreferences(DebugCommandReceiver.PREFS, Context.MODE_PRIVATE)
+            .getBoolean(DebugCommandReceiver.KEY_RAW_TEXT, false),
+    )
+    // 실제 모델은 엔진 내부를 바꾸지 않고 감싸서 백엔드·출력 길이(원문 기록을 켜면 모델 원문)를 진단에 남긴다.
+    val traced = model?.let { file ->
+        val gemma = GemmaTripInterpreter(file.path, context.cacheDir.path)
+        TracingTripInterpreter(gemma, rawOutput = { gemma.lastRawOutput }, backend = { gemma.backendName })
+    }
     return AppComponents(
         speech = FakeSpeechRecognitionEngine(scenario),
         rules = object : HelpFlowRules {
@@ -46,8 +58,7 @@ fun createAppComponents(context: Context): AppComponents {
             override fun screenKind(observation: ScreenObservation) =
                 if (observation.packageName == TEST_TARGET_PACKAGE) "testtarget" else korail.screenKind(observation)
         },
-        tripInterpreter = model?.let { GemmaTripInterpreter(it.path, context.cacheDir.path) }
-            ?: FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
+        tripInterpreter = traced ?: FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
         // OCR(ML Kit)과 요청 해석(Gemma, 모델 있을 때)은 실제, 음성은 담당 엔진 전달 전까지 대체 구현이다.
         ocr = MlKitOcrEngine(),
         speechOutput = FakeSpeechOutputEngine(scenario),
@@ -62,7 +73,9 @@ fun createAppComponents(context: Context): AppComponents {
             openTestTarget = { context ->
                 context.startActivity(Intent(context, TestTargetActivity::class.java))
             },
-            hud = { snapshot, now -> DiagnosticHud.format(snapshot, now, diagnostics.failed.value, engineKind) },
+            hud = { snapshot, now -> DiagnosticHud.format(snapshot, now, diagnostics.failed.value, engineKind, rawText.value) },
+            rawTextLogging = rawText,
+            onDiagnosticsReady = { traced?.diagnostics = it },
         ),
     )
 }
