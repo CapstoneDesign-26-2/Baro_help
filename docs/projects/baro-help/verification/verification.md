@@ -335,3 +335,13 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - manifest/DEX: debug 병합 manifest에 `DebugCommandReceiver`(exported, `android.permission.DUMP`)가 있다. release APK의 DEX에 `DebugCommandReceiver`·`TracingTripInterpreter`·`DiagnosticFileWriter`가 없고 manifest 수신기는 라이브러리 2개(datatransport·profileinstaller)뿐이다.
 - App(E2E)/SM-X520(API 36, 16:17~16:26): 이 debug APK를 `install -r`로 설치해 모델 파일과 접근성 서비스 설정이 유지됨을 확인했다. 셸의 `am broadcast`로 `raw-text`·`begin`·`submit`·`state`가 응답했고 `begin`은 패널을 열었다(이어진 `uiautomator` 덤프에 패널 글자가 보임). 원문 스위치를 켠 동안 `raw.interpret.input`·`raw.interpret.model`·`raw.interpret.result`·`raw.display`와 `interpret.model`(backend `gpu`, 출력 글자 수)이 회차마다 남았고, 끈 뒤에는 `debug.command`만 남았다. 출발 시각 조사 결과는 [보고서](../../../reports/2026-11-10.md)에 있다.
 - 미실행: HUD `원문 기록 중`을 눈으로 확인하지 않음(TalkBack 제외 표시라 `uiautomator`로 보이지 않고 스크린샷은 쓰지 않음), 스위치의 재시작·재설치 뒤 유지, DUMP 권한 없는 앱의 전송 거부, `connectedDebugAndroidTest`(갤탭에서는 앱 제거로 모델이 삭제되고 에뮬레이터는 사용하지 않음). `검증 명령 미정의(App(E2E) 자동)`.
+
+### 2026-11-10 첫 확인에 해석된 날짜·시간 표시
+
+[계획](../../../plan/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
+
+- Unit: `:app:testDebugUnitTest` 143개 통과, 실패/오류/생략 0. 날짜·시간 모두/시간 무관/날짜만/시간만/둘 다 없음/형식이 틀린 값(`2026-13-40`, `12:00:00`) 미표시, 강조 단어, 세션의 첫 확인 원문 기록 문구를 검사했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·SARIF 19건으로 이전과 같다.
+- App(E2E)/SM-X520(16:32~16:38): `install -r` 뒤 같은 요청 5회. 엔진이 `12:00`을 낸 4회는 첫 확인이 `11월 10일 오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?`, 놓친 1회는 `11월 10일, …`였다(진단 `raw.display`). 추가 1회에서 패널의 `uiautomator` 글자도 같은 문장이었다. 최종 확인은 기존과 같다. 원문 스위치는 `am force-stop` 뒤 새 프로세스의 `process.start rawText=true`로 유지를 확인했고 확인 후 껐다.
+- 주의: SM-X520에서 `am force-stop com.barohelp.app`을 하면 접근성 서비스가 OS 설정에서 꺼졌다(`enabled_accessibility_services`가 null). 직전에 읽은 값으로 되돌려 Bound 상태를 확인했다. 기기 검증에서 강제 종료를 쓰면 설정을 다시 확인한다.
+- 미실행: 화면 강조 표시를 눈으로 본 확인, 음성 출력 문구, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동)`.

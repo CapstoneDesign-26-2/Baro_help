@@ -45,12 +45,19 @@ object TripConditionPolicy {
         return null
     }
 
+    /**
+     * 첫 확인 문장. 엔진이 해석한 날짜·시간이 있으면 함께 보여 사용자가 해석 여부를 알 수 있게 한다(2026-11-10 사용자 요청).
+     * 기본값은 넣지 않고 형식에 맞는 해석값만 쓴다. 지난 날짜 등 검사는 이후 질문이 맡는다.
+     */
     fun summary(c: TripConditions): GoalSummary {
         val route = listOfNotNull(c.departureStation, c.arrivalStation)
+        val date = parseDate(c.travelDate)?.let { formatter("M월 d일").format(it) }
+        val time = c.departureAfter?.takeIf(::validTime)?.let { if (it == "00:00") "시간 상관없이" else afterText(it) }
+        val prefix = listOfNotNull(date, time).joinToString(" ")
+        val goal = if (route.size == 2) "${route[0]}에서 ${route[1]}까지 열차를 찾고 싶으신 거죠?" else "열차표를 찾고 싶으신 거죠?"
         return GoalSummary(
-            if (route.size == 2) "${route[0]}에서 ${route[1]}까지 열차를 찾고 싶으신 거죠?"
-            else "열차표를 찾고 싶으신 거죠?",
-            route,
+            if (prefix.isEmpty()) goal else "$prefix, $goal",
+            route + listOfNotNull(date, time),
         )
     }
 
@@ -71,12 +78,7 @@ object TripConditionPolicy {
             c.seatPosition?.let { PlanRow("위치", positionName(it)) },
             c.seatDirection?.let { PlanRow("방향", directionName(it)) },
         )
-        val time = if (effective.departureAfter == "00:00") "시간 무관" else {
-            val hour = effective.departureAfter!!.take(2).toInt()
-            val minute = effective.departureAfter.takeLast(2).toInt()
-            "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}시" +
-                (if (minute == 0) "" else " ${minute}분") + " 이후"
-        }
+        val time = if (effective.departureAfter == "00:00") "시간 무관" else afterText(effective.departureAfter!!)
         val date = parseDate(effective.travelDate)?.let {
             SimpleDateFormat("M월 d일 E요일", Locale.KOREAN).apply { timeZone = korea }.format(it)
         } ?: effective.travelDate.orEmpty()
@@ -116,6 +118,14 @@ object TripConditionPolicy {
     }
 
     private fun validTime(value: String?): Boolean = value?.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) == true
+
+    /** HH:mm 하한을 "오후 12시 이후"·"오전 9시 30분 이후"로 읽는다. 첫 확인과 최종 확인이 같은 표기를 쓴다. */
+    private fun afterText(value: String): String {
+        val hour = value.take(2).toInt()
+        val minute = value.takeLast(2).toInt()
+        return "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}시" +
+            (if (minute == 0) "" else " ${minute}분") + " 이후"
+    }
 
     private fun parseDate(value: String?): Date? {
         if (value?.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) != true) return null

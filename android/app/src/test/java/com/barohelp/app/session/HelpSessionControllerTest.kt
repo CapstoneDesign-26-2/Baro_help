@@ -724,7 +724,7 @@ class HelpSessionControllerTest {
         val result = raw("interpret.result").single().fields
         assertEquals("null", result["departureAfter"])
         assertEquals("2026-11-06", result["travelDate"])
-        assertEquals("서울에서 부산까지 열차를 찾고 싶으신 거죠?", raw("display").first { it.fields["state"] == "ConfirmGoal" }.fields["text"])
+        assertEquals("11월 6일, 서울에서 부산까지 열차를 찾고 싶으신 거죠?", raw("display").first { it.fields["state"] == "ConfirmGoal" }.fields["text"])
         assertTrue((raw("display").last().fields["text"] as String).startsWith("몇 시 이후에 출발하세요?"))
         val finished = events.single { it.name == "interpret.finished" }.fields
         assertEquals(false, finished["departureAfterSet"])
