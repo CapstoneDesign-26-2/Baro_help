@@ -49,6 +49,15 @@ class TripJsonTest {
     }
 
     @Test
+    fun departureTimeWithSecondsKeepsHourAndMinute() {
+        fun time(value: String) = TripJson.parse("""{"conditions":{"departureAfter":"$value"},"unresolved":[]}""")!!.conditions.departureAfter
+        assertEquals("12:00", time("12:00:00"))
+        assertEquals("09:30", time("09:30"))
+        assertNull(time("12:00:60"))
+        assertNull(time("24:00:00"))
+    }
+
+    @Test
     fun malformedValuesBecomeNull() {
         val r = TripJson.parse(
             "{\"conditions\":{\"passengers\":\"adult\",\"travelDate\":\"내일\",\"departureAfter\":\"2시\",\"cabinClass\":\"VIP\"},\"unresolved\":\"환승\"}",

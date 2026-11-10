@@ -44,7 +44,7 @@ internal object TripJson {
         필드 규칙:
         - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 도착역만 말하면 출발역은 null. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
         - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다. 날짜를 말하지 않았으면 null이다.
-        - departureAfter(HH:mm): 'N시 이후', 'N시부터'처럼 출발 시각 하한을 말했을 때만 쓴다. 오후 2시→14:00, 저녁 6시→18:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 departureAfter를 null로 두고 그 표현을 unresolved에 넣는다.
+        - departureAfter(HH:mm): 출발 시각 하한이다. 'N시 이후', 'N시부터'뿐 아니라 '12시 열차', '3시 기차', '8시 거'처럼 시각만 말해도 그 시각을 쓴다. 오전·오후를 말하지 않으면 7~11시는 오전, 12시는 12:00, 1~6시는 오후다(3시→15:00). 오후 2시→14:00, 저녁 6시→18:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 departureAfter를 null로 두고 그 표현을 unresolved에 넣는다.
         - passengers: 유형이 분명할 때만 6개 키를 모두 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. 말하지 않은 유형은 0. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers는 null이고 그 표현을 unresolved에 넣는다.
         - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL. 그 외에는 null.
         - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
@@ -159,7 +159,8 @@ internal object TripJson {
             departureStation = c.text("departureStation"),
             arrivalStation = c.text("arrivalStation"),
             travelDate = c.text("travelDate")?.takeIf { DATE.matches(it) },
-            departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) },
+            // 모델이 초까지 붙여 내는 경우(12:00:00)가 있어 초는 떼고 받는다.
+            departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) }?.take(5),
             passengers = c.optJSONObject("passengers")?.let(::passengers),
             trainType = c.enumValue<TrainType>("trainType"),
             trainNumber = c.text("trainNumber"),
@@ -232,6 +233,23 @@ internal object TripJson {
     private val BARE_TIME = Regex(""":\s*(\d{1,2}:\d{2})(?=\s*[,}])""")
     private val TRAILING_COMMA = Regex(""",\s*([}\]])""")
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
-    private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d""")
+    private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?""")
     private val INTEGER = Regex("""-?\d+""")
 }
+
+/**
+ * 발화에 시각 표현이 있는데 해석의 출발 시각과 unresolved 어디에도 남지 않았으면 그 원문 표현을 unresolved에 넣는다.
+ * 시각이 말없이 사라지면 앱은 사용자가 시각을 말했다는 사실을 알 수 없다. 모델 출력 확률에 기대지 않도록 코드로 막는다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun keepMentionedTime(userText: String, interpretation: TripInterpretation): TripInterpretation {
+    if (interpretation.conditions.departureAfter != null) return interpretation
+    if (interpretation.unresolved.any { TIME_PHRASE.containsMatchIn(it) }) return interpretation
+    val phrase = TIME_PHRASE.find(userText)?.value?.trim() ?: return interpretation
+    return interpretation.copy(unresolved = interpretation.unresolved + phrase)
+}
+
+/** '12시', '오후 3시 반', '열두 시', '9시 30분'. '시간'은 제외하고, 한글 수사는 앞 글자가 한글이면 제외한다(다시 등). */
+private val TIME_PHRASE = Regex(
+    """(?:(?:오전|오후|아침|낮|저녁|밤|새벽)\s*)?(?:\d{1,2}|(?<![가-힣])(?:열두|열한|열|아홉|여덟|일곱|여섯|다섯|네|세|두|한))\s*시(?!간)(?:\s*(?:반|\d{1,2}\s*분))?""",
+)

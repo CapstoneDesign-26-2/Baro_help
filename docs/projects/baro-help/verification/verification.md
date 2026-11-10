@@ -325,6 +325,11 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - S25+ 결과(합성 44개): 정답 26/44, 틀린 확정값 11, 빠진 값 9, 실패 0, 예열 후 p50 2.9초·최대 3.9초, PSS 약 2.34GB. 버전별 비교는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - `TripJsonTest` 7개 통과(날짜표 포함), 빌드·Unit·Lint·androidTest APK 성공, 앱 세션 경로(글 요청 → 해석 4.0초 → 목표 확인 → 계획 확인) 재확인.
 
+### 2026-11-10 시각만 말한 경우·초 단위 시각 보완
+
+- 빌드·Unit·Lint `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`: 성공. Unit 137개 실패/오류/생략 0, 새 `KeepMentionedTimeTest` 4개 포함(시각이 빠지면 원문 시각을 `unresolved`에 남김, 이미 잡힌 경우 그대로, '시간'·'다시'·호차·열차 번호는 시각으로 보지 않음).
+- 미실행: 기기 `TripJsonTest`(초 단위 시각 테스트 추가, 11개)와 `TripEvalDeviceTest`(48개). 실기기를 쓸 수 없어 실행하지 않았다. 프롬프트 v4.1의 실제 정확도·지연은 확인되지 않았다.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
