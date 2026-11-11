@@ -264,6 +264,14 @@ class HelpSessionController(
         move(if (current is HelpSessionState.Assisting) HelpSessionState.Stopped else HelpSessionState.Idle, "USER_STOP")
     }
 
+    /** 앱 종료 뒤 같은 프로세스로 다시 열려도 이전 세션을 표시하지 않는다. */
+    fun exit() {
+        cancelWork()
+        clearRequest()
+        rules.reset()
+        if (_state.value !is HelpSessionState.Idle) move(HelpSessionState.Idle, "USER_EXIT")
+    }
+
     /** 결과 확인으로 Idle이 되어도 진단의 마지막 종료 정보는 지우지 않는다. */
     fun reset() {
         if (_state.value is HelpSessionState.Finished) {

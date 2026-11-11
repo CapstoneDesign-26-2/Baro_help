@@ -23,6 +23,11 @@ class MainActivity : ComponentActivity() {
                 container = container,
                 overTargetScreen = openedFromOverlay.value,
                 onLeave = { if (openedFromOverlay.value) finish() },
+                onExit = {
+                    container.session.exit()
+                    container.screenGateway.disableService()
+                    finishAndRemoveTask()
+                },
             )
         }
     }
