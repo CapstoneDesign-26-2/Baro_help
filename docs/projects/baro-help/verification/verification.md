@@ -43,7 +43,7 @@
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
 | Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 모델 없는 에뮬레이터의 대체 해석 구성을 검증한다. 실행 후 앱이 제거될 수 있으며 모델 파일도 삭제될 수 있다. |
 | manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. minSdk 24, RECORD_AUDIO와 AndroidX signature permission을 확인한다. ML Kit 전이 의존성에서 합쳐진 INTERNET·ACCESS_NETWORK_STATE의 출처를 확인하고 앱이 직접 추가한 권한과 구분한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
-| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 파일은 저장소에 올리지 않는다. |
+| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 원문 기록 스위치를 켠 경우에는 `raw.` 이벤트에만 요청·모델 원문이 있고 화면/OCR 글자는 없어야 한다. 파일은 저장소에 올리지 않는다. |
 | App(E2E) 도움 흐름 | 아래 수동 절차 | 자동화하지 않았다. `adb input`과 화면 캡처로 수행한다. |
 
 ```sh
@@ -325,3 +325,23 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug` 성공, Lint 오류 0·경고 16개·힌트 2개. `git diff --check` 통과.
 - App(E2E)/API 36 로컬 에뮬레이터: debug APK를 설치하고 접근성 서비스를 켠 뒤 시작 화면의 ‘앱 완전히 종료’를 선택했다. 취소는 Activity와 서비스를 유지했다. 종료 확인은 접근성 Enabled/Bound services를 비우고 B 접근성 창과 MainActivity 작업을 제거했다. 같은 프로세스 PID가 잠시 남았지만 재실행은 Idle 초기 화면·서비스 꺼짐·‘플로팅 버튼 켜기’로 시작했고 켜기를 누르면 접근성 설정이 열렸다. 화면 캡처는 사용하지 않았으며 에뮬레이터는 스냅샷 저장 없이 종료했다.
 - 갤탭 SM-X520에 debug APK를 `install -r`로 설치했다. 모델 파일 2,588,147,712바이트가 보존됐고 접근성 서비스 Enabled/Bound 상태를 확인했다. 버튼 조작·종료 동작은 사용자 검증 대기다. 완전 종료 버튼 전용 자동 App(E2E) 명령은 미정의다.
+
+### 2026-11-10 요청·모델 원문 진단 기록과 adb 명령
+
+[계획](../../../plan/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
+
+- Unit: `:app:testDebugUnitTest` 142개 통과, 실패/오류/생략 0. 새 테스트 8개: 스위치 꺼짐이면 `raw.` 이벤트 없음, 켜짐이면 원문(따옴표·줄바꿈 이스케이프)과 함께 일반 이벤트의 sentinel은 계속 `REDACTED`, sink 없음이면 미기록, 세션의 요청·해석값·첫 확인/질문 문구 기록과 `departureAfterSet=false`·질문 `field`, 모델 래퍼의 백엔드·출력 길이·모델 미호출·취소 재던짐, HUD `원문 기록 중`.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, SARIF 19건이며 이번 변경 파일의 새 항목은 `DebugCommandReceiver`의 `UseKtx` 1건(기존 `BaroHelpApplication`과 같은 `edit().apply()` 사용).
+- manifest/DEX: debug 병합 manifest에 `DebugCommandReceiver`(exported, `android.permission.DUMP`)가 있다. release APK의 DEX에 `DebugCommandReceiver`·`TracingTripInterpreter`·`DiagnosticFileWriter`가 없고 manifest 수신기는 라이브러리 2개(datatransport·profileinstaller)뿐이다.
+- App(E2E)/SM-X520(API 36, 16:17~16:26): 이 debug APK를 `install -r`로 설치해 모델 파일과 접근성 서비스 설정이 유지됨을 확인했다. 셸의 `am broadcast`로 `raw-text`·`begin`·`submit`·`state`가 응답했고 `begin`은 패널을 열었다(이어진 `uiautomator` 덤프에 패널 글자가 보임). 원문 스위치를 켠 동안 `raw.interpret.input`·`raw.interpret.model`·`raw.interpret.result`·`raw.display`와 `interpret.model`(backend `gpu`, 출력 글자 수)이 회차마다 남았고, 끈 뒤에는 `debug.command`만 남았다. 출발 시각 조사 결과는 [보고서](../../../reports/2026-11-10.md)에 있다.
+- 미실행: HUD `원문 기록 중`을 눈으로 확인하지 않음(TalkBack 제외 표시라 `uiautomator`로 보이지 않고 스크린샷은 쓰지 않음), 스위치의 재시작·재설치 뒤 유지, DUMP 권한 없는 앱의 전송 거부, `connectedDebugAndroidTest`(갤탭에서는 앱 제거로 모델이 삭제되고 에뮬레이터는 사용하지 않음). `검증 명령 미정의(App(E2E) 자동)`.
+
+### 2026-11-10 첫 확인에 해석된 날짜·시간 표시
+
+[계획](../../../plan/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
+
+- Unit: `:app:testDebugUnitTest` 143개 통과, 실패/오류/생략 0. 날짜·시간 모두/시간 무관/날짜만/시간만/둘 다 없음/형식이 틀린 값(`2026-13-40`, `12:00:00`) 미표시, 강조 단어, 세션의 첫 확인 원문 기록 문구를 검사했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·SARIF 19건으로 이전과 같다.
+- App(E2E)/SM-X520(16:32~16:38): `install -r` 뒤 같은 요청 5회. 엔진이 `12:00`을 낸 4회는 첫 확인이 `11월 10일 오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?`, 놓친 1회는 `11월 10일, …`였다(진단 `raw.display`). 추가 1회에서 패널의 `uiautomator` 글자도 같은 문장이었다. 최종 확인은 기존과 같다. 원문 스위치는 `am force-stop` 뒤 새 프로세스의 `process.start rawText=true`로 유지를 확인했고 확인 후 껐다.
+- 주의: SM-X520에서 `am force-stop com.barohelp.app`을 하면 접근성 서비스가 OS 설정에서 꺼졌다(`enabled_accessibility_services`가 null). 직전에 읽은 값으로 되돌려 Bound 상태를 확인했다. 기기 검증에서 강제 종료를 쓰면 설정을 다시 확인한다.
+- 미실행: 화면 강조 표시를 눈으로 본 확인, 음성 출력 문구, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동)`.

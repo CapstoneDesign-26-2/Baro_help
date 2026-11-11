@@ -25,6 +25,13 @@ class DiagnosticHudTest {
         assertEquals("동작 전달 완료 · 결과 확인 중 · 6.0/15.0초", DiagnosticHud.format(waiting, 6_000)!!.lines()[0])
     }
 
+    @Test fun `원문 기록 중이면 세션이 없어도 항상 표시한다`() {
+        assertNull(DiagnosticHud.format(DiagnosticSnapshot(), 0))
+        assertEquals("원문 기록 중", DiagnosticHud.format(DiagnosticSnapshot(), 0, rawText = true))
+        val active = DiagnosticSnapshot(active = true, phase = DiagnosticPhase.REQUEST, phaseStartedAt = 0)
+        assertEquals("원문 기록 중", DiagnosticHud.format(active, 1_000, rawText = true)!!.lines().last())
+    }
+
     @Test fun `끝난 뒤에는 직전 종료 원인을 남기고 로그 실패를 함께 알린다`() {
         val ended = DiagnosticSnapshot(lastEnd = DiagnosticEnd("p-1", "FAILED", "OCR_EMPTY", DiagnosticPhase.READ, "results.read", 2, 2))
         assertEquals("직전 종료 FAILED · OCR_EMPTY · results.read · 재시도 2/2", DiagnosticHud.format(ended, 0))
