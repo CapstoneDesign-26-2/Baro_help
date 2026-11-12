@@ -250,6 +250,18 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `앱 종료는 지연 중인 클릭을 취소하고 다시 열 때 새 세션으로 시작한다`() = runTest {
+        val screen = FakeScreen(observation("부산"))
+        val session = ready(screen = screen, rules = normalRules())
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        session.exit(); settle()
+        assertEquals(HelpSessionState.Idle, session.state.value)
+        assertTrue(screen.commands.isEmpty())
+        session.begin()
+        assertEquals(HelpSessionState.Input(isRetry = false), session.state.value)
+    }
+
+    @Test
     fun `실행 직전 화면 변경이면 새 화면을 재판정한다`() = runTest {
         val screen = FakeScreen(observation("부산"))
         screen.result = TapResult.SCREEN_CHANGED
@@ -696,6 +708,37 @@ class HelpSessionControllerTest {
         assertEquals("SORT_UNVERIFIED", diagnostics.snapshot.value.lastEnd?.reasonCode)
         val values = events.flatMap { it.fields.values + it.name }.map { it.toString() }
         assertTrue(values.none { it.contains("SENTINEL9") || it.any { c -> c in '가'..'힣' } })
+    }
+
+    @Test fun `원문 기록을 켜면 요청·해석값·요청 단계 문구를 남기고 시간 누락은 일반 이벤트로도 보인다`() = runTest {
+        val events = mutableListOf<DiagnosticEvent>()
+        val diagnostics = SessionDiagnostics({ events += it }, monotonicMillis = { testScheduler.currentTime }, rawTextEnabled = { true })
+        val interpreter = ScriptedInterpreter { TripInterpretation(COMPLETE.copy(departureAfter = null)) }
+        val session = controller(interpreter = interpreter, diagnostics = diagnostics)
+        session.begin(); session.submitText("서울에서 부산으로 가는 12시 열차"); runCurrent()
+        session.confirmGoal(true)
+        assertEquals("departureAfter", (session.state.value as HelpSessionState.Question).question.field)
+
+        fun raw(name: String) = events.filter { it.name == "raw.$name" }
+        assertEquals("서울에서 부산으로 가는 12시 열차", raw("interpret.input").single().fields["text"])
+        val result = raw("interpret.result").single().fields
+        assertEquals("null", result["departureAfter"])
+        assertEquals("2026-11-06", result["travelDate"])
+        assertEquals("11월 6일, 서울에서 부산까지 열차를 찾고 싶으신 거죠?", raw("display").first { it.fields["state"] == "ConfirmGoal" }.fields["text"])
+        assertTrue((raw("display").last().fields["text"] as String).startsWith("몇 시 이후에 출발하세요?"))
+        val finished = events.single { it.name == "interpret.finished" }.fields
+        assertEquals(false, finished["departureAfterSet"])
+        assertEquals(true, finished["travelDateSet"])
+        assertEquals("departureAfter", events.last { it.name == "state" }.fields["field"])
+        session.stop()
+    }
+
+    @Test fun `원문 기록이 꺼져 있으면 raw 이벤트를 만들지 않는다`() = runTest {
+        val events = mutableListOf<DiagnosticEvent>()
+        val diagnostics = SessionDiagnostics({ events += it }, monotonicMillis = { testScheduler.currentTime })
+        ready(diagnostics = diagnostics, request = "서울에서 부산")
+        assertTrue(events.none { it.name.startsWith("raw.") })
+        assertEquals(true, events.single { it.name == "interpret.finished" }.fields["departureAfterSet"])
     }
 
     @Test fun `자동 수행 중 다른 앱에 다녀오면 조작하지 않고 계속하기를 받은 뒤에만 이어간다`() = runTest {

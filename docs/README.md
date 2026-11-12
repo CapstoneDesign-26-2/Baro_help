@@ -19,6 +19,7 @@
 | 유사 서비스·공개 소스의 기술 선택 근거와 비교 실험 | [Android 기술 스택 사례 분석](projects/baro-help/reference/android-stack-research.md) |
 | OCR 엔진 선택 근거(코레일톡 실측) | [한국어 OCR 비교](projects/baro-help/reference/korean-ocr-benchmark.md) |
 | AI 담당 1차 입력·출력 제안 계약 | [AI 연결 안내](projects/baro-help/guide/ai-integration.md) |
+| AI 해석 엔진 내부 설계 선택·트레이드오프·스파이크 실측 | [AI 엔진 트레이드오프](projects/baro-help/reference/ai-engine-tradeoffs.md) |
 | OCR·STT·TTS 담당 1차 제안 계약 | [OCR·음성 연결 안내](projects/baro-help/guide/ocr-speech-integration.md) |
 | 요청 해석 계약을 사용하는 조건 수집·앱 규칙 세션 구현 범위 | [조건 수집 세션 계획](plan/trip-condition-session.md) |
 | 앱 소비부·구성 교체·담당자 전달물과 검증 경계 | [엔진 전달·연결 안내](projects/baro-help/guide/engine-handoff.md) |

@@ -115,6 +115,24 @@ class TripConditionPolicyTest {
         assertNull(complete.trainType)
     }
 
+    @Test
+    fun `첫 확인은 해석된 날짜와 시간을 함께 보이고 없거나 형식이 틀린 값과 기본값은 넣지 않는다`() {
+        val route = TripConditions("서울", "부산")
+        fun summary(c: TripConditions) = TripConditionPolicy.summary(c).summary
+        assertEquals("서울에서 부산까지 열차를 찾고 싶으신 거죠?", summary(route))
+        assertEquals("11월 10일 오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?",
+            summary(route.copy(travelDate = "2026-11-10", departureAfter = "12:00")))
+        assertEquals("11월 6일 오전 9시 30분 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?", summary(complete))
+        assertEquals("11월 10일 시간 상관없이, 서울에서 부산까지 열차를 찾고 싶으신 거죠?",
+            summary(route.copy(travelDate = "2026-11-10", departureAfter = "00:00")))
+        assertEquals("11월 10일, 서울에서 부산까지 열차를 찾고 싶으신 거죠?", summary(route.copy(travelDate = "2026-11-10")))
+        assertEquals("오후 12시 이후, 열차표를 찾고 싶으신 거죠?", summary(TripConditions(arrivalStation = "부산", departureAfter = "12:00")))
+        // 엔진이 형식에 맞지 않는 값을 넘기면 확인 문장에도 넣지 않는다.
+        assertEquals("서울에서 부산까지 열차를 찾고 싶으신 거죠?", summary(route.copy(travelDate = "2026-13-40", departureAfter = "12:00:00")))
+        assertEquals(listOf("서울", "부산", "11월 10일", "오후 12시 이후"),
+            TripConditionPolicy.summary(route.copy(travelDate = "2026-11-10", departureAfter = "12:00")).emphasized)
+    }
+
     private fun question(c: TripConditions) = TripConditionPolicy.question(TripInterpretation(c), now)
     private fun instant(value: String): Long = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply {
         timeZone = TimeZone.getTimeZone("Asia/Seoul")

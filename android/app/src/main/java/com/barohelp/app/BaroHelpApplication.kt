@@ -75,6 +75,10 @@ class DevTools(
     val openTestTarget: (Context) -> Unit,
     /** debug 현재 상태 표시 문구. 스냅샷과 같은 단조 시각을 받아 표시만 만든다. */
     val hud: ((DiagnosticSnapshot, Long) -> String?)? = null,
+    /** adb로 켠 동안만 진단에 요청·모델 원문과 해석값을 남긴다(2026-11-10 사용자 결정). 기본 꺼짐. */
+    val rawTextLogging: MutableStateFlow<Boolean>? = null,
+    /** 진단 허브가 만들어진 뒤 debug 구성 요소(해석 기록 등)에 넘긴다. */
+    val onDiagnosticsReady: (SessionDiagnostics) -> Unit = {},
 )
 
 enum class DevScenario { SUCCESS, DELAY, TIMEOUT, FAILURE, UNSUPPORTED }
@@ -96,19 +100,22 @@ class AppContainer(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 세션·게이트웨이가 공유한다. 화면/음성 원문은 받지 않는다. */
-    val diagnostics = SessionDiagnostics(components.diagnosticSink)
+    /** 세션·게이트웨이가 공유한다. 화면 원문은 받지 않는다. 요청·모델 원문은 debug 스위치를 켠 동안만 남는다. */
+    val diagnostics = SessionDiagnostics(components.diagnosticSink,
+        rawTextEnabled = { components.devTools?.rawTextLogging?.value == true })
 
     init {
         val session = components.sessionTiming
         val ocr = components.ocrTiming
         diagnostics.event("process.start", *processInfo.toTypedArray(),
             "engineKind" to components.engineKind, "targetCount" to components.targets.size,
+            "rawText" to (components.devTools?.rawTextLogging?.value == true),
             "targetWaitMs" to session.targetWaitMillis, "progressTimeoutMs" to session.progressTimeoutMillis,
             "maxSteps" to session.maxSteps, "screenReadRetryCount" to session.screenReadRetryCount,
             "screenReadRetryDelayMs" to session.screenReadRetryDelayMillis, "actionDelayMs" to session.actionDelayMillis,
             "captureTimeoutMs" to ocr.captureTimeoutMillis, "recognitionTimeoutMs" to ocr.recognitionTimeoutMillis,
             "ocrMaxAgeMs" to ocr.resultMaxAgeMillis)
+        components.devTools?.onDiagnosticsReady?.invoke(diagnostics)
     }
 
     val devTools: DevTools? = components.devTools

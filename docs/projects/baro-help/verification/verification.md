@@ -41,9 +41,9 @@
 |---|---|---|
 | Unit | `./gradlew :app:testDebugUnitTest` | 실패 0. 세션 전이·취소·늦은 응답 폐기·중복 제출·오래된 화면·무진척·이탈·서비스 끊김·제안 검증, 대체 엔진의 성공/실패/지연, 대상 찾기, 진단 허브·파일 writer·HUD. 가짜 화면을 쓰므로 실제 접근성 동작 증거가 아니다. 생략은 [리팩토링 계획](../../../plan/app-resilience-refactor.md) 단계 0의 결함 재현 `@Ignore`(현재 F14)만 허용하며 개수를 보고한다. |
 | Integration/빌드 | `./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug` | APK 생성·Lint 오류 0. SDK/JVM/의존성 통합 확인이며 실제 UI 동작 증거와 구분한다. |
-| Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 대체 엔진 사용. 실행 후 앱이 제거될 수 있다. |
-| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. RECORD_AUDIO 외 새 민감 권한·외부 저장소·네트워크 권한이 없어야 한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
-| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 파일은 저장소에 올리지 않는다. |
+| Integration/화면-세션 | `./gradlew :app:connectedDebugAndroidTest` | 연결된 기기에서 실패 0. 글·대체 음성 요청, 실패 표시, 중단, 입력 글 정리. 모델 없는 에뮬레이터의 대체 해석 구성을 검증한다. 실행 후 앱이 제거될 수 있으며 모델 파일도 삭제될 수 있다. |
+| manifest 확인 | SDK의 `apkanalyzer manifest print <APK>`, `apkanalyzer dex packages --defined-only <APK>` | ID/SDK/런처/접근성 서비스 선언 확인. minSdk 24, RECORD_AUDIO와 AndroidX signature permission을 확인한다. ML Kit 전이 의존성에서 합쳐진 INTERNET·ACCESS_NETWORK_STATE의 출처를 확인하고 앱이 직접 추가한 권한과 구분한다. release에 `TestTargetActivity`와 `com.barohelp.app.dev` 클래스(`DiagnosticFileWriter`·`DiagnosticHud` 포함)가 없어야 한다. `apkanalyzer`가 없으면 build-tools의 `dexdump`로 Class descriptor를 확인한다. |
+| debug 진단 로그 | [진단 안내](../guide/diagnostics.md)의 `adb exec-out run-as com.barohelp.app ...` | 실패 재현 후 결과 확인으로 Idle이 돼도 `session.end`의 이유 코드·마지막 단계가 파일에 남고, 화면/요청 원문(한글 포함)·대상 밖 패키지 이름이 없어야 한다. 원문 기록 스위치를 켠 경우에는 `raw.` 이벤트에만 요청·모델 원문이 있고 화면/OCR 글자는 없어야 한다. 파일은 저장소에 올리지 않는다. |
 | App(E2E) 도움 흐름 | 아래 수동 절차 | 자동화하지 않았다. `adb input`과 화면 캡처로 수행한다. |
 
 ```sh
@@ -279,37 +279,80 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 원인 확인: 캡처를 갤탭에서 같은 ML Kit·카드 해석에 넣는 임시 기기 테스트(커밋하지 않고 삭제)로 첫 카드 머리글이 `|KTX 103. 7개역 정차`로 읽혀 카드로 인식되지 않음을 확인했다. 머리글 앞 기호 제외와 목록 맨 위 앞 카드 누락 시 선택 중단을 추가했다. Unit 130개 실패/오류/생략 0, 빌드 성공, 설치(12:06).
 - 수정 후 실기기(12:07, 안내 모드, 사용자 조작): OCR 1회 성공(0.66초) 뒤 열차 선택→객실·좌석→예매→로그인 대기까지 진행했다. 달력·인원·조회 입력·열차 선택 창의 일시 미발견은 다시 읽기로 이어졌고 복구 대기·조작 거부·캡처 실패는 없었다. 안내 좌석과 다른 좌석 선택 시 진행은 계획 F30으로 기록했다. 예약 완료 팝업까지는 확인하지 않았다.
 
-## Android TTS 엔진 (구현 준비)
+## AI 요청 해석 엔진 검증 (2026-11-09)
 
-- 계획: docs/plan/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다.
-- AndroidSpeechOutputEngineTest는 ttsProbe 명시 실행 전용 3개이며 기본 실행의 생략을 허용한다. 생략은 실제 지원/발화 성공이 아니다. 지원/설치 미충족은 명시 실행 시 실패한다.
-- 아직 빌드·Unit·기기 테스트·사용자 청취를 수행하지 않았다. 최종 App(E2E)와 S23 검증은 후속이다. 녹음·추론 STT와 분리된 엔진이며 팩토리를 교체하지 않았다.
-- 에이전트가 권한 확장 상태에서 Unit·Debug/Release·Lint·androidTest APK 빌드를 시도했지만 Gradle의 Unable to establish loopback connection으로 컴파일 전에 중단됐다. 이는 Kotlin 컴파일 실패나 기능 검증 결과가 아니다. 사용자 PowerShell에서 안내 명령 실행 후 결과를 확인한다.
-- 후속 사용자 빌드는 lintDebug의 local.properties PropertyEscape 오류 1개(경고 14개, 힌트 2개)로 중단됐다. 로컬 XML에서 Unit 130개 실패/오류/생략 0 및 Debug/Release/androidTest APK 산출물을 확인했다. Git 제외 local.properties의 SDK 드라이브 구분자를 이스케이프하고 LF/UTF-8로 저장했다. 수정 후 Lint 재실행과 실제 TTS 기기 검증은 대기 중이다. Lint 억제·baseline 추가는 하지 않았다.
-- lintDebug만 재실행한 사용자 결과도 같은 오류였다. 확인 시 local.properties는 15:09:13 수정본(이스케이프된 콜론과 LF, 24바이트)이지만 Lint 텍스트 보고서는 15:07:33의 수정 전 내용이었다. 이전 분석 결과 재사용 정황으로 --rerun-tasks --no-build-cache를 적용한 재분석을 요청했다. 재분석 성공 여부는 아직 미확인이다.
-- 후속 재분석은 사용자 성공 보고와 XML에서 오류 0/경고 14/힌트 2를 확인했다. 첫 S23+ 기기 실행은 3개 중 1개 통과·2개 NOT_AVAILABLE 실패였다. 서비스 연결 로그와 queries는 확인했으나 초기화 결과/voice 조건은 미확인이다. 제품 코드를 추측 수정하지 않고 androidTest에 제한된 플랫폼 메타데이터 진단을 추가했다. 추가분의 빌드·기기 재실행은 대기 중이다. 실제 소리·취소·품질 성공으로 기록하지 않는다.
-- 추가 진단 재빌드·기기 실행에서 initStatus=0, 한국어 voice 6개 모두 오프라인·미설치 표시 없음, locale kor/KOR을 확인했다. ko만 허용하던 제품 판정이 이 음성을 전부 제외한 것이 원인이다. ko/kor와 국가 KR/KOR을 함께 처리하도록 수정하고 KoreanTtsLocaleTest 3개를 추가했다. 수정 후 전체 재검증은 대기 중이며 기존 STT 앱은 복원했다.
+조건: Galaxy S25+(SM-S936N, Android 17 / API 37), LiteRT-LM `0.16.1`, `gemma-4-E2B-it.litertlm`(sha256 `1819381…a63c`, 전체 값은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)), GPU 백엔드, 응답 스키마 강제 끔, 합성 문장만 사용.
 
-### TTS 수정 후 검증 성공
+1. 빌드·Unit: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 종료 코드 0.
+2. 파싱(기기, 모델 불필요): `adb shell am instrument -w -e class com.barohelp.app.ai.TripJsonTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` 6개 통과. `connectedDebugAndroidTest`는 앱을 제거하며 모델 파일도 지우므로 `installDebug`·`installDebugAndroidTest` 뒤 `am instrument`로 실행한다.
+3. 실제 모델(로컬 실측 테스트, 커밋 제외): 합성 10문장(멀티턴 4개)·취소 뒤 요청 모두 `Success`, 파싱 실패 0. 로딩 후 요청당 2.1~3.1초, 로딩 대기 포함 첫 요청 6.9~12.7초, PSS 약 2.2GB. 취소는 `CancellationException`으로 끝나고 다음 요청이 정상 처리됐다.
+4. 앱 연결(debug 구성): 앱 세션(`HelpSessionController.begin`·`submitText`·`confirmGoal`)을 직접 호출하는 로컬 기기 테스트로 글 요청 → 해석(4.4초) → 목표 확인 → 계획 확인까지 진행했다. API 37에서는 Compose UI 테스트가 Espresso의 `InputManager.getInstance` 부재로 실패해 화면 조작 대신 세션을 직접 호출했다.
 
-- 사용자 전체 빌드 성공 및 산출물 확인. Unit 133개 실패/오류/생략 0, Lint 오류 0/경고 14/힌트 2, Debug/Release/androidTest APK 생성.
-- S23+ SM-S916N/API 34, 기본 Samsung TTS에서 지정 테스트 3개 통과(13.166초). 입력 검사·초기화 전/중 취소와 재요청·한국어 onDone·시간 기반 긴 요청 취소·대기 요청 취소 격리·새 안내 완료를 확인했다.
-- 사용자 청취를 위한 지정 테스트 재실행도 1개 통과(9.735초). 사용자가 실제 음성 출력을 확인했다. 물리적 중단 순간·대기 문장 미재생의 세부 청감 및 초기화 단계별 정확한 취소 타이밍은 별도 확인 필요다.
-- 원시 실행 출력과 백업 APK는 Git 제외 artifacts/tts에 보존한다. 실행 후 기존 STT APK를 복원했고 모델을 유지했다. 실제 TTS 팩토리 주입은 아직 하지 않았다.
-- 자기 검토에서 차단 발견 없음. 오류 경로·서비스 미설치·완전 오프라인·S23·양 모드 최종 App(E2E)는 미검증이다. 테스트 총 시간을 개별 TTS 성능으로 해석하지 않는다.
+미검증: 실제 화면에서 손으로 하는 요청과 코레일톡 전체 흐름, 음성 입력과의 연결, S23 성능, OCR·STT·TTS와 동시 실행 시 메모리. 해석 의미 오류(경로→어른, ‘부산 가는’→출발역, ‘두 명’→어른 2)는 남아 있으며 데모 이후 개선한다. 로딩 대기를 포함한 첫 요청은 해석 제한 8초를 넘을 수 있어, 앱 실행 뒤 약 10초 기다린 다음 요청한다.
 
-### TTS 취소 청취 보완 (2026-11-09)
+### 2026-11-09 SM-X520 해석 시간 초과 조사
 
-- S23+ SM-S916N/API 34, 기본 Samsung TTS에서 koreanCompletionCancellationAndQueuedRequestIsolation 지정 실행 1개 통과(9.934초).
-- 사용자 청취: 긴 안내 중간 중단, 취소한 대기 문장 미재생, 중단 후 새 안내 재생의 세 가지를 모두 확인했다. 이로써 앞서 남긴 엔진 단독 취소 청감 미확인을 보완했다. 정확한 물리적 중단 지연 측정은 아니다.
-- 현재 설치 APK를 실행 직전 로컬에 새로 백업하고 종료 후 복원했다. Whisper 모델 유지 확인. 원시 출력/백업은 Git 제외 artifacts/tts/cancel-listening에만 보존한다.
-- 코드 변경 없이 검증 문서만 갱신했다. 최종 앱의 음성 입력 시작·세션 종료 연동, 완전 오프라인·S23 검증은 여전히 후속이다.
+- 16:11:40 새 프로세스의 `engineKind=OCR_AI_REAL`, logcat 16:12:13 GPU 모델 로딩 완료. 16:13:12 `interpret.started` 뒤 8,001ms에 `FAILURE_TIMEOUT`, `session.end`의 `INTERPRET_TIMEOUT`을 확인했다. 요청 원문·화면·모델 출력은 읽거나 저장하지 않았다. 이 실행의 모델 완료 시간은 기록되지 않았다.
+- debug에서 모델 파일이 있을 때에만 `SessionTiming.assistantTimeoutMillis=20_000`을 적용했다. `GemmaTripInterpreter`는 logcat에 첫 출력·완료·취소 시간과 조각 수/출력 길이만 기록한다. 이 변경 뒤 Unit 130개 실패/오류/생략 0, debug/release·androidTest APK와 lintDebug 성공(오류 0). 실제 모델 재실행과 20초 제한의 충분성은 사용자 검증 대기다.
 
-### STT·TTS 오프라인 검증 (2026-11-09)
+### 2026-11-09 울산역 검색 결과 미선택
 
-- 기기: S23+ SM-S916N/API 34. 사용자가 Wi-Fi·모바일 데이터를 끄고 ADB에서 두 설정 0 및 Active default network: none을 확인했다. 에이전트는 네트워크 설정을 변경하지 않았다.
-- TTS: 기본 Samsung TTS, 설치된 한국어 음성으로 AndroidSpeechOutputEngineTest 3개 통과(13.625초). 사용자가 오프라인 상태에서도 실제 한국어가 들렸다고 확인했다. 테스트 후 현재 STT 앱을 복원했고 모델을 유지했다.
-- STT 고정 음원: 복원된 Whisper 앱에서 보존된 4개 WAV를 WhisperReplayTest로 재생해 1개 테스트 통과(17.076초), 모델/파일 해시 및 complete=true 확인. 과거 성공 3개·실패 1개의 출력이 모두 기존 온라인 결과와 같았다. 과거 출력 4/4 일치는 정답률이 아니다.
-- 로딩 포함 개별 STT 시간은 4169/4094/4080/4176ms. 총 테스트 시간 및 예제 Done(ms)와 구분하며 정밀한 성능 비교로 해석하지 않는다. STT 테스트 전후에도 기본 네트워크 없음 상태를 확인했다.
-- 원시 결과는 Git 제외 artifacts/tts/offline 및 artifacts/stt-offline에 보존했다. 초기 모델/음성 설치·추가 엔진·S23·최종 앱 전체 흐름은 미검증이다.
-- 후속 실제 마이크 검증: 사용자가 네트워크를 계속 끈 상태에서 기준 문장을 발화하고 STT 확정문을 '내일 서울에서 부산가는 표 찾아줘.'로 보고했다. 띄어쓰기·문장부호 제외 일치 1회를 확인했다. 마이크 입력·확정문 표시는 사용자 보고 근거이며 다양한 발화 품질·취소·지연의 오프라인 재평가나 코레일톡 전체 오프라인 동작 검증으로 일반화하지 않는다.
+- SM-X520 실제 모델 요청은 9,029ms에 해석 성공했다. 진단 로그에서 `station_departure`의 `SetText`가 `SENT`, 관찰 버전 3→4 뒤 15초간 기대한 검색 결과를 찾지 못해 `NO_PROGRESS` 복구 대기에 들어갔다. 역 항목 클릭은 보내지 않았다.
+- 사용자에게 알린 뒤 1회 확인한 화면에는 검색어 `울산`, 결과 `울산(통도사)`·`북울산`이 보였다. 원인: 앱 규칙이 결과 항목을 `울산`과 정확히 일치할 때만 선택했다. 확인용 캡처는 로컬에서 삭제했다.
+- 결과 항목과 선택 후 폼에서 `울산`/`울산(통도사)`만 동등하게 처리했다. `북울산` 오선택·검색 입력란 오인·선택 폼 재진입을 Unit으로 확인했다. Unit 132개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공. 수정 APK의 실기기 정상 진행은 사용자 확인 대기다.
+
+### 2026-11-09 출발 시각 질문 반복
+
+- SM-X520에서 최초 해석은 8,660ms `SUCCESS`·`unresolvedCount=0` 후 `departureAfter` 질문으로 갔다. 세 차례 추가 답변은 모두 `answeringField=departureAfter`·`followUp=true`, 약 7.9초 `SUCCESS`·`unresolvedCount=0` 후 다시 Question이었다. 모델 원문·요청 글은 읽지 않았다. logcat 생성 길이와 조각 수는 각 239자·67개로 같았지만 내용 동일 여부는 확인할 수 없다.
+- Gemma 엔진 경계에서 이 질문의 고정 버튼 문구 `09:00 이후`·`시간은 상관없어요`를 각각 `09:00`·`00:00`으로 확정하고 이전 해석의 다른 조건을 보존한다. 그 외 문구·다른 질문은 모델 경로를 유지한다.
+- Unit 132개 실패/오류/생략 0, debug/release·androidTest APK와 lintDebug 성공(오류 0). API 36 에뮬레이터의 `TripJsonTest` 7개 통과. SM-X520에 수정 debug APK 설치 및 2.4GB 모델 파일 보존을 확인했다. 사용자가 시간 버튼 뒤 다음 단계로 넘어감을 확인했다. 이후 코레일톡 전체 흐름 성공을 뜻하지 않는다.
+
+### 2026-11-09 조회 결과 카드 역명 대조
+
+- SM-X520 진단에서 `열차 조회`는 18:31:10 한 번 전송됐다. 결과 화면의 두 `results.act`는 날짜·시간 확인과 열차/조회 옵션 설정이고, 18:31:28의 제안은 화면 변화로 전송되지 않았다. 조회 버튼 중복 전송은 확인되지 않았다.
+- 첫 결과 OCR부터 6회 모두 `SUCCESS`·각 47줄·서로 다른 frameId였지만 `CARD_UNREADABLE`이 반복됐다. 추가 5회 제한에 약 24.8초 만에 도달해 `COUNT`로 복구 대기했다. 90초 시간 예산은 남았다. 한 번의 화면 캡처에서 결과 카드의 `울산(통도사)` 표기를 확인하고 캡처를 삭제했다. OCR 원문은 기록되지 않아 그 줄의 실제 인식 표기는 미확인이다.
+- 기존 결과 카드 파서는 괄호 역명을 역 토큰으로 받지 않고 요청 역명과 정확히 일치시켰다. 합성 재현 테스트가 수정 전 실패하고, 역 선택·폼의 `울산`/`울산(통도사)` 기준을 결과 카드에도 적용한 뒤 통과했다. Unit 133개 실패/오류/생략 0, debug/release 빌드·lintDebug 성공(오류 0). 18:39 SM-X520에 수정 debug APK 설치 및 2.4GB 모델 파일 보존을 확인했다. 사용자가 좌석 선택 후 예매 직전에 중단했다고 확인했다. 새 로그에서 결과 카드 OCR 2회 `SUCCESS`·각 48줄, 두 번 모두 `Next` 판정 후 열차 선택과 좌석 단계 진입을 확인했다. 마지막 `seats.act`는 `SENT` 뒤 38ms 만에 `STOPPED`/`USER_STOP`으로 끝났다. 진단에 대상 이름은 없어 예매 버튼 클릭 여부는 확정하지 못하며 예약 완료 판정도 없다.
+
+### 2026-11-09 main 병합 전 Gemma 파서 경계 검증
+
+- JBR 25 / SDK 36에서 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 133개 통과, 실패/오류/생략 0. Lint 오류 0·경고 16개·힌트 2개.
+- API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
+- App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.
+
+### 2026-11-09 앱 완전 종료 버튼
+
+- Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug` 성공, Lint 오류 0·경고 16개·힌트 2개. `git diff --check` 통과.
+- App(E2E)/API 36 로컬 에뮬레이터: debug APK를 설치하고 접근성 서비스를 켠 뒤 시작 화면의 ‘앱 완전히 종료’를 선택했다. 취소는 Activity와 서비스를 유지했다. 종료 확인은 접근성 Enabled/Bound services를 비우고 B 접근성 창과 MainActivity 작업을 제거했다. 같은 프로세스 PID가 잠시 남았지만 재실행은 Idle 초기 화면·서비스 꺼짐·‘플로팅 버튼 켜기’로 시작했고 켜기를 누르면 접근성 설정이 열렸다. 화면 캡처는 사용하지 않았으며 에뮬레이터는 스냅샷 저장 없이 종료했다.
+- 갤탭 SM-X520에 debug APK를 `install -r`로 설치했다. 모델 파일 2,588,147,712바이트가 보존됐고 접근성 서비스 Enabled/Bound 상태를 확인했다. 버튼 조작·종료 동작은 사용자 검증 대기다. 완전 종료 버튼 전용 자동 App(E2E) 명령은 미정의다.
+
+### 2026-11-10 요청·모델 원문 진단 기록과 adb 명령
+
+[계획](../../../plan/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
+
+- Unit: `:app:testDebugUnitTest` 142개 통과, 실패/오류/생략 0. 새 테스트 8개: 스위치 꺼짐이면 `raw.` 이벤트 없음, 켜짐이면 원문(따옴표·줄바꿈 이스케이프)과 함께 일반 이벤트의 sentinel은 계속 `REDACTED`, sink 없음이면 미기록, 세션의 요청·해석값·첫 확인/질문 문구 기록과 `departureAfterSet=false`·질문 `field`, 모델 래퍼의 백엔드·출력 길이·모델 미호출·취소 재던짐, HUD `원문 기록 중`.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, SARIF 19건이며 이번 변경 파일의 새 항목은 `DebugCommandReceiver`의 `UseKtx` 1건(기존 `BaroHelpApplication`과 같은 `edit().apply()` 사용).
+- manifest/DEX: debug 병합 manifest에 `DebugCommandReceiver`(exported, `android.permission.DUMP`)가 있다. release APK의 DEX에 `DebugCommandReceiver`·`TracingTripInterpreter`·`DiagnosticFileWriter`가 없고 manifest 수신기는 라이브러리 2개(datatransport·profileinstaller)뿐이다.
+- App(E2E)/SM-X520(API 36, 16:17~16:26): 이 debug APK를 `install -r`로 설치해 모델 파일과 접근성 서비스 설정이 유지됨을 확인했다. 셸의 `am broadcast`로 `raw-text`·`begin`·`submit`·`state`가 응답했고 `begin`은 패널을 열었다(이어진 `uiautomator` 덤프에 패널 글자가 보임). 원문 스위치를 켠 동안 `raw.interpret.input`·`raw.interpret.model`·`raw.interpret.result`·`raw.display`와 `interpret.model`(backend `gpu`, 출력 글자 수)이 회차마다 남았고, 끈 뒤에는 `debug.command`만 남았다. 출발 시각 조사 결과는 [보고서](../../../reports/2026-11-10.md)에 있다.
+- 미실행: HUD `원문 기록 중`을 눈으로 확인하지 않음(TalkBack 제외 표시라 `uiautomator`로 보이지 않고 스크린샷은 쓰지 않음), 스위치의 재시작·재설치 뒤 유지, DUMP 권한 없는 앱의 전송 거부, `connectedDebugAndroidTest`(갤탭에서는 앱 제거로 모델이 삭제되고 에뮬레이터는 사용하지 않음). `검증 명령 미정의(App(E2E) 자동)`.
+
+### 2026-11-10 첫 확인에 해석된 날짜·시간 표시
+
+[계획](../../../plan/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
+
+- Unit: `:app:testDebugUnitTest` 143개 통과, 실패/오류/생략 0. 날짜·시간 모두/시간 무관/날짜만/시간만/둘 다 없음/형식이 틀린 값(`2026-13-40`, `12:00:00`) 미표시, 강조 단어, 세션의 첫 확인 원문 기록 문구를 검사했다.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·SARIF 19건으로 이전과 같다.
+- App(E2E)/SM-X520(16:32~16:38): `install -r` 뒤 같은 요청 5회. 엔진이 `12:00`을 낸 4회는 첫 확인이 `11월 10일 오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?`, 놓친 1회는 `11월 10일, …`였다(진단 `raw.display`). 추가 1회에서 패널의 `uiautomator` 글자도 같은 문장이었다. 최종 확인은 기존과 같다. 원문 스위치는 `am force-stop` 뒤 새 프로세스의 `process.start rawText=true`로 유지를 확인했고 확인 후 껐다.
+- 주의: SM-X520에서 `am force-stop com.barohelp.app`을 하면 접근성 서비스가 OS 설정에서 꺼졌다(`enabled_accessibility_services`가 null). 직전에 읽은 값으로 되돌려 Bound 상태를 확인했다. 기기 검증에서 강제 종료를 쓰면 설정을 다시 확인한다.
+- 미실행: 화면 강조 표시를 눈으로 본 확인, 음성 출력 문구, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동)`.
+
+## Android TTS 엔진 (2026-11-09)
+
+- 계획: docs/plan/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
+- AndroidSpeechOutputEngineTest는 ttsProbe 명시 실행 전용 3개이며 기본 실행에서는 생략된다. 생략은 지원/발화 성공이 아니다. 지원/설치 미충족은 명시 실행 시 실패한다.
+- Unit·Integration(사용자 Windows 빌드): Unit 133개 실패/오류/생략 0, Lint 오류 0/경고 14/힌트 2, Debug/Release/androidTest APK 생성.
+- 기기: S23+ SM-S916N/API 34, 기본 Samsung TTS에서 지정 테스트 3개 통과(13.166초). 입력 검사·초기화 전/중 취소 후 재요청·한국어 onDone·시간 기반 긴 요청 취소·대기 요청 취소 격리·새 안내 완료를 확인했다.
+- 청취: koreanCompletionCancellationAndQueuedRequestIsolation 지정 실행 1개 통과(9.934초). 사용자가 긴 안내 중간 중단, 취소한 대기 문장 미재생, 중단 후 새 안내 재생을 확인했다. 정확한 물리적 중단 지연 측정은 아니다.
+- 오프라인: 사용자가 Wi-Fi·모바일 데이터를 끄고 ADB에서 `Active default network: none`을 확인한 상태에서 3개 통과(13.625초), 실제 한국어 청취를 확인했다. 한국어 음성이 이미 설치된 해당 기기/엔진의 결과다.
+- 원시 실행 출력과 APK 백업은 Git 제외 artifacts/tts에 보존한다. 테스트 총 시간은 개별 TTS 성능이 아니다.
+- 미검증: 팩토리 연결 후 앱 통합(세션 종료·음성 입력 시작 시 중단), 요청별 초기화 지연 실측, 서비스/한국어 데이터 미설치·오류 경로, 다른 엔진·초기 음성 설치, S23, 양 모드 최종 App(E2E).

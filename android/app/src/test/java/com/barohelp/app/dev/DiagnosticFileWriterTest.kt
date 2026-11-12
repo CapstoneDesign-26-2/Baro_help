@@ -44,6 +44,35 @@ class DiagnosticFileWriterTest {
         writer.close()
     }
 
+    @Test fun `원문 기록은 스위치를 켠 동안만 raw 이벤트로 남고 일반 이벤트의 원문 차단은 유지된다`() {
+        val dir = temp.newFolder("diagnostics")
+        val writer = DiagnosticFileWriter(dir)
+        var enabled = false
+        val hub = SessionDiagnostics(writer, rawTextEnabled = { enabled })
+        hub.startSession()
+        hub.rawText("interpret.input", "text" to "꺼짐 센티널")
+        enabled = true
+        hub.rawText("interpret.input", "text" to "서울에서 \"부산\"\n12시", "unresolved" to listOf("두 명", "오후쯤"))
+        hub.event("rule.evaluated", "reasonCode" to "일반 센티널")
+        writer.flush()
+        val lines = lines(dir)
+        val text = lines.joinToString("\n")
+        assertFalse(text.contains("꺼짐 센티널"))
+        assertFalse(text.contains("일반 센티널"))
+        val raw = lines.single { field(it, "event") == "raw.interpret.input" }
+        assertTrue(raw.contains("\"text\":\"서울에서 \\\"부산\\\"\\u000a12시\""))
+        assertTrue(raw.contains("\"unresolved\":\"두 명 | 오후쯤\""))
+        assertTrue(lines.all { it.startsWith("{") && it.endsWith("}") })
+        writer.close()
+    }
+
+    @Test fun `sink가 없으면 스위치를 켜도 원문을 만들지 않는다`() {
+        val events = mutableListOf<com.barohelp.app.diagnostics.DiagnosticEvent>()
+        SessionDiagnostics(null, rawTextEnabled = { true }).rawText("interpret.input", "text" to "센티널")
+        SessionDiagnostics({ events += it }, rawTextEnabled = { false }).rawText("interpret.input", "text" to "센티널")
+        assertTrue(events.isEmpty())
+    }
+
     @Test fun `파일 크기 상한마다 나누고 전체 용량과 보존 기간을 지킨다`() {
         val dir = temp.newFolder("diagnostics")
         val old = File(dir, "diag-old-main-1.jsonl").apply { writeText("{}\n"); setLastModified(System.currentTimeMillis() - 8L * 24 * 3_600_000) }

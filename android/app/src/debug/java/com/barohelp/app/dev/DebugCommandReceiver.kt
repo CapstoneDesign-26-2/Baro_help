@@ -1,0 +1,69 @@
+package com.barohelp.app.dev
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.barohelp.app.BaroHelpApplication
+import com.barohelp.app.MainActivity
+import com.barohelp.app.session.HelpSessionState
+
+/**
+ * debug 전용 adb 명령. 한글 요청은 `adb shell input text`로 입력할 수 없어, 패널의 보내기 버튼과 같은
+ * 세션 경로(`submitText`)로 전달한다. 상태를 직접 바꾸지 않고 세션 명령만 호출한다.
+ * 매니페스트에서 DUMP 권한을 요구하므로 셸(adb)만 보낼 수 있다. 결과 코드는 broadcast 결과 data로 돌려준다.
+ *
+ * ```
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd begin
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd submit --es text "'서울에서 부산으로 가는 12시 열차'"
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd raw-text --ez enabled true
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd state
+ * ```
+ */
+class DebugCommandReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val container = (context.applicationContext as BaroHelpApplication).container
+        val session = container.session
+        val command = intent.getStringExtra(EXTRA_COMMAND)
+        val result = when (command) {
+            // B 버튼과 같은 순서: 세션 시작 후 패널을 연다.
+            "begin" -> {
+                session.begin()
+                context.startActivity(
+                    Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(MainActivity.EXTRA_FROM_OVERLAY, true),
+                )
+                if (session.state.value is HelpSessionState.Input) "OK" else "IGNORED"
+            }
+            "submit" -> {
+                val text = intent.getStringExtra(EXTRA_TEXT)?.trim()
+                val state = session.state.value
+                when {
+                    text.isNullOrEmpty() -> "NO_TEXT"
+                    state !is HelpSessionState.Input && state !is HelpSessionState.Question -> "IGNORED"
+                    else -> { session.submitText(text); "OK" }
+                }
+            }
+            "raw-text" -> {
+                val enabled = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RAW_TEXT, enabled).apply()
+                container.devTools?.rawTextLogging?.value = enabled
+                if (enabled) "ON" else "OFF"
+            }
+            "state" -> null
+            else -> "UNKNOWN_COMMAND"
+        }
+        val state = session.state.value
+        val stateName = state::class.simpleName + ((state as? HelpSessionState.Question)?.let { ":" + it.question.field } ?: "")
+        container.diagnostics.event("debug.command", "cmd" to command, "result" to result, "state" to stateName)
+        setResultData(listOfNotNull(result, stateName).joinToString(" "))
+    }
+
+    companion object {
+        const val PREFS = "debug_tools"
+        const val KEY_RAW_TEXT = "raw_text_logging"
+        private const val EXTRA_COMMAND = "cmd"
+        private const val EXTRA_TEXT = "text"
+        private const val EXTRA_ENABLED = "enabled"
+    }
+}

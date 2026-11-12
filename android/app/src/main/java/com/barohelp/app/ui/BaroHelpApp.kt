@@ -28,9 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -84,7 +86,7 @@ internal object Palette {
 }
 
 @Composable
-fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () -> Unit) {
+fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () -> Unit, onExit: () -> Unit) {
     val state by container.session.state.collectAsState()
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -101,7 +103,7 @@ fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () 
                 if (showSettings) {
                     SettingsScreen(container, onBack = { showSettings = false })
                 } else {
-                    StartScreen(container, onOpenSettings = { showSettings = true })
+                    StartScreen(container, onOpenSettings = { showSettings = true }, onExit = onExit)
                 }
             }
             val current = state
@@ -119,10 +121,11 @@ fun BaroHelpApp(container: AppContainer, overTargetScreen: Boolean, onLeave: () 
 }
 
 @Composable
-private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
+private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit, onExit: () -> Unit) {
     val connected by container.screenGateway.connected.collectAsState()
     val context = LocalContext.current
     val floatingEnabled by container.floatingButtonEnabled.collectAsState()
+    var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
     ScreenColumn {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HelperOrb(56.dp)
@@ -136,13 +139,12 @@ private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             )
         }
         OutlineAction(
-            stringResource(if (floatingEnabled) R.string.floating_button_disable else R.string.floating_button_enable),
+            stringResource(if (floatingEnabled && connected) R.string.floating_button_disable else R.string.floating_button_enable),
             onClick = {
-                val enable = !floatingEnabled
-                container.setFloatingButtonEnabled(enable)
-                if (enable && !connected) {
+                if (!connected) {
+                    container.setFloatingButtonEnabled(true)
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
+                } else container.setFloatingButtonEnabled(!floatingEnabled)
             },
         )
         FilledAction(stringResource(R.string.start_help), container.session::begin)
@@ -152,9 +154,28 @@ private fun StartScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             color = Palette.Muted,
         )
         OutlineAction(stringResource(R.string.open_settings), onOpenSettings)
+        OutlineAction(stringResource(R.string.exit_app), { showExitConfirmation = true })
         container.devTools?.let { devTools ->
             OutlineAction(stringResource(R.string.open_test_target), { devTools.openTestTarget(context) })
         }
+    }
+    if (showExitConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmation = false },
+            title = { Text(stringResource(R.string.exit_app)) },
+            text = { Text(stringResource(R.string.exit_app_explanation)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitConfirmation = false
+                    onExit()
+                }) { Text(stringResource(R.string.exit_app_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirmation = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 

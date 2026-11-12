@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <activity
             android:name=".dev.TestTargetActivity"
             android:exported="false"
@@ -8,5 +10,10 @@
             android:launchMode="singleTask"
             android:process=":testtarget"
             android:taskAffinity="com.barohelp.app.testtarget" />
+        <!-- adb 전용 명령(요청 글 주입·원문 기록 스위치). DUMP 권한은 셸·시스템만 가지므로 일반 앱은 보낼 수 없다. -->
+        <receiver
+            android:name=".dev.DebugCommandReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

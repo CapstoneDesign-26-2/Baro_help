@@ -264,6 +264,14 @@ class HelpSessionController(
         move(if (current is HelpSessionState.Assisting) HelpSessionState.Stopped else HelpSessionState.Idle, "USER_STOP")
     }
 
+    /** 앱 종료 뒤 같은 프로세스로 다시 열려도 이전 세션을 표시하지 않는다. */
+    fun exit() {
+        cancelWork()
+        clearRequest()
+        rules.reset()
+        if (_state.value !is HelpSessionState.Idle) move(HelpSessionState.Idle, "USER_EXIT")
+    }
+
     /** 결과 확인으로 Idle이 되어도 진단의 마지막 종료 정보는 지우지 않는다. */
     fun reset() {
         if (_state.value is HelpSessionState.Finished) {
@@ -309,14 +317,19 @@ class HelpSessionController(
         confirmedConditions = null
         move(HelpSessionState.Understanding)
         diagnostics.event("interpret.started", "answeringField" to request.answeringField, "followUp" to (request.currentInterpretation != null))
+        diagnostics.rawText("interpret.input", "text" to request.userText, "answeringField" to request.answeringField)
         launchWork {
             val startedAt = diagnostics.now()
             val result = withTimeoutOrNull(timing.assistantTimeoutMillis) { interpreter.interpret(request) }
                 ?: EngineResult.Failure(EngineError.TIMEOUT)
             currentCoroutineContext().ensureActive()
+            val parsed = (result as? EngineResult.Success)?.value
             diagnostics.event("interpret.finished", "result" to if (result is EngineResult.Failure) "FAILURE_${result.error}" else "SUCCESS",
                 "durationMs" to diagnostics.now() - startedAt,
-                "unresolvedCount" to (result as? EngineResult.Success)?.value?.unresolved?.size)
+                "unresolvedCount" to parsed?.unresolved?.size,
+                "travelDateSet" to parsed?.let { it.conditions.travelDate != null },
+                "departureAfterSet" to parsed?.let { it.conditions.departureAfter != null })
+            parsed?.let { diagnostics.rawText("interpret.result", *it.rawFields()) }
             when (result) {
                 is EngineResult.Failure -> fail(result.error.toFailureReason(), duringAssistance = false, code = "INTERPRET_${result.error}")
                 is EngineResult.Success -> {
@@ -693,7 +706,8 @@ class HelpSessionController(
         val previous = _state.value
         _state.value = next
         diagnostics.event("state", "state" to next.diagnosticName(), "mode" to (next as? HelpSessionState.Assisting)?.mode,
-            "repeated" to (previous == next))
+            "field" to (next as? HelpSessionState.Question)?.question?.field, "repeated" to (previous == next))
+        requestStageText(next)?.let { diagnostics.rawText("display", "state" to next.diagnosticName(), "text" to it) }
         when (next) {
             is HelpSessionState.Completed -> diagnostics.end("COMPLETED", code)
             HelpSessionState.Stopped -> diagnostics.end("STOPPED", code)
@@ -734,6 +748,30 @@ class HelpSessionController(
     }
 
     private fun Any.diagnosticName(): String = this::class.simpleName ?: "Unknown"
+
+    /** 원문 기록용: 요청 단계 패널에 보인 문구. 화면 관찰에서 만든 안내·실패 문구는 넣지 않는다. */
+    private fun requestStageText(state: HelpSessionState): String? = when (state) {
+        is HelpSessionState.ConfirmGoal -> state.summary.summary
+        is HelpSessionState.Question -> listOfNotNull(
+            state.question.question,
+            state.question.note,
+            state.question.options.joinToString(" / ") { it.label }.ifEmpty { null },
+        ).joinToString(" | ")
+        is HelpSessionState.ConfirmPlan -> state.plan.rows.joinToString(" | ") { "${it.label}=${it.value}" }
+        else -> null
+    }
+
+    /** 원문 기록용: 엔진이 돌려준 조건 전체. 미언급(null)도 구분되도록 키를 모두 남긴다. */
+    private fun TripInterpretation.rawFields(): Array<Pair<String, Any?>> = with(conditions) {
+        arrayOf(
+            "departureStation" to (departureStation ?: "null"), "arrivalStation" to (arrivalStation ?: "null"),
+            "travelDate" to (travelDate ?: "null"), "departureAfter" to (departureAfter ?: "null"),
+            "passengers" to (passengers ?: "null"), "trainType" to (trainType ?: "null"),
+            "trainNumber" to (trainNumber ?: "null"), "cabinClass" to (cabinClass ?: "null"),
+            "seatPosition" to (seatPosition ?: "null"), "seatDirection" to (seatDirection ?: "null"),
+            "unresolved" to unresolved,
+        )
+    }
 
     private fun RuleDecision.diagnosticCode(): String? = when (this) {
         is RuleDecision.Unsupported -> code
