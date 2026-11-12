@@ -4,7 +4,7 @@
 
 speech/AndroidSpeechOutputEngine.kt는 기존 SpeechOutputEngine을 구현한다. 새 라이브러리/모델을 추가하지 않고 기기 기본 Android TextToSpeech 서비스를 사용한다. 특정 Samsung 패키지를 하드코딩하거나 다른 서비스로 직접 재시도하지 않는다. 기기의 기본 엔진 변경은 사용자가 한다.
 
-현재 Debug/Release 팩토리는 바꾸지 않았다. 앱 담당이 AppComponents의 speechOutput에 AndroidSpeechOutputEngine(context)를 전달하면 된다. 문장·호출 시점·취소·전체 제한시간은 기존 세션이 소유한다. STT 엔진과 독립적이며, 최종 통합은 팩토리 연결 후 별도 검증한다.
+2026-11-12 앱 담당이 debug 팩토리의 AppComponents.speechOutput에 AndroidSpeechOutputEngine(context)를 연결했다. release는 다른 엔진과 같이 NOT_AVAILABLE을 유지한다. 문장·호출 시점·취소·전체 제한시간은 기존 세션이 소유한다. STT 엔진과 독립적이며, 최종 통합은 팩토리 연결 후 별도 검증한다.
 
 ## 동작·준비 조건
 
@@ -47,4 +47,5 @@ adb -s <serial> shell am instrument -w -r -e class com.barohelp.app.speech.Andro
 엔진 단독 구현과 1차 검증을 마쳤다. 수치와 조건은 [검증 지침](../verification/verification.md)의 Android TTS 절, 첫 실기기 실패(NOT_AVAILABLE)와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)를 따른다.
 
 - 확인: Unit 133개 실패/오류/생략 0, Debug/Release/androidTest APK 생성, Lint 오류 0. S23+ SM-S916N/API 34 기본 Samsung TTS에서 지정 기기 테스트 3개 통과. 사용자가 실제 음성, 긴 안내 중간 중단, 취소한 대기 문장 미재생, 중단 후 새 안내 재생을 청취로 확인했다. 네트워크를 끈 상태에서도 설치된 한국어 음성으로 같은 3개가 통과했다.
-- 미검증: 앱 팩토리 연결과 최종 앱 통합, 요청별 초기화 지연 실측, 서비스/한국어 데이터 미설치·오류의 기기 재현, 다른 엔진·초기 음성 설치, 기준 기기 S23.
+- 2026-11-12 debug 연결 후 SM-X520: 앱 세션의 입력 안내·첫 확인 문장이 재생됐다(logcat 재생 시작·종료, `tts.failed` 없음). 상태 진입부터 재생까지 첫 문장 약 1.4초, 이후 약 0.3초. 이 기기의 Samsung TTS는 제3자 앱 연결을 거부해 플랫폼이 Google TTS 한국어 로컬 음성으로 대체했다. 접근성 용도 재생이지만 독립 접근성 음량이 꺼져 있어 미디어 음량을 따른다.
+- 미검증: 사용자 청취와 음성 입력·세션 종료 연동, 코레일톡 전체 흐름의 발화, 서비스/한국어 데이터 미설치·오류의 기기 재현, 다른 엔진·초기 음성 설치, 기준 기기 S23.

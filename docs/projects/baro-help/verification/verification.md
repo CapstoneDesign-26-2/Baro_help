@@ -356,3 +356,13 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 오프라인: 사용자가 Wi-Fi·모바일 데이터를 끄고 ADB에서 `Active default network: none`을 확인한 상태에서 3개 통과(13.625초), 실제 한국어 청취를 확인했다. 한국어 음성이 이미 설치된 해당 기기/엔진의 결과다.
 - 원시 실행 출력과 APK 백업은 Git 제외 artifacts/tts에 보존한다. 테스트 총 시간은 개별 TTS 성능이 아니다.
 - 미검증: 팩토리 연결 후 앱 통합(세션 종료·음성 입력 시작 시 중단), 요청별 초기화 지연 실측, 서비스/한국어 데이터 미설치·오류 경로, 다른 엔진·초기 음성 설치, S23, 양 모드 최종 App(E2E).
+
+### 2026-11-12 debug 구성 TTS 연결
+
+- 변경: debug `AppComponentsFactory`의 `speechOutput`을 `AndroidSpeechOutputEngine(context)`로, 진단 엔진 구분을 `OCR_AI_TTS_REAL`/`OCR_TTS_REAL`로 바꿨다. release·엔진·세션은 그대로다.
+- Unit: `:app:testDebugUnitTest` 146개 통과, 실패/오류/생략 0.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17개·힌트 2개.
+- App(E2E)/SM-X520(Android 16, 14:57~14:58): 기존 설치본을 로컬에 백업하고 `install -r`로 설치했다. 모델 파일과 접근성 서비스 Enabled/Bound 유지를 확인했다. debug adb `begin`→`submit`(합성 문장)으로 입력 안내와 첫 확인 문장의 재생을 logcat `AudioPlaybackConfiguration`(started→stopped)으로 확인했고 진단에 `tts.failed`는 없었다. 상태 진입부터 재생 시작까지 첫 문장 약 1.4초(TTS 서비스 첫 연결 포함), 두 번째 약 0.3초였다.
+- 같은 기기에서 Samsung TTS는 `com.barohelp.app is not allowed to bind to private engine`으로 연결을 거부했고, 플랫폼이 Google TTS(`ko-kr` 로컬 음성 팩)로 연결했다. S23+의 Samsung TTS 결과와 엔진이 다르다.
+- 재생 용도는 `AUDIO_USAGE_ASSISTANCE_ACCESSIBILITY`이며 이 기기는 `sIndependentA11yVolume=false`라 접근성 스트림이 미디어 음량을 따른다. 확인 당시 스피커 미디어 음량은 1/15(트랙 gain 0.0017)였다.
+- 미실행: 사용자 청취, 음성 입력 시작·세션 종료 시 중단의 실기기 확인, 코레일톡 안내/자동 수행 중 발화. `검증 명령 미정의(App(E2E) 자동)`.

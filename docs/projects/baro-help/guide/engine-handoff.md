@@ -18,7 +18,7 @@
 | `ocrTiming` | 담당 실측에 맞춘 `OcrTiming` | 캡처·인식 대기 상한, 결과 유효 기간, 캡처 간격을 게이트웨이에 전달 |
 | `engineKind` | 실제 구현 연결 시 기본값 `REAL` 유지 | 진단 기록의 엔진 구분. debug 대체 구성은 `FAKE`, release 미연결은 `NOT_AVAILABLE` |
 
-현재 debug는 OCR이 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결), 요청 해석이 Gemma(`GemmaTripInterpreter`, 2026-11-09 연결. 기기에 모델 파일이 없으면 대체 엔진)이고 STT·TTS는 대체 엔진이다. debug 개발 시나리오(성공/지연/실패 등)는 실제 요청 해석에도 적용되지 않는다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+현재 debug는 OCR이 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결), 요청 해석이 Gemma(`GemmaTripInterpreter`, 2026-11-09 연결. 기기에 모델 파일이 없으면 대체 엔진)이며 TTS가 기기 기본 TTS(`AndroidSpeechOutputEngine`, 2026-11-12 연결)이고 STT는 대체 엔진이다. debug 개발 시나리오(성공/지연/실패 등)는 실제 요청 해석에도 적용되지 않는다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR·TTS에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. 두 구성 모두 마이크를 쓰지 않으므로 `speechRequiresMicrophone=false`다. 실제 STT를 연결할 때 `true`로 바꾼다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
 
 코레일톡 역 선택·조회 결과 카드에서 앱 규칙은 실기기에서 확인한 `울산` 요청과 `울산(통도사)` 표시만 같은 역으로 대조한다. `북울산`은 다른 역이다. 이 표기 대조는 AI 해석값이나 접근성·OCR 원본을 수정하지 않는다. 수정 APK의 실기기 로그에서 결과 카드 통과와 열차·좌석 단계 진입을 확인했다. 실제 ML Kit 원문과 예약 완료 판정은 미확인이다.
 
