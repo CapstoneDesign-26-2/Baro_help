@@ -108,4 +108,4 @@ val result = engine.recognize(OcrRequest(frameId, uprightBitmap))
 
 ## Android TTS 구현 준비
 
-AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 플랫폼 서비스의 설치된 오프라인 한국어 음성을 사용한다. 호출별 초기화·완료·취소·정리와 제한사항은 [Android TTS 인계](android-tts.md)를 따른다. Debug/Release 구성은 아직 교체하지 않았으며 앱 연결 완료가 아니다. 빌드·실제 청취는 별도로 기록한다.
+AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 플랫폼 서비스의 설치된 오프라인 한국어 음성을 사용한다. 호출별 초기화·완료·취소·정리와 제한사항은 [Android TTS 인계](android-tts.md)를 따른다. 2026-11-12 debug 구성의 `speechOutput`에 연결했고 release는 다른 엔진과 같이 NOT_AVAILABLE을 유지한다. 빌드·실제 청취는 별도로 기록한다.
