@@ -105,3 +105,7 @@ val result = engine.recognize(OcrRequest(frameId, uprightBitmap))
 취소 테스트의 정확한 범위: runBlocking 내에서 작업을 예약한 뒤 즉시 취소하므로 시작 전 취소·다음 요청 성공을 확인한다. ML Kit Task 실행 도중 취소와 자원 해제 완료를 실측한 테스트는 아니다. 현재 엔진은 강제 Task 중단 대신 내부 복사본 보존과 늦은 결과 폐기를 구현한다.
 
 리뷰 요청 사항은 새 OcrRequest/OcrResult/OcrLine 자료형과 ML Kit 번들 의존성이다. 캡처·AppComponents 주입·코레일 규칙은 이 변경에 포함되지 않는다. 아직 팀장 리뷰나 원격 공유가 완료된 상태는 아니다.
+
+## Android TTS 구현 준비
+
+AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 플랫폼 서비스의 설치된 오프라인 한국어 음성을 사용한다. 호출별 초기화·완료·취소·정리와 제한사항은 [Android TTS 인계](android-tts.md)를 따른다. Debug/Release 구성은 아직 교체하지 않았으며 앱 연결 완료가 아니다. 빌드·실제 청취는 별도로 기록한다.

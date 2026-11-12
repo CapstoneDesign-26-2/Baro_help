@@ -345,3 +345,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - App(E2E)/SM-X520(16:32~16:38): `install -r` 뒤 같은 요청 5회. 엔진이 `12:00`을 낸 4회는 첫 확인이 `11월 10일 오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?`, 놓친 1회는 `11월 10일, …`였다(진단 `raw.display`). 추가 1회에서 패널의 `uiautomator` 글자도 같은 문장이었다. 최종 확인은 기존과 같다. 원문 스위치는 `am force-stop` 뒤 새 프로세스의 `process.start rawText=true`로 유지를 확인했고 확인 후 껐다.
 - 주의: SM-X520에서 `am force-stop com.barohelp.app`을 하면 접근성 서비스가 OS 설정에서 꺼졌다(`enabled_accessibility_services`가 null). 직전에 읽은 값으로 되돌려 Bound 상태를 확인했다. 기기 검증에서 강제 종료를 쓰면 설정을 다시 확인한다.
 - 미실행: 화면 강조 표시를 눈으로 본 확인, 음성 출력 문구, `connectedDebugAndroidTest`. `검증 명령 미정의(App(E2E) 자동)`.
+
+## Android TTS 엔진 (2026-11-09)
+
+- 계획: docs/plan/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
+- AndroidSpeechOutputEngineTest는 ttsProbe 명시 실행 전용 3개이며 기본 실행에서는 생략된다. 생략은 지원/발화 성공이 아니다. 지원/설치 미충족은 명시 실행 시 실패한다.
+- Unit·Integration(사용자 Windows 빌드): Unit 133개 실패/오류/생략 0, Lint 오류 0/경고 14/힌트 2, Debug/Release/androidTest APK 생성.
+- 기기: S23+ SM-S916N/API 34, 기본 Samsung TTS에서 지정 테스트 3개 통과(13.166초). 입력 검사·초기화 전/중 취소 후 재요청·한국어 onDone·시간 기반 긴 요청 취소·대기 요청 취소 격리·새 안내 완료를 확인했다.
+- 청취: koreanCompletionCancellationAndQueuedRequestIsolation 지정 실행 1개 통과(9.934초). 사용자가 긴 안내 중간 중단, 취소한 대기 문장 미재생, 중단 후 새 안내 재생을 확인했다. 정확한 물리적 중단 지연 측정은 아니다.
+- 오프라인: 사용자가 Wi-Fi·모바일 데이터를 끄고 ADB에서 `Active default network: none`을 확인한 상태에서 3개 통과(13.625초), 실제 한국어 청취를 확인했다. 한국어 음성이 이미 설치된 해당 기기/엔진의 결과다.
+- 원시 실행 출력과 APK 백업은 Git 제외 artifacts/tts에 보존한다. 테스트 총 시간은 개별 TTS 성능이 아니다.
+- 미검증: 팩토리 연결 후 앱 통합(세션 종료·음성 입력 시작 시 중단), 요청별 초기화 지연 실측, 서비스/한국어 데이터 미설치·오류 경로, 다른 엔진·초기 음성 설치, S23, 양 모드 최종 App(E2E).

@@ -118,3 +118,10 @@
 |---|---|
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
 | androidTest/.../ai/TripJsonTest.kt | 이 코드맵, 검증 지침 |
+
+## Android 한국어 TTS
+
+- main/.../speech/AndroidSpeechOutputEngine.kt: speak. 기본 플랫폼 서비스의 설치된 오프라인 한국어 voice 선택, 요청별 초기화/onDone 완료/onError 실패/취소 stop·shutdown을 처리한다. 빌드 팩토리 연결은 후속이다.
+- androidTest/.../speech/AndroidSpeechOutputEngineTest.kt: ttsProbe 명시 실행 전용. 입력 실패, 초기화 취소·재요청, 완료·취소·대기 요청 격리 점검. 물리적 재생/중단은 사용자 청취로 확인한다.
+- main/.../speech/AndroidSpeechOutputEngine.kt의 isKoreanTtsLocale와 test/.../speech/KoreanTtsLocaleTest.kt: ko/kor 언어 코드 허용과 다른 언어 거부를 확인한다. Samsung kor/KOR 실기기 진단에 근거한 회귀 테스트다.
+- 코드 → 문서 역방향 매핑: 위 엔진/테스트 및 Manifest의 TTS queries → guide/android-tts.md, 이 코드맵, 엣지맵, verification/verification.md, guide/ocr-speech-integration.md.
