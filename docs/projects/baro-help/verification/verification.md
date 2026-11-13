@@ -330,6 +330,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 빌드·Unit·Lint `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`: 성공. Unit 137개 실패/오류/생략 0, 새 `KeepMentionedTimeTest` 4개 포함(시각이 빠지면 원문 시각을 `unresolved`에 남김, 이미 잡힌 경우 그대로, '시간'·'다시'·호차·열차 번호는 시각으로 보지 않음).
 - 미실행: 기기 `TripJsonTest`(초 단위 시각 테스트 추가, 11개)와 `TripEvalDeviceTest`(48개). 실기기를 쓸 수 없어 실행하지 않았다. 프롬프트 v4.1의 실제 정확도·지연은 확인되지 않았다.
 
+### 2026-11-13 main 위 재정렬과 멀티턴 출력 깨짐 진단
+
+- main(`8892d8a`) 위로 rebase한 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, rebase 전 같은 AI 코드 `09f0b90` 빌드): `TripJsonTest` 11개 통과. 평가 48개(v4.1)는 정답 22/48이며 멀티턴 출력이 깨졌다.
+- 진단 인자 추가 뒤: 같은 빌드 명령 성공, Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건. 기본값은 앱 동작과 같다. debug·androidTest APK를 `adb install -r`로 S25+에 설치했고 모델 파일이 유지됐다.
+- 진단: `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only M01,…,M11 -e label <이름> [-e backend cpu | -e maxTokens 2048 | -e neutralPenalty true | -e prompt <기기 경로>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 결과와 결론은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 진단 표에 있다.
+- 미실행: S23, `connectedDebugAndroidTest`(모델 파일 삭제 위험).
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

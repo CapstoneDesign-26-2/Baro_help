@@ -15,6 +15,8 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.NoRepeatNgramConfig
+import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
@@ -46,6 +48,12 @@ class GemmaTripInterpreter(
     private val maxOutputTokens: Int = 256,
     /** 평가에서 프롬프트를 바꿔 비교할 때만 지정한다. */
     private val systemInstruction: String = TripJson.systemInstruction,
+    /** 시도할 백엔드 순서("gpu", "cpu"). 평가에서 백엔드를 고정해 비교할 때만 바꾼다. */
+    private val backends: List<String> = listOf("gpu", "cpu"),
+    /** 입력과 출력을 합한 엔진 토큰 한도. */
+    private val maxTokens: Int = MAX_TOKENS,
+    /** true면 반복 억제를 명시적으로 끈다(repetition 1.0·presence/frequency 0·n-gram 0). null을 넘길 때 엔진 기본값이 적용되는지 비교하는 용도다. */
+    private val neutralPenalty: Boolean = false,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -89,8 +97,13 @@ class GemmaTripInterpreter(
             Log.w(TAG, "모델 파일 없음")
             return null
         }
-        for ((name, backend) in listOf("gpu" to Backend.GPU(), "cpu" to Backend.CPU())) {
-            val candidate = Engine(EngineConfig(modelPath, backend, null, null, MAX_TOKENS, null, cacheDir))
+        for (name in backends) {
+            val backend = when (name) {
+                "gpu" -> Backend.GPU()
+                "cpu" -> Backend.CPU()
+                else -> continue
+            }
+            val candidate = Engine(EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir))
             try {
                 candidate.initialize()
                 backendName = name
@@ -141,8 +154,12 @@ class GemmaTripInterpreter(
                         }
                     },
                     emptyMap(),
-                    maxOutputToken = maxOutputTokens,
-                    responseFormat = if (useResponseFormat) ResponseFormat.json(TripJson.responseSchema) else null,
+                    if (neutralPenalty) RepetitionPenaltyConfig(1f, 0f, 0f, null) else null,
+                    if (neutralPenalty) NoRepeatNgramConfig(0, null) else null,
+                    null,
+                    maxOutputTokens,
+                    null,
+                    if (useResponseFormat) ResponseFormat.json(TripJson.responseSchema) else null,
                 )
             }
         } finally {

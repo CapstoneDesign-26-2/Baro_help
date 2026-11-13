@@ -17,7 +17,8 @@ import org.junit.runner.RunWith
  * 기기에 둔 모델로 [TripEvalSet]을 실행하고 필드별 결과를 logcat(BaroEval)에 남긴다. 합성 문장만 기록한다.
  * 모델이 없으면 건너뛴다. 실행:
  * adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
- * 인자: -e prompt <기기 경로>(시스템 프롬프트 파일로 교체), -e only S01,M03(일부만), -e label <이름>
+ * 인자: -e prompt <기기 경로>(시스템 프롬프트 파일로 교체), -e only S01,M03(일부만), -e label <이름>,
+ * -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔)
  */
 @RunWith(AndroidJUnit4::class)
 class TripEvalDeviceTest {
@@ -33,19 +34,25 @@ class TripEvalDeviceTest {
         val only = args.getString("only")?.split(',')?.toSet()
         val label = args.getString("label") ?: "current"
         val cases = TripEvalSet.cases.filter { only == null || it.id in only }
+        val backends = args.getString("backend")?.let { listOf(it) } ?: listOf("gpu", "cpu")
+        val maxTokens = args.getString("maxTokens")?.toInt() ?: 4096
+        val neutralPenalty = args.getString("neutralPenalty") == "true"
 
-        val engine = GemmaTripInterpreter(model.path, context.cacheDir.path, systemInstruction = prompt)
+        val engine = GemmaTripInterpreter(
+            model.path, context.cacheDir.path, systemInstruction = prompt,
+            backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty,
+        )
         engine.use {
             // 로딩과 예열은 측정에서 뺀다.
             engine.interpret(TripInterpretationRequest("서울에서 부산", TripEvalSet.REFERENCE))
+            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty promptChars=${prompt.length}")
             val scores = cases.map { case ->
+                val request = TripInterpretationRequest(case.text, TripEvalSet.REFERENCE, case.previous, case.answeringField)
                 val start = SystemClock.elapsedRealtime()
-                val result = engine.interpret(
-                    TripInterpretationRequest(case.text, TripEvalSet.REFERENCE, case.previous, case.answeringField),
-                )
+                val result = engine.interpret(request)
                 val ms = SystemClock.elapsedRealtime() - start
                 val score = TripEvalScore.of(case, (result as? EngineResult.Success)?.value, ms)
-                Log.i(tag, "[$label] ${case.id} ${if (score.exact) "OK  " else "MISS"} ${ms}ms ${score.detail} | ${case.text}")
+                Log.i(tag, "[$label] ${case.id} ${if (score.exact) "OK  " else "MISS"} ${ms}ms in=${TripJson.userMessage(request).length} ${score.detail} | ${case.text}")
                 if (!score.exact) Log.i(tag, "[$label] ${case.id} raw=${engine.lastRawOutput?.replace("\n", " ")}")
                 score
             }
