@@ -397,6 +397,12 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 관찰: 앱이 화면에 없을 때(홈 화면) `begin`은 `OK Input`을 돌려줬지만 패널이 뜨지 않았고 다음 명령 때 세션이 Idle이었다. 백그라운드 화면 시작 제한과 앱 프로세스 동결(`freezing com.barohelp.app`)이 함께 보였다. 앱을 먼저 앞에 띄우면 정상이다. 디버그 도구 동작이며 엔진과 무관하다.
 - 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), S23, `connectedDebugAndroidTest`.
 
+### 2026-11-14 일반화 확인 세트(51개)
+
+- `TripHoldoutSet`과 실행기 `-e set holdout`을 추가했다. debug·androidTest 빌드 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set holdout com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` 결과 정답 36/51(70.6%), 실패 0, 틀린 확정값 8, 빠진 값 8, p50 1.5초·최대 2.2초. 원인은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

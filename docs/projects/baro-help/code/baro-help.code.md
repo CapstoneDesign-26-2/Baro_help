@@ -122,6 +122,7 @@
 - test/.../ai/CheckTravelDateTest.kt: 날짜 근거 확인(말하지 않은 날짜 제거·이전 값 유지, 상대 날짜 단어 계산과 월말, '보낼'·'일반실' 오탐 제외, 여러 표현은 모델 값 유지)을 JVM에서 검사.
 - test/.../ai/MergeFollowUpTest.kt: 이어서 답한 해석의 병합(빠진·잘못된 값은 이전 값 유지, 유효한 새 값·명시 무관 반영, 잘못된 선택 문구 정리)을 JVM에서 검사.
 - androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱·잘못된 선택 조건의 질문 차단·날짜표를 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
+- androidTest/.../ai/TripHoldoutSet.kt: 일반화 확인용 합성 문장 51개. TripEvalSet·프롬프트 예시와 역 이름·표현을 겹치지 않게 썼고, 실행기의 `-e set holdout`으로 고른다. 프롬프트·코드 확인을 이 세트에 맞춰 고치면 측정 의미가 줄어든다.
 - androidTest/.../ai/TripEvalSet.kt·TripEvalDeviceTest.kt: 합성 평가 세트 54개(시각만 말한 경우 4개, 시각 오탐·'시간 상관없어요'·시각 질문 답 6개 추가)와 기기 평가 실행기(필드별 틀린 확정값·빠진 값·지연을 logcat `BaroEval`에 기록, 모델 없으면 건너뜀, `-e prompt`로 프롬프트 파일 교체, `-e backend`·`-e maxTokens`·`-e neutralPenalty`로 엔진 설정 비교, 실행 설정과 문항별 입력 글자 수 기록, `-e warmUp`으로 예열 비교, 로딩 완료·첫 요청 시간을 `COLD` 줄에 기록). 엔진의 `systemInstruction`·`backends`·`maxTokens`·`neutralPenalty` 생성자 인자는 이 비교용이다.
 - 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.
 
@@ -130,7 +131,7 @@
 | 변경 경로 | 갱신 문서 |
 |---|---|
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
-| test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, androidTest/.../ai/TripJsonTest.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
+| test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, androidTest/.../ai/TripJsonTest.kt, TripHoldoutSet.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
 
 ## Android 한국어 TTS
 
