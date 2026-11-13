@@ -350,6 +350,12 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 25/48, 실패 1, 깨진 출력 0으로 수정 1차와 문항별로 같다. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, App(E2E) 수동 흐름(시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
 
+### 2026-11-13 날짜 근거 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 161개 실패/오류/생략 0(새 `CheckTravelDateTest` 6개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 34/48, 실패 1, 틀린 확정값 7(날짜 0), 빠진 값 7, 깨진 출력 0, p50 4.2초·최대 5.6초, PSS 2.22GB. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(시각 보완 뒤 수행), `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

@@ -189,11 +189,7 @@ internal object TripJson {
      * 주는 월요일 시작. 기준 시각의 날짜 부분(현지 날짜)만 쓰며 형식이 다르면 null.
      */
     fun dateGuide(referenceDateTime: String): String? {
-        val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(referenceDateTime) ?: return null
-        val (y, mo, d) = m.destructured
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear(); set(y.toInt(), mo.toInt() - 1, d.toInt())
-        }
+        val cal = referenceCalendar(referenceDateTime) ?: return null
         fun fmt(c: Calendar) = "%04d-%02d-%02d(%s)".format(
             c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH),
             WEEKDAYS[c.get(Calendar.DAY_OF_WEEK) - 1],
@@ -242,6 +238,55 @@ internal object TripJson {
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?""")
     private val INTEGER = Regex("""-?\d+""")
+}
+
+/** 기준 시각의 날짜 부분(현지 날짜)만 쓰는 달력. 형식이 다르면 null. 날짜표와 날짜 확인이 같은 기준을 쓴다. */
+internal fun referenceCalendar(referenceDateTime: String): Calendar? {
+    val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(referenceDateTime) ?: return null
+    val (y, mo, d) = m.destructured
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear(); set(y.toInt(), mo.toInt() - 1, d.toInt())
+    }
+}
+
+/**
+ * 날짜를 말했다고 볼 표현. 숫자 없이 붙은 '일'(일반실 등)은 제외한다.
+ * '낼'·'금일'·'명일'은 앞 글자가 한글이면 제외한다(보낼, 지금일 등).
+ */
+private val DATE_MENTION = Regex(
+    """오늘|(?<![가-힣])금일|내일|(?<![가-힣])낼|(?<![가-힣])명일|모레|글피|이번\s*주|다음\s*주|담주|주말|[월화수목금토일]요일|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}""",
+)
+
+/** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. */
+private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "글피" to 3)
+
+/**
+ * 해석의 날짜를 발화 근거로 확인한다.
+ * 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다. 말하지 않은 날짜를 오늘로 채우는 경우를 막는다.
+ * 상대 날짜 단어가 하나뿐이고 다른 날짜 표현이 없으면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * '내일모레', '오늘 말고 내일'처럼 여러 개면 모델 값을 따른다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkTravelDate(
+    userText: String,
+    referenceDateTime: String,
+    previousDate: String?,
+    interpretation: TripInterpretation,
+): TripInterpretation {
+    val mentions = DATE_MENTION.findAll(userText).map { it.value }.toList()
+    val current = interpretation.conditions.travelDate
+    val date = when {
+        mentions.isEmpty() -> if (current != previousDate) previousDate else current
+        mentions.size == 1 -> RELATIVE_DAYS.firstOrNull { it.first == mentions[0] }?.let { (_, days) ->
+            referenceCalendar(referenceDateTime)?.let { cal ->
+                cal.add(Calendar.DAY_OF_MONTH, days)
+                "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+            }
+        } ?: current
+        else -> current
+    }
+    if (date == current) return interpretation
+    return interpretation.copy(conditions = interpretation.conditions.copy(travelDate = date))
 }
 
 /** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */
