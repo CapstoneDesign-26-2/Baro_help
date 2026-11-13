@@ -368,6 +368,12 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 37/48, 실패 0, 틀린 확정값 2, 빠진 값 5, 깨진 출력 0, p50 1.9초·최대 3.1초, PSS 2.23GB. 한도 1792 실행도 실패 0. 상세와 채택 근거는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
 
+### 2026-11-13 로딩 직후 예열
+
+- 기기(S25+): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only S03 -e warmUp true|false -e label <이름> com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`를 번갈아 3번씩 실행해 `BaroEval`의 `COLD` 줄을 비교했다. 결과는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md). 엔진 정보 로그는 `adb logcat -s GemmaTripInterpreter:I`로 본다(같은 태그를 `:W`와 함께 적으면 뒤 설정이 앞을 덮어 경고만 남는다).
+- 기본값을 켠 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Unit 171개 실패/오류/생략 0, Lint 오류 0·경고 19건. S25+에 `adb install -r`(모델 파일 유지) 뒤 `TripJsonTest` 11개 통과, 인자 없는 콜드 실행에서 로딩 3.2초·예열 1.2초·첫 요청 1.1초.
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

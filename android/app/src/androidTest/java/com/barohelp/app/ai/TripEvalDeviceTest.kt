@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
  * 모델이 없으면 건너뛴다. 실행:
  * adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  * 인자: -e prompt <기기 경로>(시스템 프롬프트 파일로 교체), -e only S01,M03(일부만), -e label <이름>,
- * -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔)
+ * -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔), -e warmUp true(로딩 직후 예열)
  */
 @RunWith(AndroidJUnit4::class)
 class TripEvalDeviceTest {
@@ -37,15 +37,22 @@ class TripEvalDeviceTest {
         val backends = args.getString("backend")?.let { listOf(it) } ?: listOf("gpu", "cpu")
         val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS
         val neutralPenalty = args.getString("neutralPenalty") == "true"
+        val warmUp = args.getString("warmUp")?.toBoolean() ?: true
 
+        val createdAt = SystemClock.elapsedRealtime()
         val engine = GemmaTripInterpreter(
             model.path, context.cacheDir.path, systemInstruction = prompt,
-            backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty,
+            backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty, warmUp = warmUp,
         )
         engine.use {
-            // 로딩과 예열은 측정에서 뺀다.
+            // 로딩과 첫 요청은 문항 측정에서 빼고 따로 기록한다.
+            engine.awaitReady()
+            val readyMs = SystemClock.elapsedRealtime() - createdAt
+            val firstAt = SystemClock.elapsedRealtime()
             engine.interpret(TripInterpretationRequest("서울에서 부산", TripEvalSet.REFERENCE))
-            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty promptChars=${prompt.length}")
+            val firstMs = SystemClock.elapsedRealtime() - firstAt
+            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty warmUp=$warmUp promptChars=${prompt.length}")
+            Log.i(tag, "[$label] COLD ready=${readyMs}ms first=${firstMs}ms")
             val scores = cases.map { case ->
                 val request = TripInterpretationRequest(case.text, TripEvalSet.REFERENCE, case.previous, case.answeringField)
                 val start = SystemClock.elapsedRealtime()

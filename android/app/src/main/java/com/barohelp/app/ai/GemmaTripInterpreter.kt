@@ -54,6 +54,11 @@ class GemmaTripInterpreter(
     private val maxTokens: Int = MAX_TOKENS,
     /** true면 반복 억제를 명시적으로 끈다(repetition 1.0·presence/frequency 0·n-gram 0). null을 넘길 때 엔진 기본값이 적용되는지 비교하는 용도다. */
     private val neutralPenalty: Boolean = false,
+    /**
+     * true면 로딩 직후 짧은 생성을 한 번 돌려 첫 요청이 GPU 첫 실행 비용을 내지 않게 한다. 로딩 완료 시점은 그만큼 늦어진다.
+     * S25+에서 예열은 약 1.2초, 로딩 뒤 첫 요청은 1.6~2.1초에서 1.1~1.2초로 줄었다(트레이드오프 문서).
+     */
+    private val warmUp: Boolean = true,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -69,6 +74,9 @@ class GemmaTripInterpreter(
     @Volatile
     var lastRawOutput: String? = null
         private set
+
+    /** 로딩(예열 포함)이 끝날 때까지 기다린다. 모델을 쓸 수 있으면 true. 평가에서 로딩과 첫 요청 시간을 나눠 잴 때 쓴다. */
+    internal suspend fun awaitReady(): Boolean = engine.await() != null
 
     override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
         val loaded = engine.await() ?: return EngineResult.Failure(EngineError.NOT_AVAILABLE)
@@ -99,11 +107,12 @@ class GemmaTripInterpreter(
         }
     }
 
-    private fun load(): Engine? {
+    private suspend fun load(): Engine? {
         if (!File(modelPath).isFile) {
             Log.w(TAG, "모델 파일 없음")
             return null
         }
+        val startedAt = SystemClock.elapsedRealtime()
         for (name in backends) {
             val backend = when (name) {
                 "gpu" -> Backend.GPU()
@@ -114,7 +123,8 @@ class GemmaTripInterpreter(
             try {
                 candidate.initialize()
                 backendName = name
-                Log.i(TAG, "모델 로딩 완료: $name")
+                Log.i(TAG, "모델 로딩 완료: $name, ${SystemClock.elapsedRealtime() - startedAt}ms")
+                if (warmUp) warm(candidate)
                 return candidate
             } catch (e: Exception) {
                 Log.w(TAG, "$name 백엔드 초기화 실패: ${e.javaClass.simpleName}")
@@ -124,7 +134,20 @@ class GemmaTripInterpreter(
         return null
     }
 
-    private suspend fun generate(engine: Engine, userMessage: String): String {
+    /** 합성 문장으로 몇 토큰만 생성한다. 실패해도 로딩은 성공으로 두고, 원문([lastRawOutput])은 바꾸지 않는다. */
+    private suspend fun warm(engine: Engine) {
+        val startedAt = SystemClock.elapsedRealtime()
+        try {
+            generate(engine, TripJson.userMessage(TripInterpretationRequest("서울에서 부산", WARM_UP_REFERENCE)), WARM_UP_TOKENS)
+            Log.i(TAG, "예열 완료: ${SystemClock.elapsedRealtime() - startedAt}ms")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "예열 실패: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private suspend fun generate(engine: Engine, userMessage: String, maxOutput: Int = maxOutputTokens): String {
         val startedAt = SystemClock.elapsedRealtime()
         val conversation = engine.createConversation(
             ConversationConfig(
@@ -164,7 +187,7 @@ class GemmaTripInterpreter(
                     if (neutralPenalty) RepetitionPenaltyConfig(1f, 0f, 0f, null) else null,
                     if (neutralPenalty) NoRepeatNgramConfig(0, null) else null,
                     null,
-                    maxOutputTokens,
+                    maxOutput,
                     null,
                     if (useResponseFormat) ResponseFormat.json(TripJson.responseSchema) else null,
                 )
@@ -187,6 +210,8 @@ class GemmaTripInterpreter(
 
     companion object {
         private const val TAG = "GemmaTripInterpreter"
+        private const val WARM_UP_REFERENCE = "2026-01-05T09:00:00+09:00"
+        private const val WARM_UP_TOKENS = 4
 
         /**
          * S25+ GPU에서 입력이 2048토큰을 넘으면 예외 없이 출력이 깨졌다(트레이드오프 문서의 멀티턴 진단).
