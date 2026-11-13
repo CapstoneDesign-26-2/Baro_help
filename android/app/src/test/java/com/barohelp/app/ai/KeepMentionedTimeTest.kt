@@ -29,7 +29,10 @@ class KeepMentionedTimeTest {
 
     @Test
     fun noClockTimeNoChange() {
-        for (text in listOf("시간은 상관없어", "네 시간 걸려도 돼요", "다시 할게요", "10호차 9B 자리로", "KTX 101번 열차", "서울에서 부산")) {
+        for (text in listOf(
+            "시간은 상관없어", "네 시간 걸려도 돼요", "다시 할게요", "10호차 9B 자리로", "KTX 101번 열차", "서울에서 부산",
+            "네 시흥에서 부산 가요", "네 시청역 근처에서 출발해요", "한 시민인데요 서울에서 부산", "네 시도해 볼게요",
+        )) {
             assertSame(text, dropped, keepMentionedTime(text, dropped))
         }
     }

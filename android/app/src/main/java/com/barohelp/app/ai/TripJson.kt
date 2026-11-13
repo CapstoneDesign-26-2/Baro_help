@@ -338,7 +338,83 @@ internal fun keepMentionedTime(userText: String, interpretation: TripInterpretat
     return interpretation.copy(unresolved = interpretation.unresolved + phrase)
 }
 
-/** '12시', '오후 3시 반', '열두 시', '9시 30분'. '시간'은 제외하고, 한글 수사는 앞 글자가 한글이면 제외한다(다시 등). */
+/**
+ * '12시', '오후 3시 반', '열두 시', '9시 30분'. 한글 수사는 앞 글자가 한글이면 제외한다(다시 등).
+ * '시' 뒤에는 공백·끝·한글이 아닌 글자나 시각 뒤에 오는 말만 허용한다('시간'·'시흥'·'시청'·'시민'·'시도' 제외).
+ * 그룹: 1 시간대, 2 시, 3 '반' 또는 분 표현, 4 분 숫자.
+ */
 private val TIME_PHRASE = Regex(
-    """(?:(?:오전|오후|아침|낮|저녁|밤|새벽)\s*)?(?:\d{1,2}|(?<![가-힣])(?:열두|열한|열|아홉|여덟|일곱|여섯|다섯|네|세|두|한))\s*시(?!간)(?:\s*(?:반|\d{1,2}\s*분))?""",
+    """(?:(오전|오후|아침|낮|저녁|밤|새벽)\s*)?(\d{1,2}|(?<![가-힣])(?:열두|열한|열|아홉|여덟|일곱|여섯|다섯|네|세|두|한))\s*시""" +
+        """(?=$|[^가-힣]|반|요|에|부터|이후|이전|전|쯤|경|께|정각|까지|로|으로|의|열차|기차|차|거|꺼|출발|는|이요|이면|이나|면)""" +
+        """(?:\s*(반|(\d{1,2})\s*분))?""",
 )
+
+private val KOREAN_HOURS = mapOf(
+    "한" to 1, "두" to 2, "세" to 3, "네" to 4, "다섯" to 5, "여섯" to 6,
+    "일곱" to 7, "여덟" to 8, "아홉" to 9, "열" to 10, "열한" to 11, "열두" to 12,
+)
+
+/** 시각 바로 뒤에 오면 출발 하한이 아닌 표현('3시 전에', '12시쯤', '5시까지'). */
+private val NOT_LOWER_BOUND = Regex("""^\s*(?:전|이전|쯤|경|께|까지)""")
+
+/** 시간이 상관없다는 표현. 좌석·열차의 '상관없어요'와 구분하려고 시간·때를 가리키는 말이 있을 때만 본다. */
+private val TIME_DONT_CARE = Regex("""시간\s*(?:은|는|이|도)?\s*(?:상관\s*없|아무|괜찮|무관)|아무\s*때|언제든|언제라도""")
+
+/** 시각 없이 시간대만 말한 unresolved 항목('오후쯤'). */
+private val VAGUE_TIME = Regex("""(?:오전|오후|아침|낮|저녁|밤|새벽)\s*(?:쯤|경|께)""")
+
+/**
+ * 시각 표현을 HH:mm으로 계산한다. 오전·오후를 말하지 않으면 7~11시는 오전, 12시는 12:00, 1~6시는 오후다.
+ * '오전 12시', '밤 2시'처럼 뜻이 갈릴 수 있는 시각은 계산하지 않는다(null).
+ */
+private fun clockTime(m: MatchResult): String? {
+    val h = m.groupValues[2].toIntOrNull() ?: KOREAN_HOURS[m.groupValues[2]] ?: return null
+    val minute = when {
+        m.groupValues[3] == "반" -> 30
+        m.groupValues[4].isNotEmpty() -> m.groupValues[4].toInt()
+        else -> 0
+    }
+    if (minute > 59) return null
+    val hour = when (m.groupValues[1]) {
+        "오전", "아침", "새벽" -> h.takeIf { it in 1..11 }
+        "오후", "낮" -> when (h) { in 1..11 -> h + 12; 12 -> 12; else -> null }
+        "저녁" -> h.takeIf { it in 1..11 }?.plus(12)
+        "밤" -> h.takeIf { it in 5..11 }?.plus(12)
+        else -> when (h) { in 7..11 -> h; 12 -> 12; in 1..6 -> h + 12; in 13..23 -> h; else -> null }
+    } ?: return null
+    return "%02d:%02d".format(hour, minute)
+}
+
+/**
+ * 해석의 출발 시각을 발화 근거로 확인한다. 시각 표현이 하나뿐일 때:
+ * 하한('12시 열차', '오후 4시 이후')이면 코드로 계산한 값으로 확정하고, 하한이 아니면('3시 전에') null로 두고 원문을 unresolved에 남긴다.
+ * 시각 표현이 없으면 '시간 상관없어' 등은 00:00, 그 밖에 이전과 다른 시각이 나왔으면 이전 값으로 되돌린다.
+ * 시각이 정해지면 unresolved의 시각 표현을 지워 같은 질문이 반복되지 않게 한다. 시각 표현이 여러 개이거나 계산할 수 없으면 그대로 둔다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkDepartureTime(userText: String, previousTime: String?, interpretation: TripInterpretation): TripInterpretation {
+    val phrases = TIME_PHRASE.findAll(userText).toList()
+    val current = interpretation.conditions.departureAfter
+    var unresolved = interpretation.unresolved
+    val time: String?
+    when {
+        phrases.size == 1 -> {
+            val m = phrases[0]
+            val bound = NOT_LOWER_BOUND.find(userText.substring(m.range.last + 1))
+            if (bound != null) {
+                time = null
+                if (unresolved.none { TIME_PHRASE.containsMatchIn(it) }) {
+                    unresolved = unresolved + userText.substring(m.range.first, m.range.last + 1 + bound.range.last + 1).trim()
+                }
+            } else {
+                time = clockTime(m) ?: return interpretation
+            }
+        }
+        phrases.isEmpty() && TIME_DONT_CARE.containsMatchIn(userText) -> time = "00:00"
+        phrases.isEmpty() -> time = if (current != previousTime) previousTime else current
+        else -> return interpretation
+    }
+    if (time != null) unresolved = unresolved.filterNot { TIME_PHRASE.containsMatchIn(it) || VAGUE_TIME.containsMatchIn(it) }
+    if (time == current && unresolved == interpretation.unresolved) return interpretation
+    return TripInterpretation(interpretation.conditions.copy(departureAfter = time), unresolved)
+}
