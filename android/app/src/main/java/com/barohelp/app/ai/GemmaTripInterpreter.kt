@@ -89,7 +89,8 @@ class GemmaTripInterpreter(
                 val previous = request.currentInterpretation
                 val merged = previous?.let { mergeFollowUp(it, parsed) } ?: parsed
                 val dated = checkTravelDate(request.userText, request.referenceDateTime, previous?.conditions?.travelDate, merged)
-                val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, dated)
+                val cared = checkDontCare(request.userText, previous?.conditions, dated)
+                val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, cared)
                 EngineResult.Success(keepMentionedTime(request.userText, timed))
             } ?: run {
                 Log.w(TAG, "JSON 파싱 실패(출력 ${output.length}자)")

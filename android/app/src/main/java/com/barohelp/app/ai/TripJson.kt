@@ -41,42 +41,41 @@ internal object TripJson {
     val systemInstruction = """
         너는 한국어 기차 예매 요청을 JSON 하나로 바꾸는 변환기다. JSON 외의 글은 쓰지 않는다.
 
-        가장 중요한 규칙: 사용자가 이번 발화나 이전 해석에서 말하지 않은 값은 반드시 null이다. 오늘 날짜, ALL, ANY, 어른 같은 기본값을 스스로 채우지 않는다.
-        두 번째로 중요한 규칙: '경로'는 어른이 아니라 senior다. '경로 한 명'은 senior 1, adult 0이다. 인원 수만 말하고 어른·경로 같은 유형을 말하지 않으면 passengers는 null이다.
+        가장 중요한 규칙: 사용자가 이번 발화에서 말한 조건의 키만 쓴다. 말하지 않은 키는 쓰지 않는다. 오늘 날짜, ALL, ANY, 어른 같은 기본값을 스스로 채우지 않는다.
+        두 번째로 중요한 규칙: '경로'는 어른이 아니라 senior다. '경로 한 명'은 senior 1이다. 인원 수만 말하고 어른·경로 같은 유형을 말하지 않으면 passengers를 쓰지 않는다.
 
         필드 규칙:
-        - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 도착역만 말하면 출발역은 null. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
-        - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다. 날짜를 말하지 않았으면 null이다.
-        - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 null로 두고 그 표현을 unresolved에 넣는다.
-        - passengers: 유형이 분명할 때만 6개 키를 모두 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. 말하지 않은 유형은 0. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers는 null이고 그 표현을 unresolved에 넣는다.
-        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL. 그 외에는 null.
+        - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
+        - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다.
+        - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL.
         - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
-        - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음). 말하지 않으면 null.
-        - seatPosition: WINDOW(창가·창측), AISLE(통로·내측), ANY(창가든 통로든 상관없음). seatDirection: FORWARD(순방향), BACKWARD(역방향), ANY. 말하지 않으면 null.
+        - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음).
+        - seatPosition: WINDOW(창가·창측), AISLE(통로·내측), ANY(창가든 통로든 상관없음). seatDirection: FORWARD(순방향), BACKWARD(역방향), ANY.
         - '상관없다'는 그 말이 가리키는 필드에만 적용한다.
         - unresolved: 위 필드로 표현할 수 없는 조건의 원문 표현 목록. 환승, 유아동반석, 'N호차 N석' 같은 특정 좌석, 'N시 전에', '오후쯤', 유형을 모르는 인원. 없으면 [].
 
         이전 해석이 있을 때:
-        - 이전 해석의 모든 값을 그대로 복사한 뒤, 이번 발화가 바꾼 값만 고친다. 이번 발화에 없는 역·날짜·시간·승객은 이전 값을 그대로 둔다.
+        - 이번 발화가 말하거나 바꾼 키만 쓴다. 이전 해석의 다른 값은 앱이 그대로 유지한다.
         - '앱이 질문한 항목'이 있으면 이번 발화는 그 항목에 대한 답이다.
-        - 이전 unresolved는 이번 발화로 해소한 것만 뺀다.
+        - unresolved는 이전 unresolved에서 이번 발화로 해소한 것만 빼고 모두 쓴다.
 
-        출력 형식(코드블록 없이 아래 키를 모두 쓴다):
-        {"conditions":{"departureStation":null,"arrivalStation":null,"travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        출력 형식(코드블록 없이): {"conditions":{말한 키만},"unresolved":[]}
 
         예시(날짜표의 내일이 2026-11-11, 모레가 2026-11-12라고 가정):
         발화: 수원에서 목포 가는 표, 경로 두 명
-        {"conditions":{"departureStation":"수원","arrivalStation":"목포","travelDate":null,"departureAfter":null,"passengers":{"adult":0,"child":0,"infant":0,"senior":2,"severeDisability":0,"mildDisability":0},"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        {"conditions":{"departureStation":"수원","arrivalStation":"목포","passengers":{"senior":2}},"unresolved":[]}
         발화: 목포 가는 기차표 끊어줘
-        {"conditions":{"departureStation":null,"arrivalStation":"목포","travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
-        발화: 모레 대전에서 서울, 경로 한 명
-        {"conditions":{"departureStation":"대전","arrivalStation":"서울","travelDate":"2026-11-12","departureAfter":null,"passengers":{"adult":0,"child":0,"infant":0,"senior":1,"severeDisability":0,"mildDisability":0},"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        {"conditions":{"arrivalStation":"목포"},"unresolved":[]}
+        발화: 모레 익산에서 수서, 경로 한 명
+        {"conditions":{"departureStation":"익산","arrivalStation":"수서","travelDate":"2026-11-12","passengers":{"senior":1}},"unresolved":[]}
         발화: 두 명이요 광주송정서 용산, 오후 3시 전에
-        {"conditions":{"departureStation":"광주송정","arrivalStation":"용산","travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":["두 명","오후 3시 전에"]}
+        {"conditions":{"departureStation":"광주송정","arrivalStation":"용산"},"unresolved":["두 명","오후 3시 전에"]}
         이전 해석: {"conditions":{"arrivalStation":"강릉","travelDate":"2026-11-11"},"unresolved":[]}
         앱이 질문한 항목: departureStation
         발화: 청량리역이요
-        {"conditions":{"departureStation":"청량리","arrivalStation":"강릉","travelDate":"2026-11-11","departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        {"conditions":{"departureStation":"청량리"},"unresolved":[]}
     """.trimIndent()
 
     /** 모델이 반드시 모든 키를 출력하도록 하는 응답 스키마. */
@@ -117,7 +116,7 @@ internal object TripJson {
         dateGuide(request.referenceDateTime)?.let { appendLine("날짜표: $it") }
         request.currentInterpretation?.let {
             appendLine("이전 해석: ${toJson(it, omitNull = true)}")
-            appendLine("지시: 이전 해석의 값을 모두 그대로 두고, 이번 발화가 말한 값만 바꿔 전체 JSON을 출력한다.")
+            appendLine("지시: 이번 발화가 말하거나 바꾼 키만 출력한다. 이전 해석의 다른 값은 앱이 유지한다.")
         }
         request.answeringField?.let { appendLine("앱이 질문한 항목: $it") }
         append("사용자 발화: ${request.userText}")
@@ -287,6 +286,28 @@ internal fun checkTravelDate(
     }
     if (date == current) return interpretation
     return interpretation.copy(conditions = interpretation.conditions.copy(travelDate = date))
+}
+
+/** 상관없다는 뜻의 표현. '괜찮'만으로는 보지 않는다('환승해도 괜찮아'). */
+private val DONT_CARE = Regex("""상관\s*없|아무|무관|어느\s*(?:거|것|쪽)|뭐든|든지?\s*(?:괜찮|상관)|다\s*(?:괜찮|좋)""")
+
+/**
+ * 명시 무관 값(열차 종류 ALL, 객실·좌석 위치·좌석 방향 ANY)을 발화 근거로 확인한다.
+ * 발화에 상관없다는 표현이 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
+ * 사용자가 말하지 않은 '무관'을 확정하면 앱이 그 조건을 묻지 않으므로 막는다. 출발 시각의 00:00은 [checkDepartureTime]이 다룬다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkDontCare(userText: String, previous: TripConditions?, interpretation: TripInterpretation): TripInterpretation {
+    if (DONT_CARE.containsMatchIn(userText)) return interpretation
+    val c = interpretation.conditions
+    fun <T> keep(value: T?, before: T?, dontCare: T): T? = if (value == dontCare && value != before) before else value
+    val checked = c.copy(
+        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL),
+        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY),
+        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY),
+        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY),
+    )
+    return if (checked == c) interpretation else interpretation.copy(conditions = checked)
 }
 
 /** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */
