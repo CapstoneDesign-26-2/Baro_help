@@ -85,7 +85,10 @@ class GemmaTripInterpreter(
                 return@withLock EngineResult.Failure(EngineError.FAILED)
             }
             lastRawOutput = output
-            TripJson.parse(output)?.let { EngineResult.Success(keepMentionedTime(request.userText, it)) } ?: run {
+            TripJson.parse(output)?.let { parsed ->
+                val merged = request.currentInterpretation?.let { mergeFollowUp(it, parsed) } ?: parsed
+                EngineResult.Success(keepMentionedTime(request.userText, merged))
+            } ?: run {
                 Log.w(TAG, "JSON 파싱 실패(출력 ${output.length}자)")
                 EngineResult.Failure(EngineError.FAILED)
             }

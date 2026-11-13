@@ -244,6 +244,43 @@ internal object TripJson {
     private val INTEGER = Regex("""-?\d+""")
 }
 
+/** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */
+private val INVALID_SELECTION_LABELS = mapOf<String, (TripConditions) -> Any?>(
+    "열차 종류" to { it.trainType },
+    "객실 등급" to { it.cabinClass },
+    "좌석 위치" to { it.seatPosition },
+    "좌석 방향" to { it.seatDirection },
+)
+
+/**
+ * 이어서 답한 요청의 해석을 이전 해석과 합친다. 모델 출력에 없거나 형식이 틀려 null이 된 필드는 이전 값을 유지하고, 유효한 새 값만 바꾼다.
+ * 모델이 이전 해석을 옮겨 적다 값을 빠뜨려도 이미 확인한 조건이 사라지지 않게 한다.
+ * null로 철회하는 경우는 구분하지 못해 이전 값을 유지한다(철회는 보통 ANY·00:00으로 나오고 최종 확인에서 고칠 수 있다).
+ * 이전 값으로 되돌린 필드에 대해 파서가 붙인 잘못된 선택 문구는 지운다. unresolved의 나머지는 모델 출력을 따른다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun mergeFollowUp(previous: TripInterpretation, parsed: TripInterpretation): TripInterpretation {
+    val p = previous.conditions
+    val n = parsed.conditions
+    val merged = TripConditions(
+        departureStation = n.departureStation ?: p.departureStation,
+        arrivalStation = n.arrivalStation ?: p.arrivalStation,
+        travelDate = n.travelDate ?: p.travelDate,
+        departureAfter = n.departureAfter ?: p.departureAfter,
+        passengers = n.passengers ?: p.passengers,
+        trainType = n.trainType ?: p.trainType,
+        trainNumber = n.trainNumber ?: p.trainNumber,
+        cabinClass = n.cabinClass ?: p.cabinClass,
+        seatPosition = n.seatPosition ?: p.seatPosition,
+        seatDirection = n.seatDirection ?: p.seatDirection,
+    )
+    val unresolved = parsed.unresolved.filterNot { label ->
+        val field = INVALID_SELECTION_LABELS[label] ?: return@filterNot false
+        field(n) == null && field(p) != null
+    }
+    return TripInterpretation(merged, unresolved)
+}
+
 /**
  * 발화에 시각 표현이 있는데 해석의 출발 시각과 unresolved 어디에도 남지 않았으면 그 원문 표현을 unresolved에 넣는다.
  * 시각이 말없이 사라지면 앱은 사용자가 시각을 말했다는 사실을 알 수 없다. 모델 출력 확률에 기대지 않도록 코드로 막는다.
