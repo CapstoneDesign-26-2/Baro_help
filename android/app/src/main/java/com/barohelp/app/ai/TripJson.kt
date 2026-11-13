@@ -48,7 +48,7 @@ internal object TripJson {
         - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
         - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다.
         - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 쓰지 않고 그 표현을 unresolved에 넣는다.
-        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant, 중증 장애→severeDisability, 경증 장애→mildDisability. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
         - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL.
         - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
         - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음).
@@ -154,8 +154,10 @@ internal object TripJson {
         val root = runCatching { JSONObject(body) }.getOrNull()
             ?: runCatching { JSONObject(repair(body)) }.getOrNull()
             ?: return null
-        // 스키마 강제 없이 조건을 최상위에 낸 경우도 받아들인다.
-        val c = root.optJSONObject("conditions") ?: root
+        // 스키마 강제 없이 조건을 최상위에 낸 경우도 받아들인다. conditions가 있어도 그 밖에 쓴 조건 키를 함께 받는다.
+        val c = root.optJSONObject("conditions")?.also { inner ->
+            CONDITION_KEYS.filter { root.has(it) && !inner.has(it) }.forEach { inner.put(it, root.get(it)) }
+        } ?: root
         val unresolved = when (val u = root.opt("unresolved")) {
             is JSONArray -> (0 until u.length()).mapNotNull { u.optString(it).trim().takeIf(String::isNotEmpty) }
             is String -> listOfNotNull(u.trim().takeIf { it.isNotEmpty() && it != "null" })
@@ -291,23 +293,78 @@ internal fun checkTravelDate(
 /** 상관없다는 뜻의 표현. '괜찮'만으로는 보지 않는다('환승해도 괜찮아'). */
 private val DONT_CARE = Regex("""상관\s*없|아무|무관|어느\s*(?:거|것|쪽)|뭐든|든지?\s*(?:괜찮|상관)|다\s*(?:괜찮|좋)""")
 
+/** 무관 값이 가리킬 수 있는 필드별 낱말. '상관없다'가 어느 필드를 말하는지 가린다. */
+private val TRAIN_WORD = Regex("""열차|기차|차종|종류|KTX|무궁화|새마을|ITX""")
+private val CABIN_WORD = Regex("""객실|일반실|특실|우등|등급""")
+private val SEAT_POSITION_WORD = Regex("""창가|창측|통로|내측|자리|좌석|위치""")
+private val SEAT_DIRECTION_WORD = Regex("""방향""")
+
 /**
  * 명시 무관 값(열차 종류 ALL, 객실·좌석 위치·좌석 방향 ANY)을 발화 근거로 확인한다.
- * 발화에 상관없다는 표현이 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
+ * 상관없다는 표현과 그 필드를 가리키는 낱말이 함께 있어야 인정한다. 앱이 그 필드를 질문했으면([answeringField]) 낱말은 없어도 된다.
+ * 근거가 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
  * 사용자가 말하지 않은 '무관'을 확정하면 앱이 그 조건을 묻지 않으므로 막는다. 출발 시각의 00:00은 [checkDepartureTime]이 다룬다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
-internal fun checkDontCare(userText: String, previous: TripConditions?, interpretation: TripInterpretation): TripInterpretation {
-    if (DONT_CARE.containsMatchIn(userText)) return interpretation
+internal fun checkDontCare(
+    userText: String,
+    previous: TripConditions?,
+    interpretation: TripInterpretation,
+    answeringField: String? = null,
+): TripInterpretation {
+    val saidDontCare = DONT_CARE.containsMatchIn(userText)
+    fun supported(field: String, word: Regex) = saidDontCare && (answeringField == field || word.containsMatchIn(userText))
     val c = interpretation.conditions
-    fun <T> keep(value: T?, before: T?, dontCare: T): T? = if (value == dontCare && value != before) before else value
+    fun <T> keep(value: T?, before: T?, dontCare: T, ok: Boolean): T? = if (value == dontCare && value != before && !ok) before else value
     val checked = c.copy(
-        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL),
-        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY),
-        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY),
-        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY),
+        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL, supported("trainType", TRAIN_WORD)),
+        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY, supported("cabinClass", CABIN_WORD)),
+        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY, supported("seatPosition", SEAT_POSITION_WORD)),
+        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY, supported("seatDirection", SEAT_DIRECTION_WORD)),
     )
     return if (checked == c) interpretation else interpretation.copy(conditions = checked)
+}
+
+/** 승객 유형별 근거 낱말. 계약의 6개 유형에 대응한다. */
+private val PASSENGER_WORDS = mapOf<String, Regex>(
+    "adult" to Regex("""어른|성인|대인|보호자|엄마|아빠|남편|아내"""),
+    "child" to Regex("""어린이|아이|아동|초등|소인|자녀"""),
+    "infant" to Regex("""유아|아기|애기|영아"""),
+    "senior" to Regex("""경로|노인|어르신|할머니|할아버지|65세|시니어"""),
+    "severeDisability" to Regex("""중증"""),
+    "mildDisability" to Regex("""경증"""),
+)
+
+/** 유형 없이 인원만 말한 표현('세 명', '두 분', '둘이'). */
+private val HEADCOUNT_PHRASE = Regex("""(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*(?:명|분|장|사람)|혼자|둘이|셋이|넷이""")
+
+/**
+ * 승객 구성을 발화 근거로 확인한다. 새로 나온 승객 구성에 근거 낱말이 없는 유형이 있으면(예: '세 명' → 어른 3)
+ * 승객을 이전 값(단일 요청이면 null)으로 되돌리고, 인원 표현을 unresolved에 남겨 앱이 묻게 한다.
+ * 유형을 모르는 인원을 어른으로 확정하지 않는다는 계약 규칙을 모델 출력에 기대지 않고 지킨다.
+ * 승객이 비어 있고 발화에 유형 낱말 없이 인원만 있으면('세 명이요', '혼자') 그 표현을 unresolved에 남긴다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkPassengers(userText: String, previous: PassengerCounts?, interpretation: TripInterpretation): TripInterpretation {
+    val p = interpretation.conditions.passengers ?: return keepHeadcount(userText, interpretation)
+    if (p == previous) return interpretation
+    val counts = mapOf(
+        "adult" to p.adult, "child" to p.child, "infant" to p.infant,
+        "senior" to p.senior, "severeDisability" to p.severeDisability, "mildDisability" to p.mildDisability,
+    )
+    val grounded = counts.all { (type, n) -> n == 0 || PASSENGER_WORDS.getValue(type).containsMatchIn(userText) }
+    if (grounded) return interpretation
+    var unresolved = interpretation.unresolved
+    val phrase = HEADCOUNT_PHRASE.find(userText)?.value
+    if (phrase != null && unresolved.none { HEADCOUNT_PHRASE.containsMatchIn(it) }) unresolved = unresolved + phrase
+    return TripInterpretation(interpretation.conditions.copy(passengers = previous), unresolved)
+}
+
+private fun keepHeadcount(userText: String, interpretation: TripInterpretation): TripInterpretation {
+    if (PASSENGER_WORDS.values.any { it.containsMatchIn(userText) }) return interpretation
+    if (interpretation.unresolved.any { HEADCOUNT_PHRASE.containsMatchIn(it) }) return interpretation
+    val phrase = HEADCOUNT_PHRASE.find(userText)?.value ?: return interpretation
+    return interpretation.copy(unresolved = interpretation.unresolved + phrase)
 }
 
 /** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */

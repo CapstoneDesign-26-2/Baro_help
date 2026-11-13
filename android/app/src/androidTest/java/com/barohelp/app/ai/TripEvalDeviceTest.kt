@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
  * 모델이 없으면 건너뛴다. 실행:
  * adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  * 인자: -e prompt <기기 경로>(시스템 프롬프트 파일로 교체), -e only S01,M03(일부만), -e label <이름>,
- * -e set holdout(일반화 확인용 [TripHoldoutSet]), -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔), -e warmUp true(로딩 직후 예열)
+ * -e set holdout|fresh(일반화 확인용 [TripHoldoutSet]·[TripFreshSet]), -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔), -e warmUp true(로딩 직후 예열)
  */
 @RunWith(AndroidJUnit4::class)
 class TripEvalDeviceTest {
@@ -33,7 +33,11 @@ class TripEvalDeviceTest {
         val prompt = args.getString("prompt")?.let { File(it).readText() } ?: TripJson.systemInstruction
         val only = args.getString("only")?.split(',')?.toSet()
         val label = args.getString("label") ?: "current"
-        val set = if (args.getString("set") == "holdout") TripHoldoutSet.cases else TripEvalSet.cases
+        val set = when (args.getString("set")) {
+            "holdout" -> TripHoldoutSet.cases
+            "fresh" -> TripFreshSet.cases
+            else -> TripEvalSet.cases
+        }
         val cases = set.filter { only == null || it.id in only }
         val backends = args.getString("backend")?.let { listOf(it) } ?: listOf("gpu", "cpu")
         val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS

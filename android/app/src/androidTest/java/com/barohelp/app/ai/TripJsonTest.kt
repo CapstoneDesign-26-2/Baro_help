@@ -42,6 +42,18 @@ class TripJsonTest {
     }
 
     @Test
+    fun acceptsConditionKeysWrittenOutsideConditions() {
+        val r = TripJson.parse(
+            "{\"conditions\":{\"departureStation\":\"대전\",\"arrivalStation\":\"부산\"},\"travelDate\":\"2026-11-14\",\"trainType\":\"ALL\"}",
+        )!!
+        assertEquals("대전", r.conditions.departureStation)
+        assertEquals("2026-11-14", r.conditions.travelDate)
+        assertEquals(TrainType.ALL, r.conditions.trainType)
+        val inner = TripJson.parse("{\"conditions\":{\"arrivalStation\":\"부산\"},\"arrivalStation\":\"대구\"}")!!
+        assertEquals("부산", inner.conditions.arrivalStation)
+    }
+
+    @Test
     fun repairsBareTimeAndTrailingComma() {
         val r = TripJson.parse("{\"conditions\":{\"departureAfter\": 14:00,},\"unresolved\":[\"두 명\",]}")!!
         assertEquals("14:00", r.conditions.departureAfter)
