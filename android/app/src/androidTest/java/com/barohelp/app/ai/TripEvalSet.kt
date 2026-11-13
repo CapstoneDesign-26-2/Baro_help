@@ -57,6 +57,11 @@ object TripEvalSet {
         EvalCase("S34", "시간", "서울에서 부산으로 가는 12시 열차", seoulBusan.copy(departureAfter = "12:00")),
         EvalCase("S35", "시간", "내일 3시 기차로 대전에서 서울", TripConditions("대전", "서울", "2026-11-11", "15:00")),
         EvalCase("S36", "시간", "부산에서 서울 아침 8시 거", TripConditions("부산", "서울", departureAfter = "08:00")),
+        EvalCase("S37", "시간", "서울에서 부산 6시 열차", seoulBusan.copy(departureAfter = "18:00")),
+        // '네'로 시작하는 말과 '시'로 시작하는 낱말을 시각으로 읽지 않는지
+        EvalCase("S38", "시간", "네, 시흥에서 부산 가요", TripConditions("시흥", "부산")),
+        EvalCase("S39", "시간", "네 시흥에서 부산 가요", TripConditions("시흥", "부산")),
+        EvalCase("S40", "시간", "한 시민인데요 서울에서 부산 가요", seoulBusan),
         // 승객
         EvalCase("S14", "승객", "어른 둘이랑 아이 하나, 서울에서 부산", seoulBusan.copy(passengers = PassengerCounts(adult = 2, child = 1))),
         EvalCase("S15", "승객", "경로 두 명이요 부산에서 서울", TripConditions("부산", "서울", passengers = senior(2))),
@@ -106,6 +111,12 @@ object TripEvalSet {
             previous = prev(TripConditions("서울", "광주송정", "2026-11-11"), listOf("오후쯤")), answeringField = "unresolved"),
         EvalCase("M12", "멀티턴", "12시요", seoulBusanTomorrow.copy(departureAfter = "12:00"),
             previous = prev(seoulBusanTomorrow), answeringField = "departureAfter"),
+        // 고정 선택지 문구('시간은 상관없어요')와 다른 표현
+        EvalCase("M13", "멀티턴", "시간 상관없어요", seoulBusanTomorrow.copy(departureAfter = "00:00"),
+            previous = prev(seoulBusanTomorrow), answeringField = "departureAfter"),
+        // 안전장치가 남긴 시각 질문에 답한 경우
+        EvalCase("M14", "멀티턴", "12시 이후", seoulBusanTomorrow.copy(departureAfter = "12:00"),
+            previous = prev(seoulBusanTomorrow, listOf("12시")), answeringField = "unresolved"),
         // 멀티턴: 정정
         EvalCase("M09", "정정", "아니 부산 말고 대구로", d1.copy(arrivalStation = "대구"), previous = prev(d1)),
         EvalCase("M10", "정정", "날짜를 모레로 바꿔줘", d1.copy(travelDate = "2026-11-12"), previous = prev(d1)),
