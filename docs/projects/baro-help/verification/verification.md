@@ -338,6 +338,12 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 진단: `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only M01,…,M11 -e label <이름> [-e backend cpu | -e maxTokens 2048 | -e neutralPenalty true | -e prompt <기기 경로>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 결과와 결론은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 진단 표에 있다.
 - 미실행: S23, `connectedDebugAndroidTest`(모델 파일 삭제 위험).
 
+### 2026-11-13 토큰 한도 2048과 입력 축소(v4.2)
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개(기본 한도 2048) 정답 25/48, 실패 1, 틀린 확정값 18, 빠진 값 7, 깨진 출력 0, p50 4.1초·최대 5.6초, PSS 2.22GB. 한도 1792 실행은 49건 모두 입력 한도 초과. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(병합·시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

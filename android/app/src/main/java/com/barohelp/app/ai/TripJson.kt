@@ -34,7 +34,10 @@ internal object TripJson {
         "trainType", "trainNumber", "cabinClass", "seatPosition", "seatDirection",
     )
 
-    /** 2026-11-09 평가 세트(TripEvalSet)로 비교해 고른 v4. 비교 결과는 reference/ai-engine-tradeoffs.md. */
+    /**
+     * 평가 세트(TripEvalSet)로 비교해 고른 프롬프트. 비교 결과는 reference/ai-engine-tradeoffs.md.
+     * 멀티턴 입력(이전 해석·날짜표 포함)과 출력이 [GemmaTripInterpreter.MAX_TOKENS] 안에 들어가야 하므로 늘릴 때는 한도 여유를 다시 잰다.
+     */
     val systemInstruction = """
         너는 한국어 기차 예매 요청을 JSON 하나로 바꾸는 변환기다. JSON 외의 글은 쓰지 않는다.
 
@@ -44,7 +47,7 @@ internal object TripJson {
         필드 규칙:
         - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 도착역만 말하면 출발역은 null. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
         - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다. 날짜를 말하지 않았으면 null이다.
-        - departureAfter(HH:mm): 출발 시각 하한이다. 'N시 이후', 'N시부터'뿐 아니라 '12시 열차', '3시 기차', '8시 거'처럼 시각만 말해도 그 시각을 쓴다. 오전·오후를 말하지 않으면 7~11시는 오전, 12시는 12:00, 1~6시는 오후다(3시→15:00). 오후 2시→14:00, 저녁 6시→18:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 departureAfter를 null로 두고 그 표현을 unresolved에 넣는다.
+        - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 null로 두고 그 표현을 unresolved에 넣는다.
         - passengers: 유형이 분명할 때만 6개 키를 모두 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. 말하지 않은 유형은 0. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers는 null이고 그 표현을 unresolved에 넣는다.
         - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL. 그 외에는 null.
         - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
@@ -70,7 +73,7 @@ internal object TripJson {
         {"conditions":{"departureStation":"대전","arrivalStation":"서울","travelDate":"2026-11-12","departureAfter":null,"passengers":{"adult":0,"child":0,"infant":0,"senior":1,"severeDisability":0,"mildDisability":0},"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
         발화: 두 명이요 광주송정서 용산, 오후 3시 전에
         {"conditions":{"departureStation":"광주송정","arrivalStation":"용산","travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":["두 명","오후 3시 전에"]}
-        이전 해석: {"conditions":{"departureStation":null,"arrivalStation":"강릉","travelDate":"2026-11-11","departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
+        이전 해석: {"conditions":{"arrivalStation":"강릉","travelDate":"2026-11-11"},"unresolved":[]}
         앱이 질문한 항목: departureStation
         발화: 청량리역이요
         {"conditions":{"departureStation":"청량리","arrivalStation":"강릉","travelDate":"2026-11-11","departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
@@ -113,26 +116,30 @@ internal object TripJson {
         appendLine("기준 시각: ${request.referenceDateTime}")
         dateGuide(request.referenceDateTime)?.let { appendLine("날짜표: $it") }
         request.currentInterpretation?.let {
-            appendLine("이전 해석: ${toJson(it)}")
+            appendLine("이전 해석: ${toJson(it, omitNull = true)}")
             appendLine("지시: 이전 해석의 값을 모두 그대로 두고, 이번 발화가 말한 값만 바꿔 전체 JSON을 출력한다.")
         }
         request.answeringField?.let { appendLine("앱이 질문한 항목: $it") }
         append("사용자 발화: ${request.userText}")
     }
 
-    fun toJson(interpretation: TripInterpretation): String {
+    /** [omitNull]이면 값이 없는 조건 키를 빼서 모델 입력을 줄인다(토큰 한도 [GemmaTripInterpreter.MAX_TOKENS]). */
+    fun toJson(interpretation: TripInterpretation, omitNull: Boolean = false): String {
         val c = interpretation.conditions
         val conditions = JSONObject()
-            .put("departureStation", c.departureStation ?: JSONObject.NULL)
-            .put("arrivalStation", c.arrivalStation ?: JSONObject.NULL)
-            .put("travelDate", c.travelDate ?: JSONObject.NULL)
-            .put("departureAfter", c.departureAfter ?: JSONObject.NULL)
-            .put("passengers", c.passengers?.let(::passengersJson) ?: JSONObject.NULL)
-            .put("trainType", c.trainType?.name ?: JSONObject.NULL)
-            .put("trainNumber", c.trainNumber ?: JSONObject.NULL)
-            .put("cabinClass", c.cabinClass?.name ?: JSONObject.NULL)
-            .put("seatPosition", c.seatPosition?.name ?: JSONObject.NULL)
-            .put("seatDirection", c.seatDirection?.name ?: JSONObject.NULL)
+        fun put(key: String, value: Any?) {
+            if (value != null) conditions.put(key, value) else if (!omitNull) conditions.put(key, JSONObject.NULL)
+        }
+        put("departureStation", c.departureStation)
+        put("arrivalStation", c.arrivalStation)
+        put("travelDate", c.travelDate)
+        put("departureAfter", c.departureAfter)
+        put("passengers", c.passengers?.let(::passengersJson))
+        put("trainType", c.trainType?.name)
+        put("trainNumber", c.trainNumber)
+        put("cabinClass", c.cabinClass?.name)
+        put("seatPosition", c.seatPosition?.name)
+        put("seatDirection", c.seatDirection?.name)
         return JSONObject()
             .put("conditions", conditions)
             .put("unresolved", JSONArray(interpretation.unresolved))

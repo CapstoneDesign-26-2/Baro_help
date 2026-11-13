@@ -178,8 +178,13 @@ class GemmaTripInterpreter(
         }
     }
 
-    private companion object {
-        const val TAG = "GemmaTripInterpreter"
-        const val MAX_TOKENS = 4096
+    companion object {
+        private const val TAG = "GemmaTripInterpreter"
+
+        /**
+         * S25+ GPU에서 입력이 2048토큰을 넘으면 예외 없이 출력이 깨졌다(트레이드오프 문서의 멀티턴 진단).
+         * 한도를 2048로 두면 넘친 입력은 실패로 끝난다. 입력과 출력을 합해 이 안에 들어가야 한다.
+         */
+        const val MAX_TOKENS = 2048
     }
 }

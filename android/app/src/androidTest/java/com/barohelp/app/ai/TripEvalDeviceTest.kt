@@ -35,7 +35,7 @@ class TripEvalDeviceTest {
         val label = args.getString("label") ?: "current"
         val cases = TripEvalSet.cases.filter { only == null || it.id in only }
         val backends = args.getString("backend")?.let { listOf(it) } ?: listOf("gpu", "cpu")
-        val maxTokens = args.getString("maxTokens")?.toInt() ?: 4096
+        val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS
         val neutralPenalty = args.getString("neutralPenalty") == "true"
 
         val engine = GemmaTripInterpreter(
