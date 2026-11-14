@@ -15,10 +15,10 @@ class CheckStationsTest {
     @Test
     fun stationListIsReadFromResource() {
         val names = KorailStations.names
-        assertEquals(669, names.size)
-        assertEquals(true, names.containsAll(listOf("천안아산", "여수엑스포", "구례구", "진부(오대산)", "포항")))
-        // 운영 표기·항만·흔한 낱말은 생성 스크립트가 걸렀다
-        assertEquals(false, names.any { it in setOf("다시", "대신", "대전조차장", "울산항") || it.startsWith("#") })
+        assertEquals(344, names.size)
+        assertEquals(true, names.containsAll(listOf("천안아산", "여수엑스포", "구례구", "진부", "포항", "김천구미")))
+        // 흔한 낱말과 같은 역 이름은 생성 스크립트가 걸렀고, 수도권 전철역은 원본(TAGO 기차역)에 없다
+        assertEquals(false, names.any { it in setOf("다시", "음성", "강남구청", "여수EXPO") || it.startsWith("#") })
     }
 
     @Test
@@ -70,7 +70,7 @@ class CheckStationsTest {
         // 이전 값을 그대로 옮긴 칸은 발화에 없어도 둔다
         assertEquals("대구" to "수원", check("도착역을 수원으로 바꿔요", "대구", "수원", TripConditions("대구", "서울")))
         // 목록에 없는 이름은 그대로 둔다
-        assertEquals("신해운대" to "부전", check("신해운대에서 부전", "신해운대", "부전"))
+        assertEquals("지제" to "부전", check("지제에서 부전", "지제", "부전"))
         // 여러 역에 걸치면 모델 값을 따른다
         assertEquals("동대구" to "포항", check("동대구에서 환승해서 포항까지, 서울에서 출발", "동대구", "포항"))
     }

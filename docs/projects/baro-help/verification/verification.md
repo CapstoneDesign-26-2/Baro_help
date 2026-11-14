@@ -424,6 +424,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, 반복 실행(한 번만 측정).
 
+### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
+
+- 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest`의 목록 기대값을 344개·새 대표 역으로, 목록에 없는 이름 사례를 '지제'로 바꿈).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 봉인 221/300·틀린 값 문항 20, 기존 48/54, 두 번째 42/51, 세 번째 34/47로 네 세트 모두 바꾸기 전과 문항별로 같았다.
+- 미실행: S23.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
