@@ -409,6 +409,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 12개 통과(conditions 밖 키 사례 추가). 평가: 기존 54개 46/54, 두 번째 51개 41/51, 세 번째(`-e set fresh`) 47개 32/47(68.1%, 틀린 확정값 8). 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, `connectedDebugAndroidTest`.
 
+### 2026-11-14 역 이름 확인과 역 목록 데이터 분리
+
+- 데이터: `node tools/korail-stations.mjs <15127532 CSV> <15153841 CSV>`로 만든 리소스가 이전에 코드에 넣었던 목록과 같은 669개임을 집합 비교로 확인했다(입력은 2026-11-14 공공데이터포털에서 받은 파일, 두 데이터셋 수정일 2026-11-13).
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest` 6개, 리소스 읽기 사례 포함).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건. debug·release APK 모두 `com/barohelp/app/ai/korail-stations.txt`를 포함한다(`unzip -l`).
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 세 세트 평가가 역 목록을 코드에 넣었던 실행과 문항별로 같았다(기존 48/54·틀린 확정값 1, 두 번째 42/51·1, 세 번째 34/47·5). 로딩 뒤 첫 요청은 1.03~1.52초로 이전 1.01~1.30초와 범위가 겹친다. 첫 연속 실행에서 기존 세트 M06~M08이 5.1~7.6초·PSS 3.8GB로 튀었으나 같은 세트 재실행은 최대 3.3초·PSS 2.16GB였다(기기 열 상태 1, 원인 미확정).
+- 미실행: S23, 기기 `TripJsonTest`(파서 변경 없음), `connectedDebugAndroidTest`. 역 확인 규칙은 세 번째 세트 실패를 보고 만들었으므로 처음 보는 새 세트로는 확인하지 않았다.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
