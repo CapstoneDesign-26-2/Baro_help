@@ -417,6 +417,13 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): 세 세트 평가가 역 목록을 코드에 넣었던 실행과 문항별로 같았다(기존 48/54·틀린 확정값 1, 두 번째 42/51·1, 세 번째 34/47·5). 로딩 뒤 첫 요청은 1.03~1.52초로 이전 1.01~1.30초와 범위가 겹친다. 첫 연속 실행에서 기존 세트 M06~M08이 5.1~7.6초·PSS 3.8GB로 튀었으나 같은 세트 재실행은 최대 3.3초·PSS 2.16GB였다(기기 열 상태 1, 원인 미확정).
 - 미실행: S23, 기기 `TripJsonTest`(파서 변경 없음), `connectedDebugAndroidTest`. 역 확인 규칙은 세 번째 세트 실패를 보고 만들었으므로 처음 보는 새 세트로는 확인하지 않았다.
 
+### 2026-11-14 봉인 평가 세트(300개) 첫 측정
+
+- 세트: `TripSealedSet` 300개. 정답은 계약만 보고 정했고, 문항 수·ID 중복·요일 표현과 날짜 일치를 스크립트로 확인했다.
+- 빌드: `:app:assembleDebug :app:assembleDebugAndroidTest` 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, 반복 실행(한 번만 측정).
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
