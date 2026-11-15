@@ -335,6 +335,7 @@ private class StepIconView(context: Context) : View(context) {
 
 /** 프로토타입의 안내 카드와 대신 하기 카드. 내용만 바꿔 같은 창을 재사용한다. */
 class OverlayCard(private val context: Context) {
+    val moveHandle: View get() = label
     private val label = text(16f, OverlayColors.BRAND, bold = true).apply {
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = context.dpInt(10)
@@ -412,7 +413,8 @@ class OverlayCard(private val context: Context) {
     }
 
     fun bind(content: CardContent) {
-        label.text = content.label
+        label.text = "${content.label} · 끌어서 이동"
+        label.contentDescription = "${content.label}, 안내 위치를 끌어서 옮길 수 있어요"
         title.text = content.title
         body.text = content.body
         body.visibility = if (content.body == null) View.GONE else View.VISIBLE

@@ -49,6 +49,8 @@
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 
+- `overlay/OverlayCardPlacement.kt.cardPlacement`와 `OverlayController.positionCard/bindCardMove`: 카드 폭을 최대 560dp로 제한하고 시스템 영역·현재 대상과의 겹침을 고려해 배치한다. `OverlayCard.moveHandle`의 제목 줄을 끌어 옮기며 카드 재판단 시 사용자 위치를 유지한다. 화면 회전/내용 높이 변경 시 재배치하고 대상과 겹치면 자동 위치를 사용한다. 위치는 메모리만 사용하고 카드 제거 시 초기화한다. `test/.../overlay/OverlayCardPlacementTest.kt`는 탭 공간·사용자 위치·경계·회전을 검증한다.
+
 - `KorailFlowRules.selectedOptions`/`options`: 모든 탭에 남는 '선택된 옵션'과 적용 버튼 사이 요약을 읽어 현재 네 조건을 대조한다. 전부 맞으면 탭 재방문에도 '선택 완료'를 안내하고, 다르면 해당 항목만 수정한다. 요약 미확인은 기존 항목 검사, 토글과 충돌은 재관찰로 처리하며 과거 방문 맥락은 추가하지 않는다.
 
 - 복구 안내 보완: `recoveryCanGoBack`에 해당하는 복구 카드에는 `OverlayViews.CardContent.recoveryBackAction`의 실제 뒤로 가기 버튼을 표시한다. 서비스는 `HelpSessionController.goBackForRecovery`에 명령을 전달하며, 세션은 고정 대상과 관찰 버전을 확인해 알려진 닫기 대상 또는 `ScreenGateway.goBack` 1회를 실행하고 새 화면을 판단한다. `AccessibilityScreenGateway.goBack`은 최신 허용 창을 확인한 뒤 OS BACK을 보낸다. 날짜 복구의 `RuleDecision.Recover.backExpected`는 중간 결과에서 수정 폼으로 재진입하지 않고 날짜가 보이는 홈까지 단계별 복귀를 유지한다. `KorailFlowRules.recoveryBackTarget`은 관찰한 조회 수정 취소 확인창에만 적용한다.

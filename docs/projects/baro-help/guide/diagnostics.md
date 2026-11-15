@@ -17,6 +17,8 @@
 
 ## 기록하는 것과 하지 않는 것
 
+`observation.changed`에는 이전 관찰이 있을 때 `nodeCountChanged`·`labelsChanged`·`geometryChanged`·`interactionChanged`를 추가한다. 각각 노드 수, 텍스트/설명 목록, 영역 목록, checked/clickable/enabled 목록의 변경 여부다. 실제 글자·좌표·지문은 넣지 않는다. 이전 관찰이 없으면 네 값은 false이며, 이를 화면이 같다는 근거로 사용하지 않는다. 관찰/실행 정책은 변경하지 않는다.
+
 복구 오버레이의 사용자 뒤로 가기 명령은 `recovery.back`에 `result`(SENT/SCREEN_CHANGED/FAILED), `kind`(SYSTEM/CLOSE), `observationVersion`만 남긴다. 복귀 후 재개는 `recovery.resume by=BACK`으로 구분한다. 화면 문구·대상 라벨은 넣지 않는다. 복귀를 보내고도 전환을 확인하지 못하면 `RECOVERY_BACK_NO_PROGRESS`와 결과 미확인 복구 대기로 남기며 같은 관찰에서는 다시 보내지 않는다.
 
 - 기록: 이벤트 이름, 고정 이유 코드(`OCR_EMPTY`, `TARGET_WAIT_TIMEOUT` 등), 화면 종류 코드(`results`, `login` 등 `HelpFlowRules.screenKind`), 단계(`DiagnosticPhase`), 관찰 버전·창 ID·노드 수·잘림 여부, frameId, 소요 시간, 재시도 번호/상한, 빌드(versionName·versionCode·설치 시각)·OS/API·기기 모델·엔진 구분(FAKE/NOT_AVAILABLE/REAL)·시간 정책값. 2026-11-10부터 요청 해석의 원문 없는 값도 남긴다: `interpret.finished`의 `travelDateSet`·`departureAfterSet`, `interpret.model`의 모델 백엔드(`gpu`/`cpu`)·새 출력 여부·출력 글자 수, 질문 상태(`state`)의 질문 항목(`field`), `process.start`의 원문 기록 스위치 값(`rawText`).

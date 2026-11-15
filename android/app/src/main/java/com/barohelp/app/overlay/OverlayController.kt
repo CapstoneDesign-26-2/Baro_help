@@ -3,6 +3,7 @@ package com.barohelp.app.overlay
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -54,6 +55,8 @@ class OverlayController(
     private var spotlight: SpotlightView? = null
     private var card: OverlayCard? = null
     private var cardFrame: FrameLayout? = null
+    private var cardPosition: Pair<Int, Int>? = null
+    private var cardTarget: ScreenBounds? = null
     private var toast: View? = null
     private var captureHidden = false
     private var lastUserAction: String? = null
@@ -126,6 +129,12 @@ class OverlayController(
     }
 
     fun onConfigurationChanged() {
+        cardFrame?.let { frame ->
+            val params = frame.layoutParams as WindowManager.LayoutParams
+            params.width = minOf(screenSize().x, dp(560))
+            windowManager.updateViewLayout(frame, params)
+            frame.post { positionCard(frame) }
+        }
         val params = helpParams ?: return
         val view = helpButton ?: return
         snapToEdge(view, params, animate = false)
@@ -403,21 +412,23 @@ class OverlayController(
     }
 
     private fun showCard(content: CardContent, target: ScreenBounds?) {
-        val atTop = target != null && (target.top + target.bottom) / 2 > screenSize().y / 2
+        cardTarget = target
         val params = overlayParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            minOf(screenSize().x, dp(560)),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         ).apply {
-            gravity = if (atTop) Gravity.TOP else Gravity.BOTTOM
-            y = if (atTop) dp(48 - CARD_SHADOW_DP) else dp(24 - CARD_SHADOW_DP)
+            gravity = Gravity.TOP or Gravity.START
         }
         val existing = card
         val frame = cardFrame
         if (existing != null && frame != null) {
             existing.bind(content)
             existing.bindHud(hudText)
-            windowManager.updateViewLayout(frame, params)
+            val currentParams = frame.layoutParams as WindowManager.LayoutParams
+            currentParams.width = params.width
+            windowManager.updateViewLayout(frame, currentParams)
+            frame.post { positionCard(frame) }
         } else {
             val created = OverlayCard(context).also { it.bind(content); it.bindHud(hudText) }
             val createdFrame = FrameLayout(context).apply {
@@ -429,6 +440,53 @@ class OverlayController(
             windowManager.addView(createdFrame, params)
             card = created
             cardFrame = createdFrame
+            createdFrame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionCard(createdFrame) }
+            bindCardMove(created.moveHandle, createdFrame)
+            createdFrame.post { positionCard(createdFrame) }
+        }
+    }
+
+    private fun positionCard(frame: View) {
+        if (!frame.isAttachedToWindow || frame.width == 0 || frame.height == 0) return
+        val visible = Rect().also(frame::getWindowVisibleDisplayFrame)
+        if (visible.isEmpty) return
+        val area = ScreenBounds(visible.left, visible.top, visible.right, visible.bottom)
+        val placed = cardPlacement(area, frame.width, frame.height, cardTarget, cardPosition)
+        val params = frame.layoutParams as WindowManager.LayoutParams
+        val x = placed.left - visible.left
+        val y = placed.top - visible.top
+        if (params.x != x || params.y != y) {
+            params.x = x; params.y = y
+            windowManager.updateViewLayout(frame, params)
+        }
+    }
+
+    private fun bindCardMove(handle: View, frame: View) {
+        var downX = 0f; var downY = 0f
+        var startX = 0; var startY = 0
+        var moving = false
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        handle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    val location = IntArray(2).also(frame::getLocationOnScreen)
+                    startX = location[0]; startY = location[1]; moving = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) moving = true
+                    if (moving) {
+                        cardPosition = (startX + event.rawX.toInt() - downX.toInt()) to
+                            (startY + event.rawY.toInt() - downY.toInt())
+                        positionCard(frame)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> { if (!moving) view.performClick(); true }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
         }
     }
 
@@ -436,6 +494,8 @@ class OverlayController(
         cardFrame?.let(windowManager::removeView)
         cardFrame = null
         card = null
+        cardPosition = null
+        cardTarget = null
     }
 
     private fun showStoppedToast() {
