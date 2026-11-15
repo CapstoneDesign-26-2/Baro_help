@@ -37,10 +37,13 @@
 
 | 이벤트·명령 | 의미 |
 |---|---|
+| `Preparing` | 이전 네이티브 계산·TTS 정리·마이크 준비 대기. 아직 말하기 종료를 받지 않음 |
+| `Ready` | 실제 마이크 녹음이 시작됨. 듣기 표시와 말하기 종료를 허용 |
+| `Processing` | 수동/자동 녹음 종료 후 추론 시작. 처리 표시·취소 유지 |
 | `Partial(text: String)` | 인식 중 문장. 제공 가능한 경우에만 전달 |
 | `Final(text: String)` | 확정 문장. 한 번 전달하고 종료 |
 | `Failed(error: EngineError)` | 실패를 전달하고 종료 |
-| `finishSpeaking()` | 사용자의 ‘다 말했어요’. 확정 결과 또는 실패로 종료 |
+| `finishSpeaking()` | Ready 이후 사용자의 ‘다 말했어요’. 준비 전 요청은 무시하고 확정 결과 또는 실패로 종료 |
 | 이벤트 수집 취소 | 현재 인식과 마이크 사용을 정리하고 이후 결과 폐기 |
 
 앱은 권한을 확보한 뒤 수집한다. 권한 요청 UI는 앱에서 처리한다. 엔진은 빈 문장을 정상 확정 결과로 반환하지 않는다. 선택한 엔진의 네트워크 사용·설치 조건은 구현과 함께 알려준다. 한국어 지원 방법과 내부 처리 방식은 담당자가 정한다.
@@ -61,7 +64,7 @@
 | `main/…/accessibility/ScreenObservation.kt` | 현행 `ScreenBounds` 좌표 자료형 |
 | `main/…/engine/OcrEngine.kt`, `SpeechOutputEngine.kt` | 이미지·frameId·줄별 원문/좌표, 발화 완료/취소 계약 |
 | `main/…/BaroHelpApplication.kt` | createAppComponents(context)의 엔진을 캡처/OCR·음성 세션 소비부에 주입. 실제 구현·의존성·자산은 전달 후 교체 |
-| debug/release의 `…/AppComponentsFactory.kt` | 빌드별 엔진 선택. 현재 STT는 대체/미연결 구현 |
+| debug/release의 `…/AppComponentsFactory.kt` | debug는 내부 Whisper 모델이 있으면 실제 STT, 없으면 대체 STT. release는 미연결 유지 |
 | `main/…/session/HelpSessionController.kt` | STT의 `startVoice`·`finishVoice`·`cancelVoice`·`listen`. TTS 문장 선택/취소 연결. OCR은 접근성 게이트웨이의 캡처/검증 소비부가 담당 |
 | `debug/…/dev/FakeEngines.kt`, `FakeIntegrationEngines.kt` | 현행 STT와 새 OCR/TTS 대체 구현. 이미지를 인식하거나 소리를 재생하지 않으며 테스트 지정 값·지연·실패·취소만 재현 |
 
@@ -106,9 +109,26 @@ val result = engine.recognize(OcrRequest(frameId, uprightBitmap))
 
 리뷰 요청 사항은 새 OcrRequest/OcrResult/OcrLine 자료형과 ML Kit 번들 의존성이다. 캡처·AppComponents 주입·코레일 규칙은 이 변경에 포함되지 않는다. 아직 팀장 리뷰나 원격 공유가 완료된 상태는 아니다.
 
+## Android TTS 구현 준비
+
+AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 플랫폼 서비스의 설치된 오프라인 한국어 음성을 사용한다. 호출별 초기화·완료·취소·정리와 제한사항은 [Android TTS 인계](android-tts.md)를 따른다. 2026-11-12 debug 구성의 `speechOutput`에 연결했고 release는 다른 엔진과 같이 NOT_AVAILABLE을 유지한다. 빌드·실제 청취는 별도로 기록한다.
+
 ## Whisper 음성 인식 개발 빌드
 
 - whisper.cpp 리비전 `d1be6fde11ac6e0407606b4e42fe72d34add8037`, NDK 25.2.9519653, CMake 3.22.1과 다국어 `ggml-base.bin`을 준비한다. `-PwhisperCppDir=<소스 절대 경로>`로 arm64-v8a 네이티브 빌드를 선택한다.
 - Debug 설치 후 모델을 앱 내부에 복사한다. 예: `adb push ggml-base.bin /data/local/tmp/ggml-base.bin`, `adb shell "run-as com.barohelp.app cp /data/local/tmp/ggml-base.bin files/ggml-base.bin"`, `adb shell rm /data/local/tmp/ggml-base.bin`. 앱을 완전히 종료하고 다시 시작한다.
 - 파일이 있으면 앱의 마이크 권한 절차를 사용해 Whisper로 인식한다. 모델 없이 실행하면 대체 STT를 사용한다. 모델은 APK에 포함하지 않는다. Release 팩토리에는 연결하지 않는다.
 - ‘다 말했어요’ 이후 음성 처리 중에도 취소할 수 있다. 취소하면 늦은 확정문은 버리고, 새 요청은 이전 네이티브 계산이 끝날 때까지 기다린다. 음성을 파일로 저장하거나 외부로 전송하지 않는다.
+
+
+## STT PR #8 수명주기 보완 (2026-11-15)
+
+리뷰에서 녹음/추론 합산 30초 제한과 이전 추론 대기 중 준비 전 종료 문제가 지적돼 단계를 분리했다. Flow 수집 시작은 준비 시작이며 Ready가 실제 마이크 시작 근거다. 준비 중에는 '음성 입력을 준비하고 있어요. 잠시 기다려 주세요'를 표시하고 '다 말했어요'를 숨긴다. 세션/Whisper 엔진도 준비 전 종료 명령을 무시한다.
+
+SessionTiming의 speechPreparationTimeoutMillis=30초는 이전 계산·TTS 정리·마이크 준비, 기존 speechTimeoutMillis=30초는 실제 녹음, speechProcessingTimeoutMillis=30초는 모델 로딩을 포함한 추론에 각각 적용한다. 부분 결과나 반복 단계 이벤트로 시간을 연장하지 않는다. 값은 초기 정책이며 S23 실측으로 확정된 성능 기준은 아니다. 녹음 최대 버퍼는 기존 30초를 유지하고 자동 종료도 Processing으로 전환한다.
+
+취소된 JNI 계산은 물리적으로 즉시 멈추지 않을 수 있다. 늦은 결과는 폐기하고 다음 요청은 준비 표시에서 mutex를 기다린다. 준비 대기 중 취소한 요청은 마이크를 시작하지 않는다. 추론 제한 초과는 세션 실패로 표시하지만 이전 네이티브 계산의 물리적 정지 완료를 뜻하지 않는다.
+
+SpeechEvent 단계 추가는 엔진 계약 변경이므로 앱 담당 리뷰 대상이다. fake도 Ready/Processing을 보내며 세션은 이전 구현의 Partial을 준비 완료 근거로 받아 호환한다. 최신 main의 Gemma/실제 TTS·진단을 유지하고 Whisper/Gemma 모델 변수와 파일 위치를 분리했다.
+
+검증: Unit 179개(신규 단계 회귀 8개 포함) 실패/오류/생략 0, Debug/Release/androidTest APK 및 Lint 오류 0·경고 18·힌트 2. 실제 긴 발화와 취소 직후 재시작 검증은 별도 결과로 기록한다. 자세한 기준은 [수명주기 계획](../../../plan/stt-lifecycle-feedback.md)을 따른다.

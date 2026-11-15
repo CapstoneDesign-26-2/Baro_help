@@ -49,6 +49,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 data class SessionTiming(
     val assistantTimeoutMillis: Long = 8_000,
+    /** 실제 녹음 시작부터의 최대 시간. 준비/추론 시간은 포함하지 않는다. */
     val speechTimeoutMillis: Long = 30_000,
     /** 대상 화면이 보이지 않을 때 안내하며 기다리는 시간. 지나면 복구 대기로 바꾸며 실패로 끝내지 않는다. */
     val targetWaitMillis: Long = 60_000,
@@ -69,6 +70,10 @@ data class SessionTiming(
     val transitionWaitMillis: Long = 15_000,
     /** 판정 중 화면이 연속으로 바뀐 횟수 상한. 시간 상한과 함께 무한 재판정을 막는다. */
     val maxStaleEvaluations: Int = 50,
+    /** 이전 네이티브 계산·TTS 정리·마이크 준비 대기 상한. */
+    val speechPreparationTimeoutMillis: Long = 30_000,
+    /** 수동/자동 녹음 종료 후 추론 상한. */
+    val speechProcessingTimeoutMillis: Long = 30_000,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -177,14 +182,13 @@ class HelpSessionController(
     fun startVoice() {
         val origin = _state.value
         if (origin !is HelpSessionState.Input && origin !is HelpSessionState.Question) return
-        move(HelpSessionState.Listening(""))
+        move(HelpSessionState.Listening("", isPreparing = true))
         diagnostics.event("speech.started")
         val started = speech.start()
         launchWork {
             voiceOrigin = origin
             recognition = started
-            // start()는 세션 객체만 만든다. 실제 인식 수집은 이전 발화 중단 완료 뒤 시작한다.
-            playback?.cancelAndJoin()
+            // listen의 준비 예산에 이전 TTS 정리도 포함한다.
             listen(started, origin)
         }
     }
@@ -192,7 +196,7 @@ class HelpSessionController(
     fun finishVoice() {
         val listening = _state.value as? HelpSessionState.Listening ?: return
         val current = recognition ?: return
-        if (listening.isFinishing) return
+        if (listening.isPreparing || listening.isFinishing) return
         _state.value = listening.copy(isFinishing = true)
         current.finishSpeaking()
     }
@@ -268,6 +272,14 @@ class HelpSessionController(
         move(if (current is HelpSessionState.Assisting) HelpSessionState.Stopped else HelpSessionState.Idle, "USER_STOP")
     }
 
+    /** 앱 종료 뒤 같은 프로세스로 다시 열려도 이전 세션을 표시하지 않는다. */
+    fun exit() {
+        cancelWork()
+        clearRequest()
+        rules.reset()
+        if (_state.value !is HelpSessionState.Idle) move(HelpSessionState.Idle, "USER_EXIT")
+    }
+
     /** 결과 확인으로 Idle이 되어도 진단의 마지막 종료 정보는 지우지 않는다. */
     fun reset() {
         if (_state.value is HelpSessionState.Finished) {
@@ -278,29 +290,60 @@ class HelpSessionController(
     }
 
     private suspend fun listen(started: SpeechRecognition, origin: HelpSessionState) {
-        val last = withTimeoutOrNull(timing.speechTimeoutMillis) {
-            started.events.firstOrNull { event ->
-                currentCoroutineContext().ensureActive()
-                // 중간 인식문 갱신은 전이가 아니므로 진단 이벤트를 남기지 않는다(글자도 기록하지 않음).
-                if (event is SpeechEvent.Partial) {
-                    val listening = _state.value as? HelpSessionState.Listening
-                    if (listening != null && !listening.isFinishing) _state.value = listening.copy(partialText = event.text)
+        var watchdog: Job? = null
+        var phase = ""
+        fun enter(next: String, budget: Long) {
+            if (phase == next) return
+            phase = next
+            watchdog?.cancel()
+            diagnostics.event("speech.phase", "phase" to next, "limitMs" to budget)
+            watchdog = scope.launch {
+                delay(budget)
+                // 이전 요청의 타이머가 새 요청을 취소하지 않는다.
+                if (recognition === started) {
+                    diagnostics.event("speech.finished", "result" to "TIMEOUT", "phase" to next)
+                    fail(FailureReason.ENGINE_TIMEOUT, duringAssistance = false, code = "SPEECH_${next}_TIMEOUT")
                 }
-                event !is SpeechEvent.Partial
             }
         }
+        enter("PREPARING", timing.speechPreparationTimeoutMillis)
+        val last = try {
+            playback?.cancelAndJoin()
+            started.events.firstOrNull { event ->
+                currentCoroutineContext().ensureActive()
+                val listening = _state.value as? HelpSessionState.Listening
+                when (event) {
+                    SpeechEvent.Preparing -> Unit // 대기 이벤트로 준비 예산을 재설정하지 않는다.
+                    SpeechEvent.Ready -> if (phase == "PREPARING") {
+                        enter("RECORDING", timing.speechTimeoutMillis)
+                        if (listening != null) _state.value = listening.copy(isPreparing = false)
+                    }
+                    SpeechEvent.Processing -> {
+                        enter("PROCESSING", timing.speechProcessingTimeoutMillis)
+                        if (listening != null) _state.value = listening.copy(isPreparing = false, isFinishing = true)
+                    }
+                    is SpeechEvent.Partial -> if (phase != "PROCESSING") {
+                        // 이전 계약의 부분 결과도 녹음이 시작됐다는 근거로 인정한다.
+                        if (phase == "PREPARING") enter("RECORDING", timing.speechTimeoutMillis)
+                        if (listening != null && !listening.isFinishing) {
+                            _state.value = listening.copy(partialText = event.text, isPreparing = false)
+                        }
+                    }
+                    is SpeechEvent.Final, is SpeechEvent.Failed -> Unit
+                }
+                event is SpeechEvent.Final || event is SpeechEvent.Failed
+            }
+        } finally { watchdog?.cancel() }
         currentCoroutineContext().ensureActive()
         diagnostics.event("speech.finished", "result" to when (last) {
             is SpeechEvent.Final -> if (last.text.isBlank()) "FINAL_EMPTY" else "FINAL"
             is SpeechEvent.Failed -> "FAILED_${last.error}"
-            else -> "TIMEOUT"
+            else -> "EMPTY"
         })
         when (last) {
-            is SpeechEvent.Final -> if (last.text.isBlank()) {
-                move(origin)
-            } else interpretText(last.text, origin)
+            is SpeechEvent.Final -> if (last.text.isBlank()) move(origin) else interpretText(last.text, origin)
             is SpeechEvent.Failed -> fail(last.error.toFailureReason(), duringAssistance = false, code = "SPEECH_${last.error}")
-            else -> fail(FailureReason.ENGINE_TIMEOUT, duringAssistance = false, code = "SPEECH_TIMEOUT")
+            else -> fail(FailureReason.ENGINE_FAILED, duringAssistance = false, code = "SPEECH_EMPTY")
         }
     }
 
@@ -316,14 +359,19 @@ class HelpSessionController(
         confirmedConditions = null
         move(HelpSessionState.Understanding)
         diagnostics.event("interpret.started", "answeringField" to request.answeringField, "followUp" to (request.currentInterpretation != null))
+        diagnostics.rawText("interpret.input", "text" to request.userText, "answeringField" to request.answeringField)
         launchWork {
             val startedAt = diagnostics.now()
             val result = withTimeoutOrNull(timing.assistantTimeoutMillis) { interpreter.interpret(request) }
                 ?: EngineResult.Failure(EngineError.TIMEOUT)
             currentCoroutineContext().ensureActive()
+            val parsed = (result as? EngineResult.Success)?.value
             diagnostics.event("interpret.finished", "result" to if (result is EngineResult.Failure) "FAILURE_${result.error}" else "SUCCESS",
                 "durationMs" to diagnostics.now() - startedAt,
-                "unresolvedCount" to (result as? EngineResult.Success)?.value?.unresolved?.size)
+                "unresolvedCount" to parsed?.unresolved?.size,
+                "travelDateSet" to parsed?.let { it.conditions.travelDate != null },
+                "departureAfterSet" to parsed?.let { it.conditions.departureAfter != null })
+            parsed?.let { diagnostics.rawText("interpret.result", *it.rawFields()) }
             when (result) {
                 is EngineResult.Failure -> fail(result.error.toFailureReason(), duringAssistance = false, code = "INTERPRET_${result.error}")
                 is EngineResult.Success -> {
@@ -700,7 +748,8 @@ class HelpSessionController(
         val previous = _state.value
         _state.value = next
         diagnostics.event("state", "state" to next.diagnosticName(), "mode" to (next as? HelpSessionState.Assisting)?.mode,
-            "repeated" to (previous == next))
+            "field" to (next as? HelpSessionState.Question)?.question?.field, "repeated" to (previous == next))
+        requestStageText(next)?.let { diagnostics.rawText("display", "state" to next.diagnosticName(), "text" to it) }
         when (next) {
             is HelpSessionState.Completed -> diagnostics.end("COMPLETED", code)
             HelpSessionState.Stopped -> diagnostics.end("STOPPED", code)
@@ -741,6 +790,30 @@ class HelpSessionController(
     }
 
     private fun Any.diagnosticName(): String = this::class.simpleName ?: "Unknown"
+
+    /** 원문 기록용: 요청 단계 패널에 보인 문구. 화면 관찰에서 만든 안내·실패 문구는 넣지 않는다. */
+    private fun requestStageText(state: HelpSessionState): String? = when (state) {
+        is HelpSessionState.ConfirmGoal -> state.summary.summary
+        is HelpSessionState.Question -> listOfNotNull(
+            state.question.question,
+            state.question.note,
+            state.question.options.joinToString(" / ") { it.label }.ifEmpty { null },
+        ).joinToString(" | ")
+        is HelpSessionState.ConfirmPlan -> state.plan.rows.joinToString(" | ") { "${it.label}=${it.value}" }
+        else -> null
+    }
+
+    /** 원문 기록용: 엔진이 돌려준 조건 전체. 미언급(null)도 구분되도록 키를 모두 남긴다. */
+    private fun TripInterpretation.rawFields(): Array<Pair<String, Any?>> = with(conditions) {
+        arrayOf(
+            "departureStation" to (departureStation ?: "null"), "arrivalStation" to (arrivalStation ?: "null"),
+            "travelDate" to (travelDate ?: "null"), "departureAfter" to (departureAfter ?: "null"),
+            "passengers" to (passengers ?: "null"), "trainType" to (trainType ?: "null"),
+            "trainNumber" to (trainNumber ?: "null"), "cabinClass" to (cabinClass ?: "null"),
+            "seatPosition" to (seatPosition ?: "null"), "seatDirection" to (seatDirection ?: "null"),
+            "unresolved" to unresolved,
+        )
+    }
 
     private fun RuleDecision.diagnosticCode(): String? = when (this) {
         is RuleDecision.Unsupported -> code

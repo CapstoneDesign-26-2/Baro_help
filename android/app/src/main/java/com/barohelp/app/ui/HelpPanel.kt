@@ -355,10 +355,14 @@ private fun ListeningContent(state: HelpSessionState.Listening, session: HelpSes
             .padding(top = 8.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ListeningIndicator()
+        if (!state.isPreparing && !state.isFinishing) ListeningIndicator()
         Spacer(Modifier.height(22.dp))
         Text(
-            stringResource(if (state.isFinishing) R.string.speech_processing else R.string.listening_title),
+            stringResource(when {
+                state.isPreparing -> R.string.speech_preparing
+                state.isFinishing -> R.string.speech_processing
+                else -> R.string.listening_title
+            }),
             fontSize = 24.sp,
             lineHeight = 32.sp,
             fontWeight = FontWeight.Bold,
@@ -376,7 +380,7 @@ private fun ListeningContent(state: HelpSessionState.Listening, session: HelpSes
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
-        if (!state.isFinishing) {
+        if (!state.isPreparing && !state.isFinishing) {
             FilledAction(stringResource(R.string.finish_speaking), session::finishVoice)
         }
         OutlineAction(stringResource(R.string.cancel), session::cancelVoice, Modifier.padding(top = 10.dp))

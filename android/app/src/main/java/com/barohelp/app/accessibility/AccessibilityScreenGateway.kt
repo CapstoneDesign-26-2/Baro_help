@@ -100,6 +100,11 @@ class AccessibilityScreenGateway(
         diagnostics?.event("service.unbind")
     }
 
+    /** 접근성 서비스가 연결된 경우 OS 설정에서도 서비스를 끈다. */
+    fun disableService() {
+        service?.disableSelf()
+    }
+
     // shortcut: 메인 스레드 동기 호출이고 노드마다 refresh로 IPC가 생긴다. 큰 화면·느린 앱에서는 B와 중단이 늦을 수 있어 외부 앱 연결 전에 측정한다.
     override fun refresh() {
         val startedAt = SystemClock.uptimeMillis()

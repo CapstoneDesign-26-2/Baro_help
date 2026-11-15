@@ -4,6 +4,10 @@ import com.barohelp.app.accessibility.*
 import com.barohelp.app.engine.*
 import com.barohelp.app.session.*
 
+/** 코레일톡이 화면에 표시하는 역명 중 실기기에서 확인한 동일 역 표기. */
+internal fun stationMatches(wanted: String?, displayed: String): Boolean =
+    displayed == wanted || (wanted == "울산" && displayed == "울산(통도사)")
+
 /** 관찰한 코레일톡 정상 화면만 처리한다. 좌표 상수와 AI 화면 판단은 사용하지 않는다. */
 class KorailFlowRules(
     private val diagnostic: (String) -> Unit = {},
@@ -153,7 +157,8 @@ class KorailFlowRules(
         for ((prefix, wanted) in listOf("출발역" to c.departureStation, "도착역" to c.arrivalStation)) {
             val actual = node(o) { it.label().startsWith("$prefix ") && it.label().endsWith(" 선택됨") }
                 ?: return missing("$prefix 버튼을 확인할 수 없어요.", "TARGET_MISSING")
-            if (actual.label() != "$prefix $wanted 선택됨") return step(actual, "$prefix 선택", { n -> n.hasText("$prefix 선택") })
+            val selectedName = actual.label().removePrefix("$prefix ").removeSuffix(" 선택됨")
+            if (!stationMatches(wanted, selectedName)) return step(actual, "$prefix 선택", { n -> n.hasText("$prefix 선택") })
         }
         val date = node(o) { it.label().startsWith("가는날,") }
         if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
@@ -171,9 +176,12 @@ class KorailFlowRules(
     }
 
     private fun station(wanted: String, prefix: String, o: ScreenObservation): RuleDecision {
-        fun stationItem(n: ObservedNode) = !n.editable && (n.label().trim() == wanted || n.label() == "$wanted 가까운 역")
+        fun stationItem(n: ObservedNode) = !n.editable && stationMatches(wanted, n.label().trim().removeSuffix(" 가까운 역"))
         val found = node(o, ::stationItem)
-        if (found != null) return step(found, "$wanted 역 선택", { n -> labels(n).any { it == "$prefix $wanted 선택됨" } })
+        if (found != null) return step(found, "$wanted 역 선택", { n -> labels(n).any { label ->
+            label.startsWith("$prefix ") && label.endsWith(" 선택됨") &&
+                stationMatches(wanted, label.removePrefix("$prefix ").removeSuffix(" 선택됨"))
+        } })
         val input = o.nodes.filter { it.editable && it.enabled }.distinctBy { it.bounds }.singleOrNull()
             ?: return missing("역 검색 입력란을 확인할 수 없어요.", "TARGET_MISSING")
         return step(input, "$wanted 역 검색", { n -> node(n, ::stationItem) != null }, ScreenAction.SetText(wanted))

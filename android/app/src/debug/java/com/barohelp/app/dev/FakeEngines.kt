@@ -41,11 +41,13 @@ class FakeSpeechRecognitionEngine(
                 return@flow
             }
             if (current == DevScenario.TIMEOUT) awaitCancellation()
+            emit(SpeechEvent.Ready)
             val words = FIXED_SENTENCE.split(' ')
             for (index in words.indices) {
                 if (withTimeoutOrNull(WORD_DELAY_MILLIS) { finished.await() } != null) break
                 emit(SpeechEvent.Partial(words.take(index + 1).joinToString(" ")))
             }
+            emit(SpeechEvent.Processing)
             emit(SpeechEvent.Final(FIXED_SENTENCE))
         }
 

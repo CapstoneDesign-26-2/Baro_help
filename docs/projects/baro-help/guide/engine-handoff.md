@@ -18,7 +18,9 @@
 | `ocrTiming` | 담당 실측에 맞춘 `OcrTiming` | 캡처·인식 대기 상한, 결과 유효 기간, 캡처 간격을 게이트웨이에 전달 |
 | `engineKind` | 실제 구현 연결 시 기본값 `REAL` 유지 | 진단 기록의 엔진 구분. debug 대체 구성은 `FAKE`, release 미연결은 `NOT_AVAILABLE` |
 
-Debug의 STT는 앱 내부 모델 파일이 있으면 Whisper를 사용하고, 파일이 없으면 대체 구현을 사용한다. Debug OCR은 ML Kit(`MlKitOcrEngine`)을 사용하며 개발 시나리오(성공/지연/실패 등)는 OCR에 적용되지 않는다. 요청 해석과 TTS는 대체 엔진이고 release는 NOT_AVAILABLE 구현이다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. Debug에서 Whisper를 선택한 경우에만 `speechRequiresMicrophone=true`다. 준비 절차는 [OCR·음성 연결 안내](ocr-speech-integration.md#whisper-음성-인식-개발-빌드)를 따른다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+현재 debug는 OCR이 ML Kit(`MlKitOcrEngine`, 2026-11-09 연결), 요청 해석이 Gemma(`GemmaTripInterpreter`, 2026-11-09 연결. 기기에 모델 파일이 없으면 대체 엔진)이며 TTS가 기기 기본 TTS(`AndroidSpeechOutputEngine`, 2026-11-12 연결)이고 STT는 앱 내부 ggml-base.bin이 있으면 Whisper를, 없으면 대체 엔진을 사용한다. debug 개발 시나리오(성공/지연/실패 등)는 실제 요청 해석에도 적용되지 않는다. release는 NOT_AVAILABLE 구현이다. debug 개발 시나리오(성공/지연/실패 등)는 OCR·TTS에는 적용되지 않는다. 코레일톡 도움은 해당 앱 위 B 버튼에서 시작한다. debug의 본 앱 시작 화면 경로는 자체 테스트 화면을 여는 개발 경로다. Whisper 모델이 있는 debug에서만 `speechRequiresMicrophone=true`다. Whisper 준비 절차는 [OCR·음성 연결 안내](ocr-speech-integration.md#whisper-음성-인식-개발-빌드)를 따른다. debug는 자체 테스트 화면과 코레일톡, release는 코레일톡을 허용한다. 개발 화면을 쓰던 것과 실제 코레일톡 지원/실측을 구분한다.
+
+코레일톡 역 선택·조회 결과 카드에서 앱 규칙은 실기기에서 확인한 `울산` 요청과 `울산(통도사)` 표시만 같은 역으로 대조한다. `북울산`은 다른 역이다. 이 표기 대조는 AI 해석값이나 접근성·OCR 원본을 수정하지 않는다. 수정 APK의 실기기 로그에서 결과 카드 통과와 열차·좌석 단계 진입을 확인했다. 실제 ML Kit 원문과 예약 완료 판정은 미확인이다.
 
 실제 구현을 연결할 때 담당 구현을 위 네 필드에 지정하고, 필요한 Gradle 의존성·모델/사전 파일·준비 조건을 함께 반영한다. 규칙을 엔진 안으로 옮기거나 입력/출력 자료형을 새로 만드는 작업은 필요하지 않다. 계약 문제가 있으면 필드와 이유를 짚어 변경 요청한다.
 
@@ -37,7 +39,7 @@ Debug의 STT는 앱 내부 모델 파일이 있으면 Whisper를 사용하고, �
 
 ## OCR 이미지와 좌표
 
-API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱의 기존 minSdk 23과 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
+API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다. API 30~33은 우리 창을 잠시 숨긴 뒤 디스플레이 캡처에서 허용 대상 창 영역만 자르는 경로를 작성했다. API 30 미만의 OCR 캡처는 미지원이며 앱 minSdk 24와 구분한다. API 30~33 경로는 아직 실기기 미검증이다. [Android 공식 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback))
 
 앱은 이미지를 호출 완료/취소 반환까지 유지한 뒤 해제한다. 결과의 frameId, 이미지 범위, 창 ID·패키지·기하·관찰 버전과 비율을 검사해 실제 화면 좌표 사본을 만든다. OCR 좌표 클릭 직전에는 다시 캡처한 픽셀 지문까지 대조한다. 접근성 글자가 그대로인 목록 스크롤도 지문 변화로 버전을 갱신한다. 원본 화면·픽셀·인식 원문은 로그/파일로 내보내지 않는다. 오래된/잘못된 결과는 클릭에 쓰지 않는다.
 
@@ -47,7 +49,7 @@ API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다.
 
 담당자는 구현 클래스·필요 의존성/자산·지원 OS·설치/네트워크 조건·입출력 예시·실패/취소 동작·측정 기기/지연을 전달한다. 앱 담당은 두 빌드의 구성을 교체하고 [검증 지침](../verification/verification.md)의 Unit → Integration → 실기기 순으로 확인한다.
 
-현재 해석 8초/음성 인식 30초의 기본 시간 제한은 실제 엔진의 로딩/추론 성능 기준이 아니다. 실측 후 구성에서 조정한다. TTS 성공은 발화 완료, 취소는 실제 중단이며 단순 요청 수락을 성공으로 반환하지 않는다.
+기본 해석 8초/음성 인식 30초 제한은 실제 엔진의 성능 기준이 아니다. 2026-11-09 갤탭(SM-X520)에서 GPU 로딩 완료 뒤 해석이 정확히 8초에 중단돼, debug에서 모델 파일이 있을 때만 해석 제한을 20초로 임시 조정했다. 첫 출력·완료·취소의 소요 시간만 logcat에 기록해 다음 사용자 검증에서 적절한 제한을 판단한다. 모델이 없거나 release인 구성의 기본값은 8초다. TTS 성공은 발화 완료, 취소는 실제 중단이며 단순 요청 수락을 성공으로 반환하지 않는다.
 
 현재 확인한 것과 남은 것은 검증 지침의 2026-11-06 기록을 따른다. 합성 OCR의 규칙 테스트와 실제 화면의 수동 관찰, 앱 접근성/캡처 확인을 실제 ML Kit 인식·전체 자동 예약 성공으로 합쳐 기록하지 않는다. 실제 엔진 연결 후에는 S23·휴대전화 화면, 마이크 권한 허용/거부, 실제 발화 중단, 다양한 열차/객실/승객·호차를 다시 검증한다.
 
@@ -71,3 +73,20 @@ API 34 이상은 접근성의 창 캡처로 우리 오버레이를 제외한다.
 ## 2026-11-08 진단 기록
 
 debug 빌드는 OCR 호출마다 `ocr.started`/`ocr.finished`(frameId·결과 코드·소요 시간·줄 수)와 캡처 요청/성공/실패 원인을 앱 내부 파일에 남긴다. 인식 글자·이미지는 기록하지 않는다. 엔진 입출력 계약은 바뀌지 않았으며, 담당 실측 때 지연·실패 분포를 이 기록으로 함께 볼 수 있다. [진단 안내](diagnostics.md)를 따른다.
+
+2026-11-10부터 debug 구성은 `GemmaTripInterpreter`를 `TracingTripInterpreter`로 감싸 모델 백엔드·출력 글자 수(`interpret.model`)를 남기고, adb로 원문 기록을 켠 동안에는 모델 출력 전문도 남긴다. 엔진 코드·결과는 바꾸지 않으며 공개 속성 `lastRawOutput`·`backendName`만 읽는다. AI 담당이 두 속성의 이름이나 의미를 바꾸면 debug 구성도 함께 고쳐야 하므로 PR에 적어 준다.
+
+
+## STT 단계와 제한시간 인계 (2026-11-15)
+
+SpeechEvent.Preparing은 마이크 입력 가능 상태가 아니다. Ready 이후에만 실제로 말하도록 안내하고 종료 명령을 받는다. Processing은 녹음 종료 뒤 모델 로딩/추론 구간이며 계속 취소할 수 있다. Preparing/Ready/Processing은 최종 결과가 아니므로 소비부가 여기서 수집을 끝내면 안 된다.
+
+준비·녹음·추론에는 SessionTiming의 별도 30초 기본 예산을 적용한다. 준비는 이전 JNI 계산 및 TTS 정리를 포함한다. 취소해도 계산을 즉시 중단하지 못하는 경우 다음 요청은 준비 표시로 기다린다. 세션/UI/실제 Whisper/fake를 함께 변경했으므로 계약·세션 변경으로 리뷰한다. Release 연결은 추가하지 않았다.
+
+실기기 확인 순서:
+1. '듣고 있어요'가 나온 뒤 27~29초 발화하고 '다 말했어요'를 눌러 추론 단계에 독립 예산이 있는지 확인한다.
+2. 추론 중 취소하고 즉시 음성 입력을 재시작한다. 이전 계산이 남아 있으면 준비 문구를 표시하고 종료 버튼은 없어야 한다.
+3. 실제 듣기 표시로 전환된 뒤 새 문장을 말하고 종료해 새 확정문만 전달되는지 확인한다. 준비 중 취소도 별도로 확인한다.
+4. speech.phase의 PREPARING/RECORDING/PROCESSING과 speech.finished의 코드·시간으로 구간을 대조한다. 음성/모델 원문 수집은 켜지 않는다.
+
+실기기 타이밍 재현은 debug의 voice-start/voice-finish/voice-cancel-restart 명령을 쓸 수 있다. 준비 중 종료는 IGNORED다. 잠금 해제·패널 표시·실제 사용자 발화가 필요하며 명령/주의점은 [진단 안내](diagnostics.md)의 STT 수명주기 재현 항목을 따른다.

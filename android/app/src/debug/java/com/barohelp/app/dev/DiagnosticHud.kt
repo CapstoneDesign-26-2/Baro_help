@@ -9,7 +9,14 @@ import java.util.Locale
  * 재시도 i/N에서 N은 최초 읽기를 뺀 추가 재시도 상한이다(SessionTiming.screenReadRetryCount).
  */
 object DiagnosticHud {
-    fun format(snapshot: DiagnosticSnapshot, now: Long, logFailed: Boolean = false, engineKind: String? = null): String? {
+    /** [rawText]가 참이면 요청·모델 원문을 기록 중임을 세션 여부와 관계없이 항상 표시한다. */
+    fun format(
+        snapshot: DiagnosticSnapshot,
+        now: Long,
+        logFailed: Boolean = false,
+        engineKind: String? = null,
+        rawText: Boolean = false,
+    ): String? {
         val lines = mutableListOf<String>()
         if (snapshot.active) {
             val progress = mutableListOf<String>()
@@ -33,6 +40,7 @@ object DiagnosticHud {
             lines += "직전 종료 ${end.outcome} · ${end.reasonCode ?: "-"} · ${end.stepId ?: end.phase.name}$retry"
         }
         if (logFailed) lines += "로그 기록 실패"
+        if (rawText) lines += "원문 기록 중"
         return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 

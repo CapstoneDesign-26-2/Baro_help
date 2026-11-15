@@ -27,26 +27,33 @@ class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitio
     override fun start(): SpeechRecognition = object : SpeechRecognition {
         private val finished = AtomicBoolean()
         private val collected = AtomicBoolean()
+        private val recording = AtomicBoolean()
 
         override val events = flow {
             if (!collected.compareAndSet(false, true)) {
                 emit(SpeechEvent.Failed(EngineError.NOT_AVAILABLE))
                 return@flow
             }
-            val result = active.withLock { recognize(finished) }
+            emit(SpeechEvent.Preparing)
+            val result = active.withLock { recognize(finished, recording) { emit(it) } }
             emit(result)
         }.flowOn(Dispatchers.IO)
 
         override fun finishSpeaking() {
-            finished.set(true)
+            if (recording.get()) finished.set(true)
         }
     }
 
-    private suspend fun recognize(finished: AtomicBoolean): SpeechEvent = try {
+    private suspend fun recognize(
+        finished: AtomicBoolean,
+        recording: AtomicBoolean,
+        event: suspend (SpeechEvent) -> Unit,
+    ): SpeechEvent = try {
         if (!model.isFile || !model.canRead() || !WhisperNative.available) {
             SpeechEvent.Failed(EngineError.NOT_AVAILABLE)
         } else {
-            val samples = record(finished)
+            val samples = record(finished, recording) { event(SpeechEvent.Ready) }
+            event(SpeechEvent.Processing)
             currentCoroutineContext().ensureActive()
             val text = if (samples.isEmpty() || samples.all { it == 0f }) null
             else WhisperNative.transcribe(model.absolutePath, samples)?.decodeToString()?.trim()
@@ -63,7 +70,11 @@ class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitio
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun record(finished: AtomicBoolean): FloatArray {
+    private suspend fun record(
+        finished: AtomicBoolean,
+        recording: AtomicBoolean,
+        onReady: suspend () -> Unit,
+    ): FloatArray {
         val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0)
         val samples = FloatArray(RATE * 30)
@@ -79,9 +90,10 @@ class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitio
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED)
             currentCoroutineContext().ensureActive()
-            if (finished.get()) return FloatArray(0)
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            recording.set(true)
+            onReady()
             while (!finished.get() && size < samples.size) {
                 currentCoroutineContext().ensureActive()
                 val read = recorder.read(chunk, 0, minOf(chunk.size, samples.size - size), AudioRecord.READ_NON_BLOCKING)
@@ -90,6 +102,7 @@ class WhisperSpeechRecognitionEngine(private val model: File) : SpeechRecognitio
                 for (index in 0 until read) samples[size++] = chunk[index] / 32768f
             }
         } finally {
+            recording.set(false)
             try {
                 if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
             } finally {
