@@ -20,6 +20,7 @@ fun interface HelpFlowRules {
     /** 화면이 바뀌어 버리지 않은 마지막 판단(실행 단계 제외)의 진행 변경을 확정한다. */
     fun commit() = Unit
 
+
     /** 진단용 화면 종류 코드. 상태를 바꾸지 않으며 화면 원문을 담지 않는다. */
     fun screenKind(observation: ScreenObservation): String = "unknown"
 }
@@ -30,6 +31,12 @@ sealed interface RuleDecision {
     /** [reason]은 사용자 안내, [code]는 진단 기록용 고정 코드다. */
     data class Unsupported(val reason: String, val code: String = "UNSUPPORTED") : RuleDecision
     data class Unrecognized(val reason: String, val code: String = "UNRECOGNIZED") : RuleDecision
+    /** 조작 없이 원래 흐름으로 돌아오도록 안내하고 사용자의 다시 확인을 기다린다. */
+    data class Recover(
+        val reason: RecoveryReason, val code: String,
+        val backExpected: ExpectedChange? = null,
+        val backTarget: ((ScreenObservation) -> TargetRef?)? = null,
+    ) : RuleDecision
     data class Reconfirm(val question: ConditionQuestion) : RuleDecision
     data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
 }

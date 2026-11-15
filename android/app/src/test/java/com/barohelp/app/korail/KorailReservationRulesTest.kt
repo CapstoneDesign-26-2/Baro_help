@@ -46,9 +46,18 @@ class KorailReservationRulesTest {
         assertTrue(rules.step(c, seatMap(true)) is RuleDecision.Unsupported)
     }
     @Test fun `요청 밖 좌석 유형이나 승객 수를 버리고 예매하지 않는다`() {
-        assertTrue(primed().step(c.copy(seatPosition = SeatPosition.WINDOW), seatMap(true)) is RuleDecision.Unsupported)
-        assertTrue(primed().step(c, seatMap(true, total = 2)) is RuleDecision.Unsupported)
-        assertTrue(KorailFlowRules(nowMillis = { now }).step(c, seatMap(false)) is RuleDecision.Unsupported)
+        assertEquals(RecoveryReason.OFF_PATH, (primed().step(c.copy(seatPosition = SeatPosition.WINDOW), seatMap(true)) as RuleDecision.Recover).reason)
+        assertTrue(primed().step(c, seatMap(true, total = 2)) is RuleDecision.Recover)
+        assertTrue(KorailFlowRules(nowMillis = { now }).step(c, seatMap(false)) is RuleDecision.Recover)
+    }
+
+    @Test fun `예매 실행 뒤 조회 폼이나 모르는 화면으로 돌아가도 다시 조회하지 않는다`() {
+        for (o in listOf(screen("모르는 팝업"), screen("출발역 서울 선택됨", "좌석, 일반 좌석, 버튼", "열차 조회"))) {
+            val rules = primed()
+            val booking = (rules.nextStep(c, seatMap(true)) as RuleDecision.Next).step
+            booking.onExecuted!!.invoke()
+            assertEquals("BOOKING_RESULT_UNKNOWN", (rules.nextStep(c, o) as RuleDecision.Unsupported).code)
+        }
     }
     @Test fun `선택 불가 좌석을 제외하고 위치와 방향에 맞는 좌석만 안내한다`() {
         val o = seatMap(false).let { it.copy(nodes = it.nodes +
@@ -81,7 +90,7 @@ class KorailReservationRulesTest {
         val result = screen("출발 빠른 순", "가는날", "2026년 11월 20일 (금) 00:00시 이후").copy(ocr = ScreenOcr(42, lines))
         assertTrue(r.nextStep(c, result) is RuleDecision.Next)
         val panel = checked(screen("KTX 001", "일반실", "좌석 선택", "바로 예매"), "일반실")
-        assertEquals("TRAIN_CONTEXT_MISSING", (r.nextStep(c, panel) as RuleDecision.Unsupported).code)
+        assertEquals("TRAIN_CONTEXT_MISSING", (r.nextStep(c, panel) as RuleDecision.Recover).code)
     }
     private fun primed(): KorailFlowRules {
         val r = KorailFlowRules(nowMillis = { now })

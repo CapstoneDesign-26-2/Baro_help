@@ -47,6 +47,19 @@
 
 앱 ID/namespace는 `com.barohelp.app`이다. `AppComponents`의 네 엔진과 앱 규칙을 `AppContainer`에 수동 주입한다. debug는 자체 테스트 화면/코레일톡을, release는 코레일톡을 허용하되 실제 엔진은 NOT_AVAILABLE다. 실제 마이크를 쓰는 구성만 `speechRequiresMicrophone=true`다. 요청 해석과 기본값 사본은 세션/정책, 정상 화면 판단은 `rules` 소유다. 코레일톡 종료 지점은 예약 완료 팝업이며 결제 버튼을 누르지 않는다. 담당자 연결과 시간/OS 제한은 `guide/engine-handoff.md`를 따른다. 자체 테스트 화면의 날짜/승객/열차/좌석 검증 한계는 유지된다. OCR 원본은 입력 이미지 좌표, 검증 사본은 창의 실제 화면 좌표다. SDK 경로·IDE·캐시·APK는 Git 제외다.
 
+## 코레일톡 이탈 처리 (2026-11-13 작업본)
+
+- `KorailFlowRules.selectedOptions`/`options`: 모든 탭에 남는 '선택된 옵션'과 적용 버튼 사이 요약을 읽어 현재 네 조건을 대조한다. 전부 맞으면 탭 재방문에도 '선택 완료'를 안내하고, 다르면 해당 항목만 수정한다. 요약 미확인은 기존 항목 검사, 토글과 충돌은 재관찰로 처리하며 과거 방문 맥락은 추가하지 않는다.
+
+- 복구 안내 보완: `recoveryCanGoBack`에 해당하는 복구 카드에는 `OverlayViews.CardContent.recoveryBackAction`의 실제 뒤로 가기 버튼을 표시한다. 서비스는 `HelpSessionController.goBackForRecovery`에 명령을 전달하며, 세션은 고정 대상과 관찰 버전을 확인해 알려진 닫기 대상 또는 `ScreenGateway.goBack` 1회를 실행하고 새 화면을 판단한다. `AccessibilityScreenGateway.goBack`은 최신 허용 창을 확인한 뒤 OS BACK을 보낸다. 날짜 복구의 `RuleDecision.Recover.backExpected`는 중간 결과에서 수정 폼으로 재진입하지 않고 날짜가 보이는 홈까지 단계별 복귀를 유지한다. `KorailFlowRules.recoveryBackTarget`은 관찰한 조회 수정 취소 확인창에만 적용한다.
+
+- 2026-11-15 사용자 피드백으로 중복 날짜 확인을 제거했다. 첫 확인과 최종 조건 확인에 날짜를 표시하며, 최종 확인 뒤 바로 모드를 선택한다. `HelpPanel`은 코레일톡을 실행하고 `chooseMode(requestedPackage)`는 그 패키지를 기다려 시작한다. 일반 요청에서 개발용 모형을 자동 실행하지 않는다. 실행 시 날짜 유효성 재검사는 유지한다.
+
+- `KorailFlowRules.offPathDecision`: 예매 전 열차/좌석/인원/정렬의 알려진 불일치를 `RuleDecision.Recover(OFF_PATH)`로 모은다. 사용자가 뒤로 가기로 조회 화면에 돌아와 다시 확인한다. 미지의 화면은 추측해 자동 조작하지 않는다. 예매 실행 후 완료/로그인/기존 확인 안내 이외 화면은 `BOOKING_RESULT_UNKNOWN`으로 멈춘다. 새 조회는 `Progress`를 새로 만들어 이전 열차·좌석 탐색 맥락을 버린다.
+- `HelpSessionController.assist`: `Recover`에서 미확정 안내를 폐기하고 사용자 선택을 기다린다. `SessionTiming.userActionWaitMillis`(기본 120초)는 직접 로그인 대기를 제한하며 앱 왕복으로 초기화하지 않는다. 사용자 처리 완료는 고정 대상 패키지에서만 인정한다.
+- `RecoveryReason.SCREEN_UNKNOWN`·`OFF_PATH`·`USER_WAIT_TIMEOUT`: 기존 공용 제목/본문 함수로 패널·오버레이·음성을 함께 표시한다. 미분류 화면 재읽기 15초와 화면 변화 대기는 유지하되 만료 안내를 구분한다. 검증 범위는 [조사 보고서](../../../reports/2026-11-13.md)를 따른다.
+- `KorailFlowRules.form`: 날짜 항목이 없는 조회 조건 수정 폼은 `DATE_UNVERIFIED`/`FORM_DATE_MISSING`으로 조회를 막고 날짜가 보이는 홈으로 직접 복귀하도록 안내한다. 실제 이전 날짜 재조회 관찰에 근거한다.
+
 ## 개발 하네스
 
 | 기능 | 경로·심볼 |

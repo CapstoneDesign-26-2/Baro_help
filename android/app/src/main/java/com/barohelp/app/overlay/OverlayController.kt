@@ -23,6 +23,7 @@ import com.barohelp.app.session.HelpSessionState.Assisting
 import com.barohelp.app.session.recoveryAction
 import com.barohelp.app.session.recoveryBody
 import com.barohelp.app.session.recoveryTitle
+import com.barohelp.app.session.recoveryCanGoBack
 import com.barohelp.app.ui.failureMessage
 import kotlin.math.abs
 
@@ -37,6 +38,7 @@ class OverlayController(
     private val onResultConfirmed: () -> Unit,
     /** 복구 대기의 다시 확인·계속하기. 조작이 아니라 세션에 다시 판단을 요청한다. */
     private val onResumeTapped: () -> Unit = {},
+    private val onRecoveryBackTapped: () -> Unit = {},
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -197,6 +199,7 @@ class OverlayController(
             body = recoveryBody(state),
             trailingAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
             bottomAction = CardAction(recoveryAction(state.reason), onResumeTapped),
+            recoveryBackAction = if (recoveryCanGoBack(state.reason)) CardAction("뒤로 가기", onRecoveryBackTapped) else null,
         )
         is HelpSessionState.WaitingForTarget -> CardContent(
             label = context.getString(

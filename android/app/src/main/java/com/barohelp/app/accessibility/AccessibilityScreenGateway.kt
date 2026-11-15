@@ -155,6 +155,14 @@ class AccessibilityScreenGateway(
     override fun tap(target: TargetRef, observationVersion: Long): TapResult =
         if (target.ocrFrameId == null) performDirect(ScreenAction.Click, target, observationVersion) else TapResult.FAILED
 
+    override fun goBack(observationVersion: Long): TapResult {
+        refresh()
+        val base = _observation.value?.takeIf { it.version == observationVersion } ?: return TapResult.SCREEN_CHANGED
+        val root = activeTargetRoot() ?: return TapResult.SCREEN_CHANGED
+        if (root.windowId != base.windowId || root.packageName?.toString() != base.packageName) return TapResult.SCREEN_CHANGED
+        return if (service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) == true) TapResult.SENT else TapResult.FAILED
+    }
+
     override suspend fun perform(action: ScreenAction, target: TargetRef, observationVersion: Long): TapResult {
         val base = _observation.value?.takeIf { it.version == observationVersion } ?: return actionGateway("STALE_BEFORE_ACTION", TapResult.SCREEN_CHANGED)
         if (target.ocrFrameId != null || action is ScreenAction.Scroll) {

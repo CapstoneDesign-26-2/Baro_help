@@ -846,6 +846,151 @@ class HelpSessionControllerTest {
         }
     }
 
+    @Test fun `로그인 대기는 다른 앱 왕복 뒤에도 남은 시간만 기다리고 직접 재개 전에는 조작하지 않는다`() = runTest {
+        val screen = FakeScreen(observation("로그인"))
+        val rules = HelpFlowRules { _, o ->
+            if (o.hasText("완료")) RuleDecision.Finished("예약 완료")
+            else RuleDecision.UserAction("직접 로그인", "직접 처리", ExpectedChange("완료"))
+        }
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(userActionWaitMillis = 900))
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        advanceTimeBy(400)
+        screen.gap.value = ScreenGap.OTHER_APP; screen.show(null); runCurrent()
+        advanceTimeBy(300)
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("로그인")); runCurrent()
+        advanceTimeBy(201); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.USER_WAIT_TIMEOUT), session.state.value)
+        screen.show(observation("완료")); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.Recovering)
+        session.resumeRecovery(); runCurrent()
+        assertEquals(HelpSessionState.Completed("예약 완료"), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test fun `미분류 화면은 전환 안내 대신 화면 확인 실패 안내로 대기한다`() = runTest {
+        val screen = FakeScreen(observation("팝업"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unrecognized("미분류", "SCREEN_UNKNOWN") })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        advanceTimeBy(timing.transitionWaitMillis + 1); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.SCREEN_UNKNOWN), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+        session.stop()
+    }
+
+    @Test fun `조건 이탈은 실패로 끝내지 않고 다시 확인한 화면을 판단한다`() = runTest {
+        val screen = FakeScreen(observation("다른 열차"))
+        val rules = HelpFlowRules { _, o -> if (o.hasText("조회")) RuleDecision.Finished("재개")
+            else RuleDecision.Recover(RecoveryReason.OFF_PATH, "TRAIN_MISMATCH") }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.OFF_PATH), session.state.value)
+        screen.show(observation("조회")); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.Recovering)
+        session.resumeRecovery(); runCurrent()
+        assertEquals(HelpSessionState.Completed("재개"), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test fun finalConfirmationGoesDirectlyToModeSelection() = runTest {
+        val session = controller()
+        session.begin(); session.submitText("synthetic"); runCurrent(); session.confirmGoal(true)
+        session.confirmPlan(true)
+        assertEquals(HelpSessionState.ChooseMode, session.state.value)
+    }
+
+    @Test fun expiredDateIsRecheckedAtModeSelection() = runTest {
+        var now = NOW
+        val session = controller(clock = { now })
+        session.begin(); session.submitText("synthetic"); runCurrent(); session.confirmGoal(true)
+        session.confirmPlan(true)
+        now += 2 * 86_400_000L
+        session.chooseMode(HelpMode.GUIDE)
+        assertEquals("travelDate", (session.state.value as HelpSessionState.Question).question.field)
+    }
+
+    @Test fun explicitTargetIgnoresStaleOwnScreenUntilRequestedAppArrives() = runTest {
+        val screen = FakeScreen(observation("old panel").copy(packageName = "own.app"))
+        var evaluatedPackage: String? = null
+        val session = ready(screen = screen, rules = HelpFlowRules { _, o ->
+            evaluatedPackage = o.packageName
+            RuleDecision.Finished("done")
+        })
+        session.chooseMode(HelpMode.GUIDE, requestedPackage = "requested.app"); runCurrent()
+        assertNull(evaluatedPackage)
+        screen.show(observation("new form").copy(packageName = "requested.app")); runCurrent()
+        assertEquals("requested.app", evaluatedPackage)
+        assertEquals(HelpSessionState.Completed("done"), session.state.value)
+    }
+
+    @Test fun `복구 뒤로 가기는 명시적으로 누를 때만 보내고 같은 화면에 재전송하지 않는다`() = runTest {
+        val screen = FakeScreen(observation("팝업"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, o ->
+            if (o.hasText("홈")) RuleDecision.Finished("복귀") else RuleDecision.Recover(RecoveryReason.OFF_PATH, "TRAIN_MISMATCH") })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        assertEquals(0, screen.backCount)
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        session.goBackForRecovery(); runCurrent()
+        advanceTimeBy(timing.progressTimeoutMillis + 1); runCurrent()
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        session.resumeRecovery(); runCurrent()
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        screen.show(observation("홈")); session.resumeRecovery(); runCurrent()
+        assertEquals(HelpSessionState.Completed("복귀"), session.state.value)
+    }
+
+    @Test fun `날짜 복구는 중간 결과에서 수정 폼으로 되돌아가지 않고 명시한 홈까지 한 단계씩 안내한다`() = runTest {
+        val screen = FakeScreen(observation("수정 폼", "대전"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, o ->
+            if (o.hasText("홈")) RuleDecision.Finished("복귀")
+            else RuleDecision.Recover(RecoveryReason.DATE_UNVERIFIED, "FORM_DATE_MISSING", ExpectedChange("홈"),
+                { n -> TargetRef("대전").takeIf { n.findUnique(it) != null } }) })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.show(observation("다른 앱").copy(packageName = "other"))
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(0, screen.backCount)
+        screen.show(observation("수정 폼", "대전"))
+        screen.onPerform = { screen.show(observation("중간 결과")) }
+        screen.onBack = { screen.show(observation("홈")) }
+        session.goBackForRecovery(); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.Recovering)
+        assertEquals(0, screen.backCount)
+        assertEquals(1, screen.commands.size)
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        assertEquals(HelpSessionState.Completed("복귀"), session.state.value)
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+    }
+
+    @Test fun `조작 결과 미확인과 로그인 대기 만료에서는 복구 뒤로 가기를 제공하지 않는다`() = runTest {
+        for (reason in listOf(RecoveryReason.ACTION_UNCERTAIN, RecoveryReason.USER_WAIT_TIMEOUT, RecoveryReason.TARGET_AWAY)) {
+            val screen = FakeScreen(observation("대기"))
+            val session = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Recover(reason, "WAIT") })
+            session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+            assertFalse(recoveryCanGoBack(reason))
+            session.goBackForRecovery(); runCurrent()
+            assertEquals(0, screen.backCount)
+            session.stop()
+        }
+    }
+
+    @Test fun `복구 패널의 뒤로 가기는 우리 패널이 닫힌 뒤 대상 앱에서만 실행한다`() = runTest {
+        val screen = FakeScreen(observation("팝업"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, o ->
+            if (o.hasText("홈")) RuleDecision.Finished("복귀") else RuleDecision.Recover(RecoveryReason.OFF_PATH, "TRAIN_MISMATCH") })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.gap.value = ScreenGap.OWN_UI; screen.show(null)
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(0, screen.backCount)
+        screen.onBack = { screen.show(observation("홈")) }
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("팝업")); runCurrent()
+        assertEquals(1, screen.backCount)
+        assertEquals(HelpSessionState.Completed("복귀"), session.state.value)
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
@@ -901,6 +1046,14 @@ class HelpSessionControllerTest {
         override suspend fun readOcr(base: ScreenObservation): ScreenObservation { ocrReads++; return onReadOcr(base) }
         var result = TapResult.SENT
         var onPerform: () -> Unit = {}
+        var backCount = 0
+        var onBack: () -> Unit = {}
+        override fun goBack(observationVersion: Long): TapResult {
+            if (observed.value?.version != observationVersion) return TapResult.SCREEN_CHANGED
+            backCount++
+            onBack()
+            return TapResult.SENT
+        }
         private var version = initial?.version ?: 0
         fun show(next: ScreenObservation?) { observed.value = next?.copy(version = ++version) }
         override fun tap(target: TargetRef, observationVersion: Long): TapResult {

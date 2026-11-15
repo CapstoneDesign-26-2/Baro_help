@@ -40,6 +40,19 @@ class KorailFlowRulesTest {
         assertEquals("선택 완료", (rules.step(c, both) as RuleDecision.Next).step.target.label)
         assertEquals("09:30", c.departureAfter)
     }
+    @Test fun `실기기 조회 조건 수정처럼 날짜 항목이 없는 폼에서는 이전 날짜로 조회하지 않는다`() {
+        val rules = KorailFlowRules { now }
+        val form = screen("조회 조건 수정", "수정 취소", "출발역 서울 선택됨", "도착역 부산 선택됨",
+            "인원, 어른 1명, 버튼", "좌석, 일반 좌석, 버튼", "열차 조회")
+        val decision = rules.nextStep(c, form) as RuleDecision.Recover
+        assertEquals(RecoveryReason.DATE_UNVERIFIED, decision.reason)
+        assertEquals("FORM_DATE_MISSING", decision.code)
+        rules.commit()
+        // 홈으로 돌아오면 기존 날짜와 요청을 대조해 달력부터 안내한다.
+        val home = form.copy(nodes = form.nodes + ObservedNode(null, "가는날, 2026년 11월 6일 (금) 13:20, 버튼",
+            true, true, ScreenBounds(0, 500, 200, 530)))
+        assertEquals("출발 날짜와 시간 설정", (rules.nextStep(c, home) as RuleDecision.Next).step.title)
+    }
     @Test fun `F29 달력이 닫히는 중 일부 항목만 보이면 지원 불가로 끝내지 않고 다시 읽는다`() {
         val rules = KorailFlowRules { now }
         val closing = listOf(
@@ -58,7 +71,7 @@ class KorailFlowRulesTest {
     @Test fun `새 세션에서 기존 결과나 선택 패널을 완료로 재사용하지 않는다`() {
         val rules = KorailFlowRules { now }
         assertEquals("수정", (rules.step(c, screen("출발 빠른 순", "가는날", "수정")) as RuleDecision.Next).step.target.label)
-        assertTrue(rules.step(c, screen("KTX 024", "좌석 선택", "바로 예매")) is RuleDecision.Unsupported)
+        assertTrue(rules.step(c, screen("KTX 024", "좌석 선택", "바로 예매")) is RuleDecision.Recover)
         rules.reset()
         assertFalse(rules.needsOcr(screen("출발 빠른 순", "가는날")))
     }
@@ -148,6 +161,91 @@ class KorailFlowRulesTest {
         val complete = screen("선택된 옵션", "인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정", "선택 완료")
         assertEquals("선택 완료", (rules.step(c, complete) as RuleDecision.Next).step.target.label)
     }
+
+    @Test fun `복구의 확인 버튼은 관찰한 조회 수정 취소 창에서만 제공한다`() {
+        val rules = KorailFlowRules { now }
+        // 실제 debug 구성과 같은 nextStep 전달 래퍼를 지나도 판단 결과에 복구 대상이 남는다.
+        val wrapped = HelpFlowRules { conditions, o -> rules.nextStep(conditions, o) }
+        val decision = wrapped.nextStep(c, screen("출발역 서울 선택됨", "도착역 부산 선택됨", "좌석, 일반 좌석, 버튼", "수정 취소")) as RuleDecision.Recover
+        val target = decision.backTarget!!
+        val notice = screen("수정 취소 확인", "조회 조건 수정을 취소하시겠습니까? 수정을 취소하면 수정 중이던 내용은 반영되지 않습니다.", "네", "아니오")
+        assertEquals("네", target(notice)?.label)
+        assertNull(target(screen("결제 확인", "네")))
+        assertNull(target(screen("수정 취소 확인", "네")))
+        assertNull(target(notice.copy(packageName = "other")))
+    }
+
+    @Test fun `이미 맞는 선택은 어느 탭으로 돌아가도 적용 버튼을 안내한다`() {
+        val rules = KorailFlowRules { now }
+        val tabs = listOf(
+            screen("전체 열차", "환승 여부", "조회옵션"),
+            screen("직통", "환승", "열차 종류", "조회옵션"),
+            screen("인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정", "열차 종류", "환승 여부"),
+        )
+        // 전체 → 직통 → 전체, 조회옵션 → 전체 모두 같은 현재 선택값을 유지한다.
+        for (index in listOf(0, 1, 0, 2, 0)) {
+            val step = (rules.step(c, withOptionSummary(tabs[index])) as RuleDecision.Next).step
+            assertEquals("선택 완료", step.target.label)
+            assertTrue(step.title.contains("이미 맞아요"))
+            assertFalse(step.expected.isMetBy(withOptionSummary(tabs[index])))
+            assertTrue(step.expected.isMetBy(screen("출발 빠른 순", "가는날", "수정")))
+        }
+    }
+
+    @Test fun `직통은 이미 맞고 포함 옵션만 다르면 직통 탭을 반복하지 않는다`() {
+        val rules = KorailFlowRules { now }
+        val o = withOptionSummary(screen("전체 열차", "환승 여부", "조회옵션"), adjacent = "인접역 포함")
+        assertEquals("조회옵션", (rules.step(c, o) as RuleDecision.Next).step.target.label)
+    }
+
+    @Test fun `앞 탭에서 실제 선택을 바꾸면 다음 판단은 바뀐 결과를 다시 대조한다`() {
+        val rules = KorailFlowRules { now }
+        assertEquals("선택 완료", (rules.step(c, withOptionSummary(screen("조회옵션", "열차 종류", "환승 여부"))) as RuleDecision.Next).step.target.label)
+        val changedTrain = withOptionSummary(screen("조회옵션", "열차 종류", "환승 여부"), type = "KTX")
+        assertEquals("열차 종류", (rules.step(c, changedTrain) as RuleDecision.Next).step.target.label)
+        val changedDirect = withOptionSummary(screen("전체 열차", "조회옵션", "환승 여부"), direct = "환승")
+        assertEquals("환승 여부", (rules.step(c, changedDirect) as RuleDecision.Next).step.target.label)
+        val changedToggle = withOptionSummary(screen("전체 열차", "조회옵션", "환승 여부"), suseo = "서울·용산 - 수서 함께 보기 포함")
+        assertEquals("조회옵션", (rules.step(c, changedToggle) as RuleDecision.Next).step.target.label)
+    }
+
+    @Test fun `화면 위쪽의 후보 글자와 불완전 요약은 완료 근거가 아니다`() {
+        val o = withOptionSummary(screen("전체 열차", "직통", "조회옵션", "환승 여부"))
+        val incomplete = o.copy(nodes = o.nodes.filterNot { it.text == "인접역 미포함" })
+        val decision = KorailFlowRules { now }.nextStep(c, incomplete)
+        assertNotEquals("선택 완료", (decision as? RuleDecision.Next)?.step?.target?.label)
+        val ambiguous = o.copy(nodes = o.nodes + ObservedNode("KTX", null, false, true, ScreenBounds(200, 540, 250, 570)))
+        assertNotEquals("선택 완료", (KorailFlowRules { now }.nextStep(c, ambiguous) as? RuleDecision.Next)?.step?.target?.label)
+    }
+
+    @Test fun `미확정 판단과 reset 뒤에는 과거 옵션 완료를 재사용하지 않는다`() {
+        val rules = KorailFlowRules { now }
+        rules.nextStep(c, withOptionSummary(screen("전체 열차", "조회옵션", "환승 여부")))
+        val changed = withOptionSummary(screen("전체 열차", "조회옵션", "환승 여부"), direct = "환승")
+        assertEquals("환승 여부", (rules.nextStep(c, changed) as RuleDecision.Next).step.target.label)
+        rules.reset()
+        assertEquals("환승 여부", (rules.nextStep(c, changed) as RuleDecision.Next).step.target.label)
+        assertEquals("KTX", (rules.nextStep(c.copy(trainType = TrainType.KTX), withOptionSummary(screen("전체 열차", "KTX", "조회옵션", "환승 여부"))) as RuleDecision.Next).step.target.label)
+    }
+
+    @Test fun `요약과 실제 토글이 충돌하면 적용하지 않는다`() {
+        val toggles = screen("인접역 포함 설정", "서울·용산 - 수서 함께 보기 포함 설정").let { o ->
+            o.copy(nodes = o.nodes.map { if (it.text == "인접역 포함 설정") it.copy(checked = true) else it })
+        }
+        val decision = KorailFlowRules { now }.nextStep(c, withOptionSummary(toggles))
+        assertEquals("OPTIONS_STATE_CONFLICT", (decision as RuleDecision.Unrecognized).code)
+    }
+
+    private fun withOptionSummary(
+        tab: ScreenObservation, type: String = "전체 열차", direct: String = "직통",
+        adjacent: String = "인접역 미포함", suseo: String = "서울·용산 - 수서 함께 보기 미포함",
+    ): ScreenObservation = tab.copy(nodes = tab.nodes + listOf(
+        ObservedNode("선택된 옵션", null, false, true, ScreenBounds(0, 500, 100, 530)),
+        *listOf(type, direct, adjacent, suseo).mapIndexed { i, text ->
+            ObservedNode(text, null, false, true, ScreenBounds(i * 100, 540, (i + 1) * 100, 570))
+        }.toTypedArray(),
+        ObservedNode("선택 완료", null, true, true, ScreenBounds(0, 600, 300, 650)),
+    ))
 
     private fun screen(vararg labels: String) = ScreenObservation(1, KorailFlowRules.PACKAGE, labels.mapIndexed { i, s ->
         ObservedNode(s, null, true, true, ScreenBounds(0, i * 40, 200, i * 40 + 30))

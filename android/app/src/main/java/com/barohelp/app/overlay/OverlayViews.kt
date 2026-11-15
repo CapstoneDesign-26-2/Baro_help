@@ -286,6 +286,7 @@ data class CardContent(
     val trailingAction: CardAction? = null,
     val bottomAction: CardAction? = null,
     val bottomIsLink: Boolean = false,
+    val recoveryBackAction: CardAction? = null,
 )
 
 private class StepIconView(context: Context) : View(context) {
@@ -374,6 +375,10 @@ class OverlayCard(private val context: Context) {
         gravity = Gravity.CENTER
         minHeight = context.dpInt(48)
     }
+    private val recoveryBackButton = TextView(context).apply {
+        gravity = Gravity.CENTER
+        minHeight = context.dpInt(60)
+    }
 
     val root: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -395,6 +400,9 @@ class OverlayCard(private val context: Context) {
         addView(title)
         addView(body)
         addView(checklist)
+        addView(recoveryBackButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = context.dpInt(14)
+        })
         addView(
             bottomButton,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -415,6 +423,7 @@ class OverlayCard(private val context: Context) {
 
         bindChecklist(content.checklist)
         bindBottom(content)
+        bindBottomButton(recoveryBackButton, content.recoveryBackAction, false)
     }
 
     fun bindHud(text: String?) {
@@ -455,12 +464,15 @@ class OverlayCard(private val context: Context) {
     }
 
     private fun bindBottom(content: CardContent) {
-        val action = content.bottomAction
+        bindBottomButton(bottomButton, content.bottomAction, content.bottomIsLink)
+    }
+
+    private fun bindBottomButton(bottomButton: TextView, action: CardAction?, isLink: Boolean) {
         bottomButton.visibility = if (action == null) View.GONE else View.VISIBLE
         bottomButton.text = action?.label
         bottomButton.setOnClickListener { action?.onClick?.invoke() }
         if (action == null) return
-        if (content.bottomIsLink) {
+        if (isLink) {
             bottomButton.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             bottomButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             bottomButton.typeface = Typeface.DEFAULT_BOLD

@@ -54,7 +54,7 @@ class KorailResultsReadingTest {
     @Test fun `정렬 헤더가 다시 보이는데 출발 빠른 순이 아니면 검증 맥락을 폐기한다`() {
         val r = primed()
         r.step(c, top().copy(ocr = card("매진")))
-        assertTrue(r.step(c, screen("수정", "가는날", "2030년 11월 20일 00:00시 이후")) is RuleDecision.Unsupported)
+        assertTrue(r.step(c, screen("수정", "가는날", "2030년 11월 20일 00:00시 이후")) is RuleDecision.Recover)
         assertFalse(r.needsOcr(screen("수정")))
     }
     @Test fun `빈 인식과 읽기 오류는 재시도하고 미연결은 즉시 구분한다`() {

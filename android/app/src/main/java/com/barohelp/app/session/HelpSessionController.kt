@@ -69,6 +69,8 @@ data class SessionTiming(
     val transitionWaitMillis: Long = 15_000,
     /** 판정 중 화면이 연속으로 바뀐 횟수 상한. 시간 상한과 함께 무한 재판정을 막는다. */
     val maxStaleEvaluations: Int = 50,
+    /** 직접 로그인 등 한 번의 사용자 처리 대기. 앱 이탈·복귀로 예산을 새로 주지 않는다. */
+    val userActionWaitMillis: Long = 120_000,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -101,8 +103,10 @@ class HelpSessionController(
         private set
     /** 복구 대기에서 사용자가 다시 확인을 누를 때마다 증가한다. 놓치지 않도록 SharedFlow 대신 값으로 둔다. */
     private val resumeTicket = MutableStateFlow(0)
+    private val recoveryBackTicket = MutableStateFlow(0)
     /** 전달했지만 결과를 확인하지 못한 조작. 같은 조작을 다시 보내지 않기 위해 세션 동안 보관한다. */
     private var uncertainAction: PendingAction? = null
+    private var recoveryBackSentVersion: Long? = null
 
     init {
         scope.launch {
@@ -229,7 +233,7 @@ class HelpSessionController(
         move(HelpSessionState.ChooseMode)
     }
 
-    fun chooseMode(mode: HelpMode) {
+    fun chooseMode(mode: HelpMode, requestedPackage: String? = targetPackage) {
         if (_state.value !is HelpSessionState.ChooseMode) return
         val conditions = confirmedConditions ?: return
         val question = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
@@ -243,6 +247,7 @@ class HelpSessionController(
             fail(FailureReason.ACCESSIBILITY_OFF, duringAssistance = false, code = "ACCESSIBILITY_OFF")
             return
         }
+        targetPackage = requestedPackage
         diagnostics.requestConfirmed(mode)
         move(HelpSessionState.WaitingForTarget(mode))
         rules.reset()
@@ -254,6 +259,12 @@ class HelpSessionController(
         if (_state.value !is HelpSessionState.Recovering) return
         diagnostics.event("recovery.request")
         resumeTicket.update { it + 1 }
+    }
+
+    fun goBackForRecovery() {
+        val current = _state.value as? HelpSessionState.Recovering ?: return
+        if (!recoveryCanGoBack(current.reason)) return
+        recoveryBackTicket.update { it + 1 }
     }
 
     fun stop() {
@@ -351,7 +362,7 @@ class HelpSessionController(
 
     /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
     private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
-        var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE, pinned = null) ?: return
+        var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE, pinned = targetPackage) ?: return
         // 처음 확인한 대상 앱에 고정한다. 허용된 다른 앱이 보이면 진행 화면이 아니라 이탈로 본다.
         val pinned = observation.packageName
         var steps = 0
@@ -360,6 +371,7 @@ class HelpSessionController(
         var staleCount = 0
         /** 안내했지만 아직 기대 화면을 보지 못한 단계. 사용자의 조작이 관찰되면 그때 규칙의 진행을 확정한다. */
         var pendingGuided: HelpStep? = null
+        var userWaitStartedAt: Long? = null
         val readLimit = timing.screenReadRetryCount.coerceAtLeast(0)
 
         /** 일시 실패를 같은 종류·같은 화면 단위(episode)로 묶어 횟수와 시간을 따로 제한한다. 다 쓰면 복구 대기로 간다. */
@@ -376,7 +388,9 @@ class HelpSessionController(
                 diagnostics.event("retry.exhausted", "reasonCode" to code, "limit" to if (countOut) "COUNT" else "TIME",
                     "attempts" to current.attempts, "elapsedMs" to elapsed)
                 episode = null
-                return recover(mode, if (ocr) RecoveryReason.READ_FAILED else RecoveryReason.SCREEN_UNSTABLE, code, pinned)
+                pendingGuided = null
+                return recover(mode, if (ocr) RecoveryReason.READ_FAILED else if (code == "SCREEN_UNKNOWN")
+                    RecoveryReason.SCREEN_UNKNOWN else RecoveryReason.SCREEN_UNSTABLE, code, pinned)
             }
             current.attempts++
             val wait = minOf(budget - elapsed, (if (ocr) timing.screenReadRetryDelayMillis else timing.transitionPollMillis).coerceAtLeast(1))
@@ -452,6 +466,11 @@ class HelpSessionController(
             if (decision !is RuleDecision.Unrecognized) diagnostics.recovered()
             if (decision !is RuleDecision.Unrecognized && decision !is RuleDecision.Next) progressed()
             when (decision) {
+                is RuleDecision.Recover -> {
+                    pendingGuided = null
+                    observation = recover(mode, decision.reason, decision.code, pinned,
+                        backExpected = decision.backExpected, backTarget = decision.backTarget) ?: return
+                }
                 is RuleDecision.Unrecognized -> observation = retry(ocr, kind, decision.code, observation) ?: return
                 is RuleDecision.Finished -> {
                     move(HelpSessionState.Completed(decision.message), "FINISHED")
@@ -470,8 +489,23 @@ class HelpSessionController(
                     move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
-                    observation = screen.observation.first { it != null && decision.expected.isMetBy(it) }!!
-                    diagnostics.event("wait.resume", "kind" to "USER_ACTION", "observationVersion" to observation.version)
+                    val started = userWaitStartedAt ?: monotonicMillis().also { userWaitStartedAt = it }
+                    val remaining = timing.userActionWaitMillis - (monotonicMillis() - started)
+                    val resumed = if (remaining <= 0) null else withTimeoutOrNull(remaining) {
+                        screen.observation.first { it == null || it.packageName != pinned || decision.expected.isMetBy(it) }
+                        true
+                    }
+                    if (resumed == null) {
+                        diagnostics.event("wait.timeout", "kind" to "USER_ACTION")
+                        pendingGuided = null
+                        observation = recover(mode, RecoveryReason.USER_WAIT_TIMEOUT, "USER_ACTION_TIMEOUT", pinned) ?: return
+                        userWaitStartedAt = null
+                    } else {
+                        observation = screen.observation.value?.takeIf { it.packageName == pinned }
+                            ?: awaitTarget(mode, FailureReason.TARGET_LEFT, pinned) ?: return
+                        if (decision.expected.isMetBy(observation)) userWaitStartedAt = null
+                        diagnostics.event("wait.resume", "kind" to "USER_ACTION", "observationVersion" to observation.version)
+                    }
                 }
                 is RuleDecision.Next -> {
                     // 단계 상한은 실제로 안내·실행해 화면이 이어진 단계만 센다. 다시 읽기는 복구 예산이 따로 막는다.
@@ -642,7 +676,7 @@ class HelpSessionController(
 
     /**
      * 복구 대기. 사용자의 다시 확인([resumeRecovery]) 또는 [resumeWhen]을 만족하는 새 관찰로 이어간다.
-     * 이 상태에서는 조작하지 않으며 그만하기는 [stop]이 처리한다. 대상이 없으면 다시 대상 대기로 간다.
+     * 기본은 조작하지 않으며 사용자가 뒤로 가기를 누른 1회만 검증해 실행한다. 그만하기는 [stop]이 취소한다.
      */
     private suspend fun recover(
         mode: HelpMode,
@@ -650,21 +684,49 @@ class HelpSessionController(
         code: String,
         pinned: String?,
         resumeWhen: ((ScreenObservation) -> Boolean)? = null,
+        backExpected: ExpectedChange? = null,
+        backTarget: ((ScreenObservation) -> TargetRef?)? = null,
     ): ScreenObservation? {
         move(HelpSessionState.Recovering(mode, reason))
         diagnostics.phase(DiagnosticPhase.RECOVERY, reasonCode = code)
         diagnostics.event("recovery.enter", "reason" to reason, "reasonCode" to code)
-        val ticket = resumeTicket.value
-        val user = resumeTicket.filter { it != ticket }.map { RESUMED_BY_USER }
-        val auto = if (resumeWhen == null) emptyFlow() else screen.observation.filter { o ->
-            o != null && (pinned == null || o.packageName == pinned) && resumeWhen(o)
+        while (true) {
+            val ticket = resumeTicket.value
+            val backTicket = recoveryBackTicket.value
+            val user = resumeTicket.filter { it != ticket }.map { RESUMED_BY_USER }
+            val back = recoveryBackTicket.filter { it != backTicket }.map { BACK_BY_USER }
+            val auto = if (resumeWhen == null) emptyFlow() else screen.observation.filter { o ->
+                o != null && (pinned == null || o.packageName == pinned) && resumeWhen(o)
+            }
+            val resumed = merge(user, back, auto).first()
+            if (resumed === BACK_BY_USER) {
+                if (!recoveryCanGoBack(reason) || uncertainAction != null || pinned == null) continue
+                screen.refresh()
+                val visible = screen.observation.value ?: if (screen.gap.value == ScreenGap.OWN_UI) {
+                    // 앱 패널의 같은 버튼은 패널을 닫은 뒤 대상 창이 돌아오는 것을 먼저 기다린다.
+                    withTimeoutOrNull(timing.progressTimeoutMillis) { screen.observation.first { it != null } }
+                } else null
+                val base = visible?.takeIf { it.packageName == pinned } ?: continue
+                if (base.version == recoveryBackSentVersion) continue
+                val target = backTarget?.invoke(base)?.takeIf { base.findUnique(it) != null }
+                val result = if (target != null) screen.perform(ScreenAction.Click, target, base.version) else screen.goBack(base.version)
+                diagnostics.event("recovery.back", "result" to result, "kind" to if (target == null) "SYSTEM" else "CLOSE", "observationVersion" to base.version)
+                if (result != TapResult.SENT) continue
+                recoveryBackSentVersion = base.version
+                val changed = withTimeoutOrNull(timing.progressTimeoutMillis) {
+                    screen.observation.first { it?.version != base.version }
+                    true
+                }
+                if (changed == null) return recover(mode, RecoveryReason.ACTION_UNCERTAIN, "RECOVERY_BACK_NO_PROGRESS", pinned)
+                val next = screen.observation.value
+                if (next != null && next.packageName == pinned && backExpected?.isMetBy(next) == false) continue
+            }
+            diagnostics.event("recovery.resume", "by" to if (resumed === BACK_BY_USER) "BACK" else if (resumed === RESUMED_BY_USER) "USER" else "AUTO", "reason" to reason)
+            if (resumed is ScreenObservation) return resumed
+            screen.refresh()
+            val current = screen.observation.value?.takeIf { pinned == null || it.packageName == pinned }
+            return current ?: awaitTarget(mode, FailureReason.TARGET_LEFT, pinned)
         }
-        val resumed = merge(user, auto).first()
-        diagnostics.event("recovery.resume", "by" to if (resumed === RESUMED_BY_USER) "USER" else "AUTO", "reason" to reason)
-        if (resumed is ScreenObservation) return resumed
-        screen.refresh()
-        val current = screen.observation.value?.takeIf { pinned == null || it.packageName == pinned }
-        return current ?: awaitTarget(mode, FailureReason.TARGET_LEFT, pinned)
     }
 
     private fun continueWith(observation: ScreenObservation?): StepOutcome =
@@ -687,6 +749,7 @@ class HelpSessionController(
 
     private fun clearRequest() {
         uncertainAction = null
+        recoveryBackSentVersion = null
         userRequest = ""
         goalConfirmed = false
         interpretation = null
@@ -776,6 +839,7 @@ class HelpSessionController(
     private fun RuleDecision.diagnosticCode(): String? = when (this) {
         is RuleDecision.Unsupported -> code
         is RuleDecision.Unrecognized -> code
+        is RuleDecision.Recover -> code
         is RuleDecision.Reconfirm -> "RECONFIRM_${question.field}"
         else -> null
     }
@@ -798,6 +862,8 @@ class HelpSessionController(
 
     private object ResumedByUser
     private val RESUMED_BY_USER: Any = ResumedByUser
+    private object BackByUser
+    private val BACK_BY_USER: Any = BackByUser
 
     private fun EngineError.toFailureReason(): FailureReason = when (this) {
         EngineError.NOT_AVAILABLE -> FailureReason.ENGINE_NOT_AVAILABLE

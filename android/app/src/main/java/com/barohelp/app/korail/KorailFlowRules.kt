@@ -62,6 +62,19 @@ class KorailFlowRules(
         committed = p.copy()
     }
 
+    private fun recoveryBackTarget(observation: ScreenObservation): TargetRef? {
+        if (observation.packageName != PACKAGE) return null
+        if (labels(observation).any { it.startsWith("출발역 ") } && labels(observation).none { it.startsWith("가는날,") }) {
+            return node(observation) { it.label() == "수정 취소" }?.let { TargetRef(it.label(), it.bounds, it.resourceId) }
+        }
+        val title = observation.hasText("수정 취소 확인")
+        val notice = observation.hasText("조회 조건 수정을 취소하시겠습니까? 수정을 취소하면 수정 중이던 내용은 반영되지 않습니다.")
+        val yes = observation.nodes.filter { it.label() == "네" }
+        diagnostic("recoveryCancel title=$title notice=$notice yes=${yes.size} clickable=${yes.count { it.clickable }} enabled=${yes.count { it.enabled }}")
+        if (observation.packageName != PACKAGE || !title || !notice) return null
+        return node(observation) { it.label() == "네" }?.let { TargetRef(it.label(), it.bounds, it.resourceId) }
+    }
+
     override fun needsOcr(observation: ScreenObservation): Boolean {
         draftFromCommitted()
         return results(observation) && p.optionsReady && p.queried &&
@@ -76,7 +89,7 @@ class KorailFlowRules(
     /** 확정본의 사본에서 판단한다. 실행 단계에는 그 판단의 진행 변경을 확정하는 동작을 붙인다. */
     override fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
         draftFromCommitted()
-        val decision = evaluate(conditions, observation)
+        val decision = offPathDecision(evaluate(conditions, observation))
         if (decision !is RuleDecision.Next) return decision
         val executed = p.copy()
         return decision.copy(step = decision.step.copy(onExecuted = { committed = executed.copy() }))
@@ -87,12 +100,25 @@ class KorailFlowRules(
         p = committed.copy()
     }
 
+    /** 조건 불일치와 미분류 화면의 판단 진입점. 화면을 추측해 조작하지 않으며 이후 판단 방식 교체도 여기서 다룬다. */
+    private fun offPathDecision(decision: RuleDecision): RuleDecision {
+        if (p.bookingPrepared || p.bookingRequested) return decision
+        return if (decision is RuleDecision.Unsupported && decision.code in setOf(
+                "TRAIN_CONTEXT_MISSING", "TRAIN_MISMATCH", "TRAIN_DEPARTED", "SEATMAP_UNVERIFIED",
+                "PASSENGER_MISMATCH", "SEAT_MISMATCH", "SORT_UNVERIFIED", "LOGIN_BEFORE_BOOKING",
+            )) RuleDecision.Recover(RecoveryReason.OFF_PATH, decision.code)
+        else decision
+    }
+
     private fun evaluate(conditions: TripConditions, observation: ScreenObservation): RuleDecision {
         val o = observation
         val c = conditions
         if (p.resultsContext?.first != c) p.resultsContext = null
         val screen = classify(o)
         if (screen == Screen.OTHER_APP) return unsupported("코레일톡 화면을 열어 주세요.", "OTHER_APP")
+        if ((p.bookingPrepared || p.bookingRequested) && screen !in setOf(
+                Screen.RESERVATION_COMPLETE, Screen.LOGIN, Screen.COMPANION_NOTICE, Screen.TRAIN_NOTICE,
+            )) return unsupported("예매 결과를 확인하지 못해 다시 누르지 않고 멈췄어요. 코레일톡에서 예약 내역을 직접 확인해 주세요.", "BOOKING_RESULT_UNKNOWN")
         if (TripConditionPolicy.question(TripInterpretation(c), nowMillis()) != null) return unsupported("요청 조건을 다시 확인해 주세요.", "CONDITIONS_INVALID")
         if (p.bookingPrepared && (screen == Screen.RESERVATION_COMPLETE || screen == Screen.LOGIN)) p.bookingRequested = true
         when (screen) {
@@ -161,7 +187,11 @@ class KorailFlowRules(
             if (!stationMatches(wanted, selectedName)) return step(actual, "$prefix 선택", { n -> n.hasText("$prefix 선택") })
         }
         val date = node(o) { it.label().startsWith("가는날,") }
-        if (date != null && !dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
+            ?: return RuleDecision.Recover(RecoveryReason.DATE_UNVERIFIED, "FORM_DATE_MISSING",
+                ExpectedChange("날짜가 보이는 조회 화면") { n -> labels(n).any { it.startsWith("가는날,") } &&
+                    labels(n).any { it.startsWith("출발역 ") } },
+                ::recoveryBackTarget)
+        if (!dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
         val people = node(o) { it.label().startsWith("인원,") } ?: return missing("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
             p.passengerCountsReady = false
@@ -170,8 +200,8 @@ class KorailFlowRules(
         val seat = node(o) { it.label().startsWith("좌석,") } ?: return missing("좌석 유형을 확인할 수 없어요.", "TARGET_MISSING")
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return missing("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
-        p.queried = true; p.optionsReady = false; p.train = null; p.pages = 0; p.lastPageNumbers = emptyList()
-        p.resultsContext = null; p.partialLastNumber = null
+        // 예매 전 새 조회는 이전 열차·좌석 탐색 맥락을 재사용하지 않는다.
+        p = Progress().also { it.queried = true }
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
 
@@ -257,11 +287,48 @@ class KorailFlowRules(
         // 안내 제안만으로 단계를 앞당기지 않는다. 사용자가 실제로 연 탭의 항목을 보고 판단한다.
         val adjacent = node(o) { it.label() == "인접역 포함 설정" }
         val suseo = node(o) { it.label() == "서울·용산 - 수서 함께 보기 포함 설정" }
+        // 모든 탭에 남는 현재 선택 요약을 우선한다. 탭 방문 순서나 과거 선택을 완료 근거로 쓰지 않는다.
+        val selected = selectedOptions(o)
+        if (selected != null) {
+            p.optionsReady = false
+            if (type !in selected) {
+                if (node(o) { it.label() == type } == null) {
+                    return click(o, "열차 종류", "열차 종류가 요청과 달라요. 열차 종류를 눌러 바꿔 주세요.", { n ->
+                        node(n) { it.label() == type } != null
+                    })
+                }
+                return click(o, type, "요청한 열차 종류로 바꿔 주세요.", { n -> selectedOptions(n)?.contains(type) == true })
+            }
+            if ("직통" !in selected) {
+                if (node(o) { it.label() == "직통" } == null) {
+                    return click(o, "환승 여부", "열차 종류는 맞아요. 환승 여부에서 직통으로 바꿔 주세요.", { n ->
+                        node(n) { it.label() == "직통" } != null
+                    })
+                }
+                return click(o, "직통", "직통으로 바꿔 주세요.", { n -> selectedOptions(n)?.contains("직통") == true })
+            }
+            if ("인접역 미포함" in selected && "서울·용산 - 수서 함께 보기 미포함" in selected) {
+                if (adjacent?.checked == true || suseo?.checked == true) {
+                    return RuleDecision.Unrecognized("조회 옵션의 선택 상태를 다시 확인할게요.", "OPTIONS_STATE_CONFLICT")
+                }
+                p.optionsReady = true
+                return click(o, "선택 완료", "설정은 이미 맞아요. 선택 완료를 눌러 다음으로 넘어가 주세요.", {
+                    results(it) && !it.hasText("선택된 옵션")
+                })
+            }
+            if (adjacent == null && suseo == null) {
+                return click(o, "조회옵션", "열차 종류와 직통은 맞아요. 조회옵션에서 포함 설정을 확인해 주세요.", { n ->
+                    node(n) { it.label() == "인접역 포함 설정" } != null &&
+                        node(n) { it.label() == "서울·용산 - 수서 함께 보기 포함 설정" } != null
+                })
+            }
+        }
         if (adjacent != null || suseo != null) {
             if (adjacent == null || suseo == null) return RuleDecision.Unrecognized("조회 옵션 화면을 확인하지 못했어요.", "OPTIONS_PARTIAL")
             for (toggle in listOf(adjacent, suseo)) {
                 if (toggle.checked) return step(toggle, "${toggle.label()} 끄기", { n -> node(n) { it.label() == toggle.label() }?.checked == false })
             }
+            if (selected != null) return RuleDecision.Unrecognized("조회 옵션의 선택 상태를 다시 확인할게요.", "OPTIONS_STATE_CONFLICT")
             p.optionsReady = true
             return click(o, "선택 완료", "조회 옵션 적용", { results(it) && !it.hasText("선택된 옵션") })
         }
@@ -281,6 +348,21 @@ class KorailFlowRules(
             return click(o, "환승 여부", "직통 설정 확인", { n -> node(n) { it.label() == "환승" } != null })
         }
         return RuleDecision.Unrecognized("조회 옵션 화면을 확인하지 못했어요.", "OPTIONS_PARTIAL")
+    }
+
+    /** 실기기의 '선택된 옵션'과 적용 버튼 사이 요약만 읽는다. 탭 항목을 선택 결과로 착각하지 않는다. */
+    private fun selectedOptions(o: ScreenObservation): Set<String>? {
+        val header = o.nodes.filter { it.label() == "선택된 옵션" }.distinctBy { it.bounds }.singleOrNull() ?: return null
+        val apply = node(o) { it.label() == "선택 완료" } ?: return null
+        val values = o.nodes.filter { it.bounds.top >= header.bounds.bottom && it.bounds.bottom <= apply.bounds.top }
+            .map { it.label() }.toSet()
+        val groups = listOf(
+            setOf("전체 열차", "KTX", "새마을 / ITX-마음", "무궁화호", "ITX-청춘"),
+            setOf("직통", "환승"),
+            setOf("인접역 포함", "인접역 미포함"),
+            setOf("서울·용산 - 수서 함께 보기 포함", "서울·용산 - 수서 함께 보기 미포함"),
+        )
+        return groups.map { group -> values.intersect(group).singleOrNull() ?: return null }.toSet()
     }
 
     private fun results(c: TripConditions, o: ScreenObservation): RuleDecision {
