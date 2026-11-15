@@ -9,6 +9,7 @@ import com.barohelp.app.engine.TripInterpretationRequest
 import com.barohelp.app.session.TripConditionPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -45,6 +46,15 @@ class TripJsonTest {
         val r = TripJson.parse("{\"conditions\":{\"departureAfter\": 14:00,},\"unresolved\":[\"두 명\",]}")!!
         assertEquals("14:00", r.conditions.departureAfter)
         assertEquals(listOf("두 명"), r.unresolved)
+    }
+
+    @Test
+    fun departureTimeWithSecondsKeepsHourAndMinute() {
+        fun time(value: String) = TripJson.parse("""{"conditions":{"departureAfter":"$value"},"unresolved":[]}""")!!.conditions.departureAfter
+        assertEquals("12:00", time("12:00:00"))
+        assertEquals("09:30", time("09:30"))
+        assertNull(time("12:00:60"))
+        assertNull(time("24:00:00"))
     }
 
     @Test
@@ -92,6 +102,16 @@ class TripJsonTest {
     @Test
     fun topLevelConditionsAccepted() {
         assertEquals("대전", TripJson.parse("{\"departureStation\":\"대전\"}")!!.conditions.departureStation)
+    }
+
+    @Test
+    fun dateGuideUsesMondayWeeks() {
+        val g = TripJson.dateGuide("2026-11-10T10:00:00+09:00")!!
+        assertTrue(g.startsWith("오늘 2026-11-10(화), 내일 2026-11-11(수), 모레 2026-11-12(목)"))
+        assertTrue("이번 주 금요일 2026-11-13(금)" in g)
+        assertTrue("이번 주 일요일 2026-11-15(일)" in g)
+        assertTrue("다음 주 월요일 2026-11-16(월)" in g)
+        assertNull(TripJson.dateGuide("내일"))
     }
 
     @Test

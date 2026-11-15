@@ -319,6 +319,75 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
 - App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.
 
+### 2026-11-09 평가 세트·프롬프트 v4
+
+- 평가 실행: `installDebug`·`installDebugAndroidTest` 뒤 `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`, 결과는 `adb logcat -s BaroEval:I`의 `SUMMARY` 줄. 모델 파일이 없으면 테스트를 건너뛴다(통과로 해석하지 않는다).
+- S25+ 결과(합성 44개): 정답 26/44, 틀린 확정값 11, 빠진 값 9, 실패 0, 예열 후 p50 2.9초·최대 3.9초, PSS 약 2.34GB. 버전별 비교는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- `TripJsonTest` 7개 통과(날짜표 포함), 빌드·Unit·Lint·androidTest APK 성공, 앱 세션 경로(글 요청 → 해석 4.0초 → 목표 확인 → 계획 확인) 재확인.
+
+### 2026-11-10 시각만 말한 경우·초 단위 시각 보완
+
+- 빌드·Unit·Lint `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`: 성공. Unit 137개 실패/오류/생략 0, 새 `KeepMentionedTimeTest` 4개 포함(시각이 빠지면 원문 시각을 `unresolved`에 남김, 이미 잡힌 경우 그대로, '시간'·'다시'·호차·열차 번호는 시각으로 보지 않음).
+- 미실행: 기기 `TripJsonTest`(초 단위 시각 테스트 추가, 11개)와 `TripEvalDeviceTest`(48개). 실기기를 쓸 수 없어 실행하지 않았다. 프롬프트 v4.1의 실제 정확도·지연은 확인되지 않았다.
+
+### 2026-11-13 main 위 재정렬과 멀티턴 출력 깨짐 진단
+
+- main(`8892d8a`) 위로 rebase한 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, rebase 전 같은 AI 코드 `09f0b90` 빌드): `TripJsonTest` 11개 통과. 평가 48개(v4.1)는 정답 22/48이며 멀티턴 출력이 깨졌다.
+- 진단 인자 추가 뒤: 같은 빌드 명령 성공, Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건. 기본값은 앱 동작과 같다. debug·androidTest APK를 `adb install -r`로 S25+에 설치했고 모델 파일이 유지됐다.
+- 진단: `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only M01,…,M11 -e label <이름> [-e backend cpu | -e maxTokens 2048 | -e neutralPenalty true | -e prompt <기기 경로>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 결과와 결론은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 진단 표에 있다.
+- 미실행: S23, `connectedDebugAndroidTest`(모델 파일 삭제 위험).
+
+### 2026-11-13 토큰 한도 2048과 입력 축소(v4.2)
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개(기본 한도 2048) 정답 25/48, 실패 1, 틀린 확정값 18, 빠진 값 7, 깨진 출력 0, p50 4.1초·최대 5.6초, PSS 2.22GB. 한도 1792 실행은 49건 모두 입력 한도 초과. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(병합·시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 이어서 답하기 병합
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 155개 실패/오류/생략 0(새 `MergeFollowUpTest` 5개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 25/48, 실패 1, 깨진 출력 0으로 수정 1차와 문항별로 같다. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 날짜 근거 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 161개 실패/오류/생략 0(새 `CheckTravelDateTest` 6개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 34/48, 실패 1, 틀린 확정값 7(날짜 0), 빠진 값 7, 깨진 출력 0, p50 4.2초·최대 5.6초, PSS 2.22GB. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(시각 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 출발 시각 코드 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 167개 실패/오류/생략 0(새 `CheckDepartureTimeTest` 6개, `KeepMentionedTimeTest` 오탐 사례 추가), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 39/48(시간 8/8, 멀티턴 7/9, 정정 3/3), 실패 1, 틀린 확정값 6, 빠진 값 4, 깨진 출력 0, p50 3.7초·최대 4.9초, PSS 2.25GB. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-13 프롬프트 v5(말한 키만 출력)와 명시 무관 값 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 171개 실패/오류/생략 0(새 `CheckDontCareTest` 4개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 37/48, 실패 0, 틀린 확정값 2, 빠진 값 5, 깨진 출력 0, p50 1.9초·최대 3.1초, PSS 2.23GB. 한도 1792 실행도 실패 0. 상세와 채택 근거는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-13 로딩 직후 예열
+
+- 기기(S25+): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only S03 -e warmUp true|false -e label <이름> com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`를 번갈아 3번씩 실행해 `BaroEval`의 `COLD` 줄을 비교했다. 결과는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md). 엔진 정보 로그는 `adb logcat -s GemmaTripInterpreter:I`로 본다(같은 태그를 `:W`와 함께 적으면 뒤 설정이 앞을 덮어 경고만 남는다).
+- 기본값을 켠 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Unit 171개 실패/오류/생략 0, Lint 오류 0·경고 19건. S25+에 `adb install -r`(모델 파일 유지) 뒤 `TripJsonTest` 11개 통과, 인자 없는 콜드 실행에서 로딩 3.2초·예열 1.2초·첫 요청 1.1초.
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-14 평가 세트 54개
+
+- `TripEvalSet`에 보고 문장 6개(S37~S40, M13·M14)를 추가했다. debug·androidTest 빌드 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 54개 정답 43/54, 실패 0, 틀린 확정값 2, 빠진 값 5, 깨진 출력 0, p50 1.9초·최대 3.0초. 새 6문항 모두 정답. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-14 App(E2E) 수동: 실제 모델 요청 해석 흐름
+
+- 기기(S25+, debug APK, 실제 Gemma·v5·예열 켬, 위와 같은 빌드): `adb shell am start -n com.barohelp.app/.MainActivity`로 앱을 앞에 띄운 뒤 `DebugCommandReceiver`의 `begin`·`submit`으로 합성 요청을 넣고, 버튼은 `uiautomator` 덤프의 위치를 `adb shell input tap`으로 눌렀다. 화면 캡처와 원문 기록은 쓰지 않았다.
+- '서울에서 부산으로 가는 12시 열차' → 해석 1.9초 → 첫 확인 '오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?' → '네, 맞아요' → 날짜 질문에 '내일이요' → 1.3초 뒤 승객 질문(날짜 질문 반복 없음) → 어른 1명 → 최종 확인 '서울 → 부산 / 11월 15일 일요일 · 오후 12시 이후 / 어른 1명'(기준일 11월 14일).
+- '서울에서 부산 6시 열차' → 첫 확인 '오후 6시 이후, 서울에서 부산까지…'. '네, 시흥에서 부산 가요' → 첫 확인 '시흥에서 부산까지…'(시각 없음). 각각 해석 1.3초.
+- 관찰: 앱이 화면에 없을 때(홈 화면) `begin`은 `OK Input`을 돌려줬지만 패널이 뜨지 않았고 다음 명령 때 세션이 Idle이었다. 백그라운드 화면 시작 제한과 앱 프로세스 동결(`freezing com.barohelp.app`)이 함께 보였다. 앱을 먼저 앞에 띄우면 정상이다. 디버그 도구 동작이며 엔진과 무관하다.
+- 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), S23, `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
