@@ -32,7 +32,8 @@
 | 대체 엔진·테스트 화면 | debug source set | release에 포함하지 않는다. 결과를 실제 기능 성능으로 기록하지 않는다. |
 | 진단 진행 값(단계·재시도·횟수·마지막 종료) | `SessionDiagnostics`(세션이 갱신, 게이트웨이는 캡처/OCR 호출만 보고) | 상태 전이를 결정하지 않는다. HUD·writer는 별도 카운터·타이머를 두지 않고 이 스냅샷만 표시·기록한다. 결과 확인·Idle 전환으로 마지막 종료를 지우지 않는다. |
 | 진단 로그 파일 | debug `DiagnosticFileWriter`, 앱 내부 `files/diagnostics/` | 2026-11-08 사용자가 디버그 메타데이터 지속 기록을 승인했다. 고정 코드·수치만 기록하고 화면/OCR/요청/음성 원문·대상 밖 패키지 이름은 기록하지 않는다. 예외: 2026-11-10 사용자 결정으로 adb로 켠 동안만 요청 글·모델 출력·해석 조건·요청 단계 패널 문구를 `raw.` 이벤트로 남긴다(기본 꺼짐, HUD `원문 기록 중`). 화면/OCR 글자는 켜도 남기지 않는다. 외부 전송 없음. 용량·보존 기간은 제안값이다. release는 기록하지 않는다. |
-| debug adb 명령·원문 스위치 | debug `DebugCommandReceiver`, SharedPreferences `debug_tools` | 셸(DUMP 권한)만 보낸다. 세션 명령(`begin`·`submitText`)만 호출하고 상태를 직접 바꾸지 않는다. 스위치는 재시작·`install -r` 뒤에도 유지되고 끄더라도 기존 파일을 지우지 않는다. release에 없다. |
+| 화면 추론 실험 덤프 | debug `ScreenDump`, 앱 내부 `files/screen-dumps/` | 2026-11-15 팀장 요청으로 실험용 접근성 글자 저장을 허용했다. adb `screen-dump` 1회마다 게이트웨이 사본(`ScreenObservation`·잘림 여부)만 쓴다. 판단·실행·세션 상태에 쓰지 않고 OCR은 포함하지 않는다. 외부 전송·자동 삭제 없음, PC로 옮기면 Git 제외 위치에 둔다. release에 없다. |
+| debug adb 명령·원문 스위치 | debug `DebugCommandReceiver`, SharedPreferences `debug_tools` | 셸(DUMP 권한)만 보낸다. 세션 명령(`begin`·`submitText`)만 호출하고 상태를 직접 바꾸지 않는다. `screen-dump`은 게이트웨이 `refresh`(서비스 이벤트와 같은 읽기)만 호출한다. 스위치는 재시작·`install -r` 뒤에도 유지되고 끄더라도 기존 파일을 지우지 않는다. release에 없다. |
 | SDK 경로·JDK 경로·에뮬레이터 | 개발자 로컬 환경 | SDK 경로는 Git 제외 `local.properties`/환경 변수로 제공한다. 전역 설정·가상 기기 데이터를 자동 덮어쓰지 않는다. |
 
 ## B. 연관

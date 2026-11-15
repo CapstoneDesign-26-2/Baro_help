@@ -41,11 +41,22 @@ adb -s <기기> shell am broadcast -n $R --es cmd raw-text --ez enabled true   #
 adb -s <기기> shell am broadcast -n $R --es cmd begin                        # B 버튼처럼 세션 시작·패널 열기
 adb -s <기기> shell am broadcast -n $R --es cmd submit --es text "'서울에서 부산으로 가는 12시 열차'"
 adb -s <기기> shell am broadcast -n $R --es cmd state                        # 결과 data: 예) Question:departureAfter
+adb -s <기기> shell am broadcast -n $R --es cmd screen-dump                  # 화면 추론 실험용 접근성 덤프(아래 절)
 ```
 
 - 수신기는 DUMP 권한(셸·시스템)을 요구해 일반 앱은 보낼 수 없다. `submit`은 입력·질문 상태에서만 패널의 보내기와 같은 `HelpSessionController.submitText`를 호출하고 그 밖에서는 `IGNORED`를 돌려준다. `adb shell input text`는 한글을 입력하지 못해 이 경로를 쓴다. 키보드 입력 자체는 검증하지 않는다.
 - 명령마다 `debug.command`(명령·결과 코드·현재 상태)가 일반 이벤트로 남는다. 요청 글은 원문 스위치를 켠 경우에만 `raw.interpret.input`으로 남는다.
 - frameId는 성공 캡처 번호다. OCR 호출 수는 `ocr.started`/`ocr.finished`(HUD의 `인식 완료/시작`)로 따로 센다.
+
+## 화면 추론 실험용 접근성 덤프 (debug, adb 1회)
+
+2026-11-15 팀장 요청으로 [화면 추론 실험](../../../plan/screen-reasoning-eval.md) 입력을 만들기 위해 접근성 글자 저장을 허용했다. 진단 로그(`files/diagnostics/`)의 기록 범위는 그대로이며, 덤프는 별도 파일이다.
+
+- `screen-dump` 명령을 받으면 게이트웨이를 한 번 `refresh`한 뒤 현재 `ScreenObservation`(앱이 실제로 읽어 규칙에 넘기는 값)과 500노드 상한 잘림 여부를 `files/screen-dumps/screen-<시각>-v<관찰 버전>.json`에 쓴다. 세션 상태를 바꾸지 않고 클릭하지 않는다. OCR은 포함하지 않는다.
+- 결과 data: `SAVED:<파일 이름>`, 대상 화면이 아니거나 우리 앱 화면이 떠 있으면 `NO_OBSERVATION:<OWN_UI|OTHER_APP|TRANSITION|NO_SERVICE>`, 쓰기 실패는 `WRITE_FAILED`.
+- 노드의 `i`는 읽은 순서이며 모델용 요소 ID가 아니다. 접근성 서비스가 켜져 있어야 한다.
+- 가져오기: `adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<파일 이름> > <PC 경로>`. PC에서는 Git 제외 위치(`artifacts/` 등)에 둔다. 저장소·이슈에 올리지 않는다. 지우기: `adb -s <기기> exec-out run-as com.barohelp.app sh -c 'rm files/screen-dumps/*.json'`. 자동 삭제·용량 상한은 없다.
+- release에는 수신기가 없다.
 
 ## 파일 위치·형식·상한
 

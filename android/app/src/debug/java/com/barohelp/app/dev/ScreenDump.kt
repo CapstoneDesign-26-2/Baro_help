@@ -1,0 +1,69 @@
+package com.barohelp.app.dev
+
+import com.barohelp.app.accessibility.ScreenBounds
+import com.barohelp.app.accessibility.ScreenObservation
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 화면 추론 실험용 접근성 관찰 덤프(debug 전용). 앱이 읽은 [ScreenObservation] 사본을 가공 없이
+ * 앱 내부 `files/screen-dumps/`에 JSON 한 파일로 남긴다. 외부 저장소·네트워크로 보내지 않는다.
+ * 2026-11-15 팀장 요청으로 실험 범위에서 화면 글자 저장을 허용한다([계획](docs/plan/screen-reasoning-eval.md)).
+ */
+object ScreenDump {
+    const val SCHEMA_VERSION = 1
+
+    fun write(directory: File, observation: ScreenObservation, truncated: Boolean, wallMillis: Long = System.currentTimeMillis()): File {
+        directory.mkdirs()
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(Date(wallMillis))
+        val file = File(directory, "screen-$stamp-v${observation.version}.json")
+        file.writeText(json(observation, truncated, wallMillis), Charsets.UTF_8)
+        return file
+    }
+
+    /** 사람이 읽기 쉽도록 노드 하나를 한 줄에 쓴다. `i`는 읽은 순서이며 모델용 요소 ID가 아니다. */
+    fun json(observation: ScreenObservation, truncated: Boolean, wallMillis: Long): String = buildString {
+        append("{\n")
+        append("  \"schemaVersion\": ").append(SCHEMA_VERSION).append(",\n")
+        append("  \"ts\": ").append(quote(SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT).format(Date(wallMillis)))).append(",\n")
+        append("  \"observationVersion\": ").append(observation.version).append(",\n")
+        append("  \"packageName\": ").append(quote(observation.packageName)).append(",\n")
+        append("  \"windowId\": ").append(observation.windowId).append(",\n")
+        append("  \"windowBounds\": ").append(bounds(observation.windowBounds)).append(",\n")
+        append("  \"truncated\": ").append(truncated).append(",\n")
+        append("  \"nodeCount\": ").append(observation.nodes.size).append(",\n")
+        append("  \"nodes\": [")
+        observation.nodes.forEachIndexed { index, node ->
+            append(if (index == 0) "\n" else ",\n")
+            append("    {\"i\": ").append(index)
+            node.text?.let { append(", \"text\": ").append(quote(it)) }
+            node.description?.let { append(", \"description\": ").append(quote(it)) }
+            append(", \"clickable\": ").append(node.clickable)
+            append(", \"enabled\": ").append(node.enabled)
+            append(", \"checked\": ").append(node.checked)
+            append(", \"editable\": ").append(node.editable)
+            append(", \"scrollable\": ").append(node.scrollable)
+            node.resourceId?.let { append(", \"resourceId\": ").append(quote(it)) }
+            append(", \"bounds\": ").append(bounds(node.bounds)).append('}')
+        }
+        append(if (observation.nodes.isEmpty()) "]\n" else "\n  ]\n")
+        append("}\n")
+    }
+
+    private fun bounds(b: ScreenBounds) = "[${b.left}, ${b.top}, ${b.right}, ${b.bottom}]"
+
+    private fun quote(value: String): String = buildString {
+        append('"')
+        value.forEach { char ->
+            when {
+                char == '"' -> append("\\\"")
+                char == '\\' -> append("\\\\")
+                char < ' ' -> append(String.format(Locale.ROOT, "\\u%04x", char.code))
+                else -> append(char)
+            }
+        }
+        append('"')
+    }
+}

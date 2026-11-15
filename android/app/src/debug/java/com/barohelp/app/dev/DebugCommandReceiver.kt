@@ -6,6 +6,8 @@ import android.content.Intent
 import com.barohelp.app.BaroHelpApplication
 import com.barohelp.app.MainActivity
 import com.barohelp.app.session.HelpSessionState
+import java.io.File
+import java.io.IOException
 
 /**
  * debug 전용 adb 명령. 한글 요청은 `adb shell input text`로 입력할 수 없어, 패널의 보내기 버튼과 같은
@@ -17,7 +19,10 @@ import com.barohelp.app.session.HelpSessionState
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd submit --es text "'서울에서 부산으로 가는 12시 열차'"
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd raw-text --ez enabled true
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd state
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd screen-dump
  * ```
+ * `screen-dump`은 지금 대상 화면(코레일톡 등)을 읽어 `files/screen-dumps/`에 저장하고 파일 이름을 돌려준다.
+ * 우리 앱 화면이 떠 있거나 대상 앱이 아니면 `NO_OBSERVATION:<사유>`를 돌려준다.
  */
 class DebugCommandReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,6 +55,18 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 container.devTools?.rawTextLogging?.value = enabled
                 if (enabled) "ON" else "OFF"
             }
+            // 화면 추론 실험: 지금 대상 화면을 한 번 읽어 앱 내부 파일로 남긴다. 세션 상태는 바꾸지 않는다.
+            "screen-dump" -> {
+                val gateway = container.screenGateway
+                gateway.refresh()
+                val observation = gateway.observation.value
+                if (observation == null) "NO_OBSERVATION:${gateway.gap.value}"
+                else try {
+                    "SAVED:" + ScreenDump.write(File(context.filesDir, SCREEN_DUMP_DIR), observation, gateway.truncated).name
+                } catch (_: IOException) {
+                    "WRITE_FAILED"
+                }
+            }
             "state" -> null
             else -> "UNKNOWN_COMMAND"
         }
@@ -62,6 +79,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
     companion object {
         const val PREFS = "debug_tools"
         const val KEY_RAW_TEXT = "raw_text_logging"
+        const val SCREEN_DUMP_DIR = "screen-dumps"
         private const val EXTRA_COMMAND = "cmd"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_ENABLED = "enabled"
