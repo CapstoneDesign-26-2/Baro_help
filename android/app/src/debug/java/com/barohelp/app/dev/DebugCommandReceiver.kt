@@ -35,6 +35,27 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 )
                 if (session.state.value is HelpSessionState.Input) "OK" else "IGNORED"
             }
+            // 실기기 수명주기 재현: UI와 같은 명령만 호출한다. DUMP 권한으로 셸만 접근한다.
+            "voice-start" -> {
+                when (session.state.value) {
+                    is HelpSessionState.Input, is HelpSessionState.Question -> { session.startVoice(); "OK" }
+                    else -> "IGNORED"
+                }
+            }
+            "voice-finish" -> {
+                val listening = session.state.value as? HelpSessionState.Listening
+                if (listening != null && !listening.isPreparing && !listening.isFinishing) {
+                    session.finishVoice(); "OK"
+                } else "IGNORED"
+            }
+            "voice-cancel-restart" -> {
+                val listening = session.state.value as? HelpSessionState.Listening
+                if (listening != null && listening.isFinishing) {
+                    session.cancelVoice()
+                    session.startVoice()
+                    "OK"
+                } else "IGNORED"
+            }
             "submit" -> {
                 val text = intent.getStringExtra(EXTRA_TEXT)?.trim()
                 val state = session.state.value

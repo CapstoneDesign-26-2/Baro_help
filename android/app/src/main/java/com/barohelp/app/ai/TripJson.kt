@@ -8,6 +8,8 @@ import com.barohelp.app.engine.TrainType
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationRequest
+import java.util.Calendar
+import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,23 +34,48 @@ internal object TripJson {
         "trainType", "trainNumber", "cabinClass", "seatPosition", "seatDirection",
     )
 
+    /**
+     * 평가 세트(TripEvalSet)로 비교해 고른 프롬프트. 비교 결과는 reference/ai-engine-tradeoffs.md.
+     * 멀티턴 입력(이전 해석·날짜표 포함)과 출력이 [GemmaTripInterpreter.MAX_TOKENS] 안에 들어가야 하므로 늘릴 때는 한도 여유를 다시 잰다.
+     */
     val systemInstruction = """
         너는 한국어 기차 예매 요청을 JSON 하나로 바꾸는 변환기다. JSON 외의 글은 쓰지 않는다.
-        규칙:
-        - 사용자가 말하지 않은 값은 반드시 null이다. 기본값을 채우지 않는다.
-        - ANY/ALL은 사용자가 '상관없다'고 말한 항목에만 쓴다.
-        - departureStation은 출발역, arrivalStation은 도착역이다. 'X 가는', 'X로', 'X까지'의 X는 도착역이다. 'X에서'의 X는 출발역이다. 역 이름은 말한 그대로 적는다.
-        - travelDate는 YYYY-MM-DD. '오늘·내일·모레·요일·N일'은 기준 시각의 날짜로 계산한다. 날짜를 말하지 않았으면 null.
-        - departureAfter는 HH:mm 출발 시각 하한. '오후 2시 이후'는 14:00, '9시 반 이후'는 09:30. 시간을 말하지 않았으면 null. '시간 상관없어·아무 때나'만 00:00.
-        - '오후쯤', '14시 이전'처럼 하한 하나로 표현할 수 없는 시간은 departureAfter를 null로 두고 원문을 unresolved에 넣는다.
-        - passengers는 유형이 분명할 때만 쓴다. 어른·성인은 adult, 경로·노인·어르신·만65세 이상은 senior, 어린이는 child, 유아는 infant. 언급하지 않은 유형은 0이다.
-        - '두 명', '둘이요'처럼 유형을 알 수 없으면 passengers는 null, 원문을 unresolved에 넣는다. '혼자'만으로 어른이라고 추정하지 않는다.
-        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘), ALL(아무 열차나). cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실). seatPosition: WINDOW(창가·창측), AISLE(통로·내측). seatDirection: FORWARD(순방향), BACKWARD(역방향).
-        - 이전 해석이 주어지면 이번 발화가 바꾸지 않은 값은 그대로 유지한 전체 조건을 출력한다. 철회한 값만 null로 바꾼다.
-        - 이전 unresolved는 이번 발화로 해소하거나 철회한 것만 뺀다. 표현할 수 없는 조건(환승, 유아동반석, 특정 좌석 번호 등)은 unresolved에 넣는다.
-        출력 형식(코드블록 없이 이 키를 모두 쓴다, 문자열 값은 큰따옴표):
-        {"conditions":{"departureStation":null,"arrivalStation":null,"travelDate":null,"departureAfter":null,"passengers":null,"trainType":null,"trainNumber":null,"cabinClass":null,"seatPosition":null,"seatDirection":null},"unresolved":[]}
-        passengers는 null 또는 {"adult":0,"child":0,"infant":0,"senior":0,"severeDisability":0,"mildDisability":0} 형태다.
+
+        가장 중요한 규칙: 사용자가 이번 발화에서 말한 조건의 키만 쓴다. 말하지 않은 키는 쓰지 않는다. 오늘 날짜, ALL, ANY, 어른 같은 기본값을 스스로 채우지 않는다.
+        두 번째로 중요한 규칙: '경로'는 어른이 아니라 senior다. '경로 한 명'은 senior 1이다. 인원 수만 말하고 어른·경로 같은 유형을 말하지 않으면 passengers를 쓰지 않는다.
+
+        필드 규칙:
+        - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
+        - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다.
+        - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL.
+        - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
+        - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음).
+        - seatPosition: WINDOW(창가·창측), AISLE(통로·내측), ANY(창가든 통로든 상관없음). seatDirection: FORWARD(순방향), BACKWARD(역방향), ANY.
+        - '상관없다'는 그 말이 가리키는 필드에만 적용한다.
+        - unresolved: 위 필드로 표현할 수 없는 조건의 원문 표현 목록. 환승, 유아동반석, 'N호차 N석' 같은 특정 좌석, 'N시 전에', '오후쯤', 유형을 모르는 인원. 없으면 [].
+
+        이전 해석이 있을 때:
+        - 이번 발화가 말하거나 바꾼 키만 쓴다. 이전 해석의 다른 값은 앱이 그대로 유지한다.
+        - '앱이 질문한 항목'이 있으면 이번 발화는 그 항목에 대한 답이다.
+        - unresolved는 이전 unresolved에서 이번 발화로 해소한 것만 빼고 모두 쓴다.
+
+        출력 형식(코드블록 없이): {"conditions":{말한 키만},"unresolved":[]}
+
+        예시(날짜표의 내일이 2026-11-11, 모레가 2026-11-12라고 가정):
+        발화: 수원에서 목포 가는 표, 경로 두 명
+        {"conditions":{"departureStation":"수원","arrivalStation":"목포","passengers":{"senior":2}},"unresolved":[]}
+        발화: 목포 가는 기차표 끊어줘
+        {"conditions":{"arrivalStation":"목포"},"unresolved":[]}
+        발화: 모레 익산에서 수서, 경로 한 명
+        {"conditions":{"departureStation":"익산","arrivalStation":"수서","travelDate":"2026-11-12","passengers":{"senior":1}},"unresolved":[]}
+        발화: 두 명이요 광주송정서 용산, 오후 3시 전에
+        {"conditions":{"departureStation":"광주송정","arrivalStation":"용산"},"unresolved":["두 명","오후 3시 전에"]}
+        이전 해석: {"conditions":{"arrivalStation":"강릉","travelDate":"2026-11-11"},"unresolved":[]}
+        앱이 질문한 항목: departureStation
+        발화: 청량리역이요
+        {"conditions":{"departureStation":"청량리"},"unresolved":[]}
     """.trimIndent()
 
     /** 모델이 반드시 모든 키를 출력하도록 하는 응답 스키마. */
@@ -86,24 +113,32 @@ internal object TripJson {
 
     fun userMessage(request: TripInterpretationRequest): String = buildString {
         appendLine("기준 시각: ${request.referenceDateTime}")
-        request.currentInterpretation?.let { appendLine("이전 해석: ${toJson(it)}") }
+        dateGuide(request.referenceDateTime)?.let { appendLine("날짜표: $it") }
+        request.currentInterpretation?.let {
+            appendLine("이전 해석: ${toJson(it, omitNull = true)}")
+            appendLine("지시: 이번 발화가 말하거나 바꾼 키만 출력한다. 이전 해석의 다른 값은 앱이 유지한다.")
+        }
         request.answeringField?.let { appendLine("앱이 질문한 항목: $it") }
         append("사용자 발화: ${request.userText}")
     }
 
-    fun toJson(interpretation: TripInterpretation): String {
+    /** [omitNull]이면 값이 없는 조건 키를 빼서 모델 입력을 줄인다(토큰 한도 [GemmaTripInterpreter.MAX_TOKENS]). */
+    fun toJson(interpretation: TripInterpretation, omitNull: Boolean = false): String {
         val c = interpretation.conditions
         val conditions = JSONObject()
-            .put("departureStation", c.departureStation ?: JSONObject.NULL)
-            .put("arrivalStation", c.arrivalStation ?: JSONObject.NULL)
-            .put("travelDate", c.travelDate ?: JSONObject.NULL)
-            .put("departureAfter", c.departureAfter ?: JSONObject.NULL)
-            .put("passengers", c.passengers?.let(::passengersJson) ?: JSONObject.NULL)
-            .put("trainType", c.trainType?.name ?: JSONObject.NULL)
-            .put("trainNumber", c.trainNumber ?: JSONObject.NULL)
-            .put("cabinClass", c.cabinClass?.name ?: JSONObject.NULL)
-            .put("seatPosition", c.seatPosition?.name ?: JSONObject.NULL)
-            .put("seatDirection", c.seatDirection?.name ?: JSONObject.NULL)
+        fun put(key: String, value: Any?) {
+            if (value != null) conditions.put(key, value) else if (!omitNull) conditions.put(key, JSONObject.NULL)
+        }
+        put("departureStation", c.departureStation)
+        put("arrivalStation", c.arrivalStation)
+        put("travelDate", c.travelDate)
+        put("departureAfter", c.departureAfter)
+        put("passengers", c.passengers?.let(::passengersJson))
+        put("trainType", c.trainType?.name)
+        put("trainNumber", c.trainNumber)
+        put("cabinClass", c.cabinClass?.name)
+        put("seatPosition", c.seatPosition?.name)
+        put("seatDirection", c.seatDirection?.name)
         return JSONObject()
             .put("conditions", conditions)
             .put("unresolved", JSONArray(interpretation.unresolved))
@@ -130,7 +165,8 @@ internal object TripJson {
             departureStation = c.text("departureStation"),
             arrivalStation = c.text("arrivalStation"),
             travelDate = c.text("travelDate")?.takeIf { DATE.matches(it) },
-            departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) },
+            // 모델이 초까지 붙여 내는 경우(12:00:00)가 있어 초는 떼고 받는다.
+            departureAfter = c.text("departureAfter")?.takeIf { TIME.matches(it) }?.take(5),
             passengers = c.optJSONObject("passengers")?.let(::passengers),
             trainType = c.enumValue<TrainType>("trainType"),
             trainNumber = c.text("trainNumber"),
@@ -146,6 +182,27 @@ internal object TripJson {
         )
         return TripInterpretation(conditions, unresolved + invalidSelections)
     }
+
+    /**
+     * 모델이 요일·상대 날짜 계산을 자주 틀려 기준 날짜로 미리 계산한 표를 준다.
+     * 주는 월요일 시작. 기준 시각의 날짜 부분(현지 날짜)만 쓰며 형식이 다르면 null.
+     */
+    fun dateGuide(referenceDateTime: String): String? {
+        val cal = referenceCalendar(referenceDateTime) ?: return null
+        fun fmt(c: Calendar) = "%04d-%02d-%02d(%s)".format(
+            c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH),
+            WEEKDAYS[c.get(Calendar.DAY_OF_WEEK) - 1],
+        )
+        fun plus(days: Int) = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, days) }
+        val parts = mutableListOf("오늘 ${fmt(cal)}", "내일 ${fmt(plus(1))}", "모레 ${fmt(plus(2))}")
+        // 월=0 … 일=6
+        val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        for (i in dow + 1..6) parts += "이번 주 ${WEEKDAYS[(i + 1) % 7]}요일 ${fmt(plus(i - dow))}"
+        for (i in 0..6) parts += "다음 주 ${WEEKDAYS[(i + 1) % 7]}요일 ${fmt(plus(7 - dow + i))}"
+        return parts.joinToString(", ")
+    }
+
+    private val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 
     /** 스키마 강제 없이 자주 나오는 형식 오류(따옴표 없는 시각, 끝 쉼표)만 고친다. */
     private fun repair(body: String): String = body
@@ -178,6 +235,207 @@ internal object TripJson {
     private val BARE_TIME = Regex(""":\s*(\d{1,2}:\d{2})(?=\s*[,}])""")
     private val TRAILING_COMMA = Regex(""",\s*([}\]])""")
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
-    private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d""")
+    private val TIME = Regex("""([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?""")
     private val INTEGER = Regex("""-?\d+""")
+}
+
+/** 기준 시각의 날짜 부분(현지 날짜)만 쓰는 달력. 형식이 다르면 null. 날짜표와 날짜 확인이 같은 기준을 쓴다. */
+internal fun referenceCalendar(referenceDateTime: String): Calendar? {
+    val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(referenceDateTime) ?: return null
+    val (y, mo, d) = m.destructured
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear(); set(y.toInt(), mo.toInt() - 1, d.toInt())
+    }
+}
+
+/**
+ * 날짜를 말했다고 볼 표현. 숫자 없이 붙은 '일'(일반실 등)은 제외한다.
+ * '낼'·'금일'·'명일'은 앞 글자가 한글이면 제외한다(보낼, 지금일 등).
+ */
+private val DATE_MENTION = Regex(
+    """오늘|(?<![가-힣])금일|내일|(?<![가-힣])낼|(?<![가-힣])명일|모레|글피|이번\s*주|다음\s*주|담주|주말|[월화수목금토일]요일|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}""",
+)
+
+/** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. */
+private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "글피" to 3)
+
+/**
+ * 해석의 날짜를 발화 근거로 확인한다.
+ * 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다. 말하지 않은 날짜를 오늘로 채우는 경우를 막는다.
+ * 상대 날짜 단어가 하나뿐이고 다른 날짜 표현이 없으면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * '내일모레', '오늘 말고 내일'처럼 여러 개면 모델 값을 따른다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkTravelDate(
+    userText: String,
+    referenceDateTime: String,
+    previousDate: String?,
+    interpretation: TripInterpretation,
+): TripInterpretation {
+    val mentions = DATE_MENTION.findAll(userText).map { it.value }.toList()
+    val current = interpretation.conditions.travelDate
+    val date = when {
+        mentions.isEmpty() -> if (current != previousDate) previousDate else current
+        mentions.size == 1 -> RELATIVE_DAYS.firstOrNull { it.first == mentions[0] }?.let { (_, days) ->
+            referenceCalendar(referenceDateTime)?.let { cal ->
+                cal.add(Calendar.DAY_OF_MONTH, days)
+                "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+            }
+        } ?: current
+        else -> current
+    }
+    if (date == current) return interpretation
+    return interpretation.copy(conditions = interpretation.conditions.copy(travelDate = date))
+}
+
+/** 상관없다는 뜻의 표현. '괜찮'만으로는 보지 않는다('환승해도 괜찮아'). */
+private val DONT_CARE = Regex("""상관\s*없|아무|무관|어느\s*(?:거|것|쪽)|뭐든|든지?\s*(?:괜찮|상관)|다\s*(?:괜찮|좋)""")
+
+/**
+ * 명시 무관 값(열차 종류 ALL, 객실·좌석 위치·좌석 방향 ANY)을 발화 근거로 확인한다.
+ * 발화에 상관없다는 표현이 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
+ * 사용자가 말하지 않은 '무관'을 확정하면 앱이 그 조건을 묻지 않으므로 막는다. 출발 시각의 00:00은 [checkDepartureTime]이 다룬다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkDontCare(userText: String, previous: TripConditions?, interpretation: TripInterpretation): TripInterpretation {
+    if (DONT_CARE.containsMatchIn(userText)) return interpretation
+    val c = interpretation.conditions
+    fun <T> keep(value: T?, before: T?, dontCare: T): T? = if (value == dontCare && value != before) before else value
+    val checked = c.copy(
+        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL),
+        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY),
+        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY),
+        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY),
+    )
+    return if (checked == c) interpretation else interpretation.copy(conditions = checked)
+}
+
+/** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */
+private val INVALID_SELECTION_LABELS = mapOf<String, (TripConditions) -> Any?>(
+    "열차 종류" to { it.trainType },
+    "객실 등급" to { it.cabinClass },
+    "좌석 위치" to { it.seatPosition },
+    "좌석 방향" to { it.seatDirection },
+)
+
+/**
+ * 이어서 답한 요청의 해석을 이전 해석과 합친다. 모델 출력에 없거나 형식이 틀려 null이 된 필드는 이전 값을 유지하고, 유효한 새 값만 바꾼다.
+ * 모델이 이전 해석을 옮겨 적다 값을 빠뜨려도 이미 확인한 조건이 사라지지 않게 한다.
+ * null로 철회하는 경우는 구분하지 못해 이전 값을 유지한다(철회는 보통 ANY·00:00으로 나오고 최종 확인에서 고칠 수 있다).
+ * 이전 값으로 되돌린 필드에 대해 파서가 붙인 잘못된 선택 문구는 지운다. unresolved의 나머지는 모델 출력을 따른다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun mergeFollowUp(previous: TripInterpretation, parsed: TripInterpretation): TripInterpretation {
+    val p = previous.conditions
+    val n = parsed.conditions
+    val merged = TripConditions(
+        departureStation = n.departureStation ?: p.departureStation,
+        arrivalStation = n.arrivalStation ?: p.arrivalStation,
+        travelDate = n.travelDate ?: p.travelDate,
+        departureAfter = n.departureAfter ?: p.departureAfter,
+        passengers = n.passengers ?: p.passengers,
+        trainType = n.trainType ?: p.trainType,
+        trainNumber = n.trainNumber ?: p.trainNumber,
+        cabinClass = n.cabinClass ?: p.cabinClass,
+        seatPosition = n.seatPosition ?: p.seatPosition,
+        seatDirection = n.seatDirection ?: p.seatDirection,
+    )
+    val unresolved = parsed.unresolved.filterNot { label ->
+        val field = INVALID_SELECTION_LABELS[label] ?: return@filterNot false
+        field(n) == null && field(p) != null
+    }
+    return TripInterpretation(merged, unresolved)
+}
+
+/**
+ * 발화에 시각 표현이 있는데 해석의 출발 시각과 unresolved 어디에도 남지 않았으면 그 원문 표현을 unresolved에 넣는다.
+ * 시각이 말없이 사라지면 앱은 사용자가 시각을 말했다는 사실을 알 수 없다. 모델 출력 확률에 기대지 않도록 코드로 막는다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun keepMentionedTime(userText: String, interpretation: TripInterpretation): TripInterpretation {
+    if (interpretation.conditions.departureAfter != null) return interpretation
+    if (interpretation.unresolved.any { TIME_PHRASE.containsMatchIn(it) }) return interpretation
+    val phrase = TIME_PHRASE.find(userText)?.value?.trim() ?: return interpretation
+    return interpretation.copy(unresolved = interpretation.unresolved + phrase)
+}
+
+/**
+ * '12시', '오후 3시 반', '열두 시', '9시 30분'. 한글 수사는 앞 글자가 한글이면 제외한다(다시 등).
+ * '시' 뒤에는 공백·끝·한글이 아닌 글자나 시각 뒤에 오는 말만 허용한다('시간'·'시흥'·'시청'·'시민'·'시도' 제외).
+ * 그룹: 1 시간대, 2 시, 3 '반' 또는 분 표현, 4 분 숫자.
+ */
+private val TIME_PHRASE = Regex(
+    """(?:(오전|오후|아침|낮|저녁|밤|새벽)\s*)?(\d{1,2}|(?<![가-힣])(?:열두|열한|열|아홉|여덟|일곱|여섯|다섯|네|세|두|한))\s*시""" +
+        """(?=$|[^가-힣]|반|요|에|부터|이후|이전|전|쯤|경|께|정각|까지|로|으로|의|열차|기차|차|거|꺼|출발|는|이요|이면|이나|면)""" +
+        """(?:\s*(반|(\d{1,2})\s*분))?""",
+)
+
+private val KOREAN_HOURS = mapOf(
+    "한" to 1, "두" to 2, "세" to 3, "네" to 4, "다섯" to 5, "여섯" to 6,
+    "일곱" to 7, "여덟" to 8, "아홉" to 9, "열" to 10, "열한" to 11, "열두" to 12,
+)
+
+/** 시각 바로 뒤에 오면 출발 하한이 아닌 표현('3시 전에', '12시쯤', '5시까지'). */
+private val NOT_LOWER_BOUND = Regex("""^\s*(?:전|이전|쯤|경|께|까지)""")
+
+/** 시간이 상관없다는 표현. 좌석·열차의 '상관없어요'와 구분하려고 시간·때를 가리키는 말이 있을 때만 본다. */
+private val TIME_DONT_CARE = Regex("""시간\s*(?:은|는|이|도)?\s*(?:상관\s*없|아무|괜찮|무관)|아무\s*때|언제든|언제라도""")
+
+/** 시각 없이 시간대만 말한 unresolved 항목('오후쯤'). */
+private val VAGUE_TIME = Regex("""(?:오전|오후|아침|낮|저녁|밤|새벽)\s*(?:쯤|경|께)""")
+
+/**
+ * 시각 표현을 HH:mm으로 계산한다. 오전·오후를 말하지 않으면 7~11시는 오전, 12시는 12:00, 1~6시는 오후다.
+ * '오전 12시', '밤 2시'처럼 뜻이 갈릴 수 있는 시각은 계산하지 않는다(null).
+ */
+private fun clockTime(m: MatchResult): String? {
+    val h = m.groupValues[2].toIntOrNull() ?: KOREAN_HOURS[m.groupValues[2]] ?: return null
+    val minute = when {
+        m.groupValues[3] == "반" -> 30
+        m.groupValues[4].isNotEmpty() -> m.groupValues[4].toInt()
+        else -> 0
+    }
+    if (minute > 59) return null
+    val hour = when (m.groupValues[1]) {
+        "오전", "아침", "새벽" -> h.takeIf { it in 1..11 }
+        "오후", "낮" -> when (h) { in 1..11 -> h + 12; 12 -> 12; else -> null }
+        "저녁" -> h.takeIf { it in 1..11 }?.plus(12)
+        "밤" -> h.takeIf { it in 5..11 }?.plus(12)
+        else -> when (h) { in 7..11 -> h; 12 -> 12; in 1..6 -> h + 12; in 13..23 -> h; else -> null }
+    } ?: return null
+    return "%02d:%02d".format(hour, minute)
+}
+
+/**
+ * 해석의 출발 시각을 발화 근거로 확인한다. 시각 표현이 하나뿐일 때:
+ * 하한('12시 열차', '오후 4시 이후')이면 코드로 계산한 값으로 확정하고, 하한이 아니면('3시 전에') null로 두고 원문을 unresolved에 남긴다.
+ * 시각 표현이 없으면 '시간 상관없어' 등은 00:00, 그 밖에 이전과 다른 시각이 나왔으면 이전 값으로 되돌린다.
+ * 시각이 정해지면 unresolved의 시각 표현을 지워 같은 질문이 반복되지 않게 한다. 시각 표현이 여러 개이거나 계산할 수 없으면 그대로 둔다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkDepartureTime(userText: String, previousTime: String?, interpretation: TripInterpretation): TripInterpretation {
+    val phrases = TIME_PHRASE.findAll(userText).toList()
+    val current = interpretation.conditions.departureAfter
+    var unresolved = interpretation.unresolved
+    val time: String?
+    when {
+        phrases.size == 1 -> {
+            val m = phrases[0]
+            val bound = NOT_LOWER_BOUND.find(userText.substring(m.range.last + 1))
+            if (bound != null) {
+                time = null
+                if (unresolved.none { TIME_PHRASE.containsMatchIn(it) }) {
+                    unresolved = unresolved + userText.substring(m.range.first, m.range.last + 1 + bound.range.last + 1).trim()
+                }
+            } else {
+                time = clockTime(m) ?: return interpretation
+            }
+        }
+        phrases.isEmpty() && TIME_DONT_CARE.containsMatchIn(userText) -> time = "00:00"
+        phrases.isEmpty() -> time = if (current != previousTime) previousTime else current
+        else -> return interpretation
+    }
+    if (time != null) unresolved = unresolved.filterNot { TIME_PHRASE.containsMatchIn(it) || VAGUE_TIME.containsMatchIn(it) }
+    if (time == current && unresolved == interpretation.unresolved) return interpretation
+    return TripInterpretation(interpretation.conditions.copy(departureAfter = time), unresolved)
 }

@@ -18,6 +18,12 @@ interface SpeechRecognition {
 }
 
 sealed interface SpeechEvent {
+    /** 이전 작업/자원을 기다리는 단계. 마이크 사용 준비가 아니다. */
+    data object Preparing : SpeechEvent
+    /** 마이크 녹음이 실제로 시작된 뒤 전달한다. */
+    data object Ready : SpeechEvent
+    /** 수동/자동 녹음 종료 뒤 추론 전에 전달한다. */
+    data object Processing : SpeechEvent
     data class Partial(val text: String) : SpeechEvent
     data class Final(val text: String) : SpeechEvent
     data class Failed(val error: EngineError) : SpeechEvent

@@ -1,5 +1,11 @@
 # 검증 지침
 
+## 2026-11-17 main 통합
+
+- origin/main b613a82(PR #12·#8 포함)를 이탈 복구 브랜치에 통합 준비했다. Unit 203개 실패/오류/생략 0, debug/release·Lint·androidTest APK 빌드 성공. Lint 오류 0·경고 19·힌트 2.
+- SM-X520 실제 Gemma GPU, 글 주입: 날짜 없는 합성 요청 2개에서 모델 원문·앱 결과 날짜 없음, 첫 확인에 날짜 없음. 구간 요청의 첫 확인 승인 뒤 날짜 질문, '내일' 답변 뒤 2026-11-18과 기존 구간 보존·시각 질문 확인. 초기 첫 요청은 로딩/예열이 20초 제한을 넘어 시간 초과했으며 예열 후 새 요청 성공과 구분한다.
+- Whisper 코드는 main과 동일하지만 이번 APK는 선택형 네이티브 빌드 구성이 없어 실제 STT 미검증이다. 전체 기기 instrumentation·조회부터 예약 완료까지 회귀 미실행. 상세 로그는 [통합 보고서](../../../reports/2026-11-17.md)를 따른다. 기기 원문 ON 유지.
+
 ## 2026-11-15 오버레이 가림 후속
 
 - Unit 169개 실패/오류/생략 0. 카드 배치 4개 추가(넓은 화면 탭 공간·사용자 위치/대상 회피·경계 제한/회전·좁은 화면). debug/release·Lint·androidTest APK 생성 성공. 기기 instrumentation 미실행.
@@ -296,7 +302,6 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 통과 항목은 빈 결과·frameId·입력 보존, 합성 한국어/시각 인식·범위 내 좌표, 취소 후 재요청이다. Task 도중 취소의 정확한 타이밍, 좌표의 실제 글자 정합성, 코레일 실화면 및 앱 연결은 미검증이다. 테스트 전체 실행 시간 0.6초를 OCR 한 장 처리 시간으로 해석하지 않는다.
 
-
 ### 2026-11-09 OCR PR #4 통합과 debug 연결
 
 - PR #4 리뷰: OCR 계약(빈 결과=성공·실패·취소, 입력 이미지 수명, 입력 좌표, frameId) 위반 없음. main(#5)과 같은 자료형을 정의한 `engine/OcrResult.kt`를 제거하고 `MlKitOcrEngine`이 `OcrEngine`을 구현하게 했다. 문서 7개는 양쪽 내용을 병합했다. 호출마다 인식기를 새로 만드는 비용과 처리 도중 취소는 실측 대상이다.
@@ -346,6 +351,75 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - API 36 `Capstone_Play_API36` 에뮬레이터에 debug·androidTest APK를 설치해 `TripJsonTest` 9개 통과. 알 수 없는 선택 enum 네 종류가 미해결 질문으로 이어지고, 소수·문자열·정수 범위 초과·명시 null 승객 수가 확정되지 않는지 확인했다. 정상 정수·누락 키 사례는 유지된다. 에뮬레이터는 스냅샷 저장 없이 종료했다.
 - App(E2E) 실제 코레일톡 자동 명령은 미정의다. 사용자의 이전 SM-X520 확인은 좌석 선택 후 예매 직전까지이며, 이번 파서 변경 APK는 설치하지 않았다. 모델 출력의 의미 정확도와 예약 완료 판정은 검증하지 않았다.
 
+### 2026-11-09 평가 세트·프롬프트 v4
+
+- 평가 실행: `installDebug`·`installDebugAndroidTest` 뒤 `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`, 결과는 `adb logcat -s BaroEval:I`의 `SUMMARY` 줄. 모델 파일이 없으면 테스트를 건너뛴다(통과로 해석하지 않는다).
+- S25+ 결과(합성 44개): 정답 26/44, 틀린 확정값 11, 빠진 값 9, 실패 0, 예열 후 p50 2.9초·최대 3.9초, PSS 약 2.34GB. 버전별 비교는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- `TripJsonTest` 7개 통과(날짜표 포함), 빌드·Unit·Lint·androidTest APK 성공, 앱 세션 경로(글 요청 → 해석 4.0초 → 목표 확인 → 계획 확인) 재확인.
+
+### 2026-11-10 시각만 말한 경우·초 단위 시각 보완
+
+- 빌드·Unit·Lint `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`: 성공. Unit 137개 실패/오류/생략 0, 새 `KeepMentionedTimeTest` 4개 포함(시각이 빠지면 원문 시각을 `unresolved`에 남김, 이미 잡힌 경우 그대로, '시간'·'다시'·호차·열차 번호는 시각으로 보지 않음).
+- 미실행: 기기 `TripJsonTest`(초 단위 시각 테스트 추가, 11개)와 `TripEvalDeviceTest`(48개). 실기기를 쓸 수 없어 실행하지 않았다. 프롬프트 v4.1의 실제 정확도·지연은 확인되지 않았다.
+
+### 2026-11-13 main 위 재정렬과 멀티턴 출력 깨짐 진단
+
+- main(`8892d8a`) 위로 rebase한 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, rebase 전 같은 AI 코드 `09f0b90` 빌드): `TripJsonTest` 11개 통과. 평가 48개(v4.1)는 정답 22/48이며 멀티턴 출력이 깨졌다.
+- 진단 인자 추가 뒤: 같은 빌드 명령 성공, Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건. 기본값은 앱 동작과 같다. debug·androidTest APK를 `adb install -r`로 S25+에 설치했고 모델 파일이 유지됐다.
+- 진단: `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only M01,…,M11 -e label <이름> [-e backend cpu | -e maxTokens 2048 | -e neutralPenalty true | -e prompt <기기 경로>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 결과와 결론은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 진단 표에 있다.
+- 미실행: S23, `connectedDebugAndroidTest`(모델 파일 삭제 위험).
+
+### 2026-11-13 토큰 한도 2048과 입력 축소(v4.2)
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 150개 실패/오류/생략 0, Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개(기본 한도 2048) 정답 25/48, 실패 1, 틀린 확정값 18, 빠진 값 7, 깨진 출력 0, p50 4.1초·최대 5.6초, PSS 2.22GB. 한도 1792 실행은 49건 모두 입력 한도 초과. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(병합·시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 이어서 답하기 병합
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 155개 실패/오류/생략 0(새 `MergeFollowUpTest` 5개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 25/48, 실패 1, 깨진 출력 0으로 수정 1차와 문항별로 같다. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(시각·날짜 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 날짜 근거 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 161개 실패/오류/생략 0(새 `CheckTravelDateTest` 6개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 34/48, 실패 1, 틀린 확정값 7(날짜 0), 빠진 값 7, 깨진 출력 0, p50 4.2초·최대 5.6초, PSS 2.22GB. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름(시각 보완 뒤 수행), `connectedDebugAndroidTest`.
+
+### 2026-11-13 출발 시각 코드 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 167개 실패/오류/생략 0(새 `CheckDepartureTimeTest` 6개, `KeepMentionedTimeTest` 오탐 사례 추가), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 39/48(시간 8/8, 멀티턴 7/9, 정정 3/3), 실패 1, 틀린 확정값 6, 빠진 값 4, 깨진 출력 0, p50 3.7초·최대 4.9초, PSS 2.25GB. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-13 프롬프트 v5(말한 키만 출력)와 명시 무관 값 확인
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 171개 실패/오류/생략 0(새 `CheckDontCareTest` 4개 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 48개 정답 37/48, 실패 0, 틀린 확정값 2, 빠진 값 5, 깨진 출력 0, p50 1.9초·최대 3.1초, PSS 2.23GB. 한도 1792 실행도 실패 0. 상세와 채택 근거는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-13 로딩 직후 예열
+
+- 기기(S25+): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e only S03 -e warmUp true|false -e label <이름> com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`를 번갈아 3번씩 실행해 `BaroEval`의 `COLD` 줄을 비교했다. 결과는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md). 엔진 정보 로그는 `adb logcat -s GemmaTripInterpreter:I`로 본다(같은 태그를 `:W`와 함께 적으면 뒤 설정이 앞을 덮어 경고만 남는다).
+- 기본값을 켠 뒤 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Unit 171개 실패/오류/생략 0, Lint 오류 0·경고 19건. S25+에 `adb install -r`(모델 파일 유지) 뒤 `TripJsonTest` 11개 통과, 인자 없는 콜드 실행에서 로딩 3.2초·예열 1.2초·첫 요청 1.1초.
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-14 평가 세트 54개
+
+- `TripEvalSet`에 보고 문장 6개(S37~S40, M13·M14)를 추가했다. debug·androidTest 빌드 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. 평가 54개 정답 43/54, 실패 0, 틀린 확정값 2, 빠진 값 5, 깨진 출력 0, p50 1.9초·최대 3.0초. 새 6문항 모두 정답. 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, App(E2E) 수동 흐름, `connectedDebugAndroidTest`.
+
+### 2026-11-14 App(E2E) 수동: 실제 모델 요청 해석 흐름
+
+- 기기(S25+, debug APK, 실제 Gemma·v5·예열 켬, 위와 같은 빌드): `adb shell am start -n com.barohelp.app/.MainActivity`로 앱을 앞에 띄운 뒤 `DebugCommandReceiver`의 `begin`·`submit`으로 합성 요청을 넣고, 버튼은 `uiautomator` 덤프의 위치를 `adb shell input tap`으로 눌렀다. 화면 캡처와 원문 기록은 쓰지 않았다.
+- '서울에서 부산으로 가는 12시 열차' → 해석 1.9초 → 첫 확인 '오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?' → '네, 맞아요' → 날짜 질문에 '내일이요' → 1.3초 뒤 승객 질문(날짜 질문 반복 없음) → 어른 1명 → 최종 확인 '서울 → 부산 / 11월 15일 일요일 · 오후 12시 이후 / 어른 1명'(기준일 11월 14일).
+- '서울에서 부산 6시 열차' → 첫 확인 '오후 6시 이후, 서울에서 부산까지…'. '네, 시흥에서 부산 가요' → 첫 확인 '시흥에서 부산까지…'(시각 없음). 각각 해석 1.3초.
+- 관찰: 앱이 화면에 없을 때(홈 화면) `begin`은 `OK Input`을 돌려줬지만 패널이 뜨지 않았고 다음 명령 때 세션이 Idle이었다. 백그라운드 화면 시작 제한과 앱 프로세스 동결(`freezing com.barohelp.app`)이 함께 보였다. 앱을 먼저 앞에 띄우면 정상이다. 디버그 도구 동작이며 엔진과 무관하다.
+- 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), S23, `connectedDebugAndroidTest`.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
@@ -393,3 +467,36 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 같은 기기에서 Samsung TTS는 `com.barohelp.app is not allowed to bind to private engine`으로 연결을 거부했고, 플랫폼이 Google TTS(`ko-kr` 로컬 음성 팩)로 연결했다. S23+의 Samsung TTS 결과와 엔진이 다르다.
 - 재생 용도는 `AUDIO_USAGE_ASSISTANCE_ACCESSIBILITY`이며 이 기기는 `sIndependentA11yVolume=false`라 접근성 스트림이 미디어 음량을 따른다. 확인 당시 스피커 미디어 음량은 1/15(트랙 gain 0.0017)였다.
 - 미실행: 사용자 청취, 음성 입력 시작·세션 종료 시 중단의 실기기 확인, 코레일톡 안내/자동 수행 중 발화. `검증 명령 미정의(App(E2E) 자동)`.
+
+## Whisper STT 최신 main 이식
+
+- 이전 브랜치에서 Debug Unit 40개 통과, Debug/Release APK 생성, Lint 오류 0·경고 12를 확인했다. Galaxy S23+ (Android 14 / One UI 6.0)에서 한국어 확정문, 녹음 중/처리 중 취소, 취소 후 재시작을 확인했다. 일부 인식 오류가 있었다.
+- 위 결과는 이번 이식의 결과가 아니다. 최신 main 기반에서는 Gradle이 루프백 연결 오류로 태스크 실행 전 중단됐다. Unit·빌드·Lint·연결 기기 테스트와 실제 마이크 권한 및 취소 재검증이 필요하다.
+- 성능 기준 기기 S23과 코레일톡 전체 흐름은 미검증이다.
+
+
+## STT PR #8 피드백 보완 (2026-11-15)
+
+- 최신 main d7bcd22를 기존 STT 브랜치에 --no-commit으로 병합하고, 실제 Gemma/TTS 연결 및 후속 진단·앱 종료·코레일 규칙 수정을 보존했다. Whisper/Gemma 모델 변수 충돌과 문서 충돌을 해결했다. 커밋·push는 아직 하지 않았다.
+- 기본 정책: 준비 30초, 실제 녹음 35초(Whisper 녹음 상한 30초보다 여유), 녹음 종료 뒤 추론 30초. UI는 준비 표시/듣기/처리를 구분하며 준비 중 종료는 세션과 엔진에서 차단한다.
+- 실행: android에서 -PwhisperCppDir=<기존 whisper.cpp 경로> :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest --console=plain. 에이전트 실행에서 BUILD SUCCESSFUL(3분 30초).
+- Unit XML: 179개 실패/오류/생략 0. 신규 SessionSpeechLifecycleTest 8개가 독립 추론 예산, 자동 종료, 반복 이벤트 예산 보존, 준비/녹음/추론 시간 초과, 취소/즉시 재시작·대기 중 취소·이전 결과 폐기를 재현했다. 실제 JNI/마이크 검증과 구분한다.
+- Debug/Release/androidTest APK 생성. Lint 오류 0·경고 18·힌트 2. 실기기 긴 발화 및 즉시 재시작 결과는 아래 후속 기록으로 남긴다. S23 및 실제 AI/TTS/STT 전체 통합은 별도다.
+
+### 장시간 녹음 실기기 확인 (2026-11-16)
+
+S23+ SM-S916N의 speech.phase/finished 메타데이터에서 준비 0.033초, 녹음 27.508초, 처리 3.912초 뒤 FINAL을 확인했다. 녹음+처리 합계 31.420초로 기존 합산 30초를 넘겨도 확정문까지 완료했다. 사용자가 첨부한 화면에서도 확정문 표시를 확인했다. 이 수치는 단계 이벤트 사이 경과 시간이며 순수 모델 커널 시간이나 인식 품질 검증값이 아니다. 녹음 원문/화면은 저장소에 추가하지 않는다. 처리 중 취소→즉시 재시작 결과는 아래 후속 기록을 따른다.
+
+### 추론 중 취소·즉시 재시작 실기기 확인 (2026-11-16)
+
+S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper 추론을 실행했다. PROCESSING 시작 0.312초 뒤 취소하고 0.030초 뒤 새 PREPARING에 진입했다. 이전 계산을 기다리는 준비 구간은 3.274초였으며, 이때 voice-finish는 IGNORED Listening으로 차단됐다. 이후 RECORDING으로 전환해 새 발화의 FINAL을 확인했다. 사용자가 준비 중 종료 버튼 숨김과 마지막에 새 문장만 표시됨을 모두 확인했다. 자동 명령은 UI 클릭 자체를 검증하지 않으며, 실제 자원 단계·세션 명령 결과와 사용자 화면 확인을 함께 근거로 삼는다.
+
+화면이 보이지 않았던 실패 시도와 추론 완료 후 취소 명령이 도착한 시도는 이 경로의 성공 근거에서 제외했다. 실제 발화·모델 출력·화면 원본은 저장소에 추가하지 않았다. 준비 중 취소 및 TTS 재생 중 STT 전환의 이번 APK 실기기 회귀, 기준 기기 S23, Gemma 포함 전체 App(E2E)는 별도 미검증이다.
+
+### 녹음 상한 경계·네이티브 미포함 빌드 보완 (2026-11-16)
+
+- 리뷰에서 Whisper 녹음 버퍼 상한(30초)과 세션 녹음 예산(30초)이 같아, 마이크 시작·버퍼 지연 때문에 상한 도달 자동 종료보다 시간 초과가 먼저 일어날 수 있는 경계를 코드로 확인했다. 녹음 예산 기본값을 35초로 늘렸다. 실기기 재현은 하지 않았다.
+- debug 구성은 `ggml-base.bin`이 있어도 `WhisperNative.available`이 거짓이면(whisperCppDir 없이 빌드) 대체 STT를 쓴다.
+- 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
+- whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
+- 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.

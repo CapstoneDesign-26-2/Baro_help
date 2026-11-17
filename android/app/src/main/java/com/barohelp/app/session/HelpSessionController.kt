@@ -49,7 +49,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 data class SessionTiming(
     val assistantTimeoutMillis: Long = 8_000,
-    val speechTimeoutMillis: Long = 30_000,
+    /**
+     * 실제 녹음 시작부터의 최대 시간. 준비/추론 시간은 포함하지 않는다.
+     * 엔진이 녹음 상한(Whisper 30초)에서 스스로 Processing으로 넘어갈 수 있도록 상한보다 여유를 둔다.
+     */
+    val speechTimeoutMillis: Long = 35_000,
     /** 대상 화면이 보이지 않을 때 안내하며 기다리는 시간. 지나면 복구 대기로 바꾸며 실패로 끝내지 않는다. */
     val targetWaitMillis: Long = 60_000,
     val actionDelayMillis: Long = 900,
@@ -71,6 +75,10 @@ data class SessionTiming(
     val maxStaleEvaluations: Int = 50,
     /** 직접 로그인 등 한 번의 사용자 처리 대기. 앱 이탈·복귀로 예산을 새로 주지 않는다. */
     val userActionWaitMillis: Long = 120_000,
+    /** 이전 네이티브 계산·TTS 정리·마이크 준비 대기 상한. */
+    val speechPreparationTimeoutMillis: Long = 30_000,
+    /** 수동/자동 녹음 종료 후 추론 상한. */
+    val speechProcessingTimeoutMillis: Long = 30_000,
 )
 
 /** 세션 상태와 확인 조건의 유일한 소유자. UI는 표시·명령, 규칙은 화면 단계 결정을 맡는다. */
@@ -181,20 +189,23 @@ class HelpSessionController(
     fun startVoice() {
         val origin = _state.value
         if (origin !is HelpSessionState.Input && origin !is HelpSessionState.Question) return
-        move(HelpSessionState.Listening(""))
+        move(HelpSessionState.Listening("", isPreparing = true))
         diagnostics.event("speech.started")
         val started = speech.start()
         launchWork {
             voiceOrigin = origin
             recognition = started
-            // start()는 세션 객체만 만든다. 실제 인식 수집은 이전 발화 중단 완료 뒤 시작한다.
-            playback?.cancelAndJoin()
+            // listen의 준비 예산에 이전 TTS 정리도 포함한다.
             listen(started, origin)
         }
     }
 
     fun finishVoice() {
-        if (_state.value is HelpSessionState.Listening) recognition?.finishSpeaking()
+        val listening = _state.value as? HelpSessionState.Listening ?: return
+        val current = recognition ?: return
+        if (listening.isPreparing || listening.isFinishing) return
+        _state.value = listening.copy(isFinishing = true)
+        current.finishSpeaking()
     }
 
     fun cancelVoice() {
@@ -293,26 +304,60 @@ class HelpSessionController(
     }
 
     private suspend fun listen(started: SpeechRecognition, origin: HelpSessionState) {
-        val last = withTimeoutOrNull(timing.speechTimeoutMillis) {
-            started.events.firstOrNull { event ->
-                currentCoroutineContext().ensureActive()
-                // 중간 인식문 갱신은 전이가 아니므로 진단 이벤트를 남기지 않는다(글자도 기록하지 않음).
-                if (event is SpeechEvent.Partial) _state.value = HelpSessionState.Listening(event.text)
-                event !is SpeechEvent.Partial
+        var watchdog: Job? = null
+        var phase = ""
+        fun enter(next: String, budget: Long) {
+            if (phase == next) return
+            phase = next
+            watchdog?.cancel()
+            diagnostics.event("speech.phase", "phase" to next, "limitMs" to budget)
+            watchdog = scope.launch {
+                delay(budget)
+                // 이전 요청의 타이머가 새 요청을 취소하지 않는다.
+                if (recognition === started) {
+                    diagnostics.event("speech.finished", "result" to "TIMEOUT", "phase" to next)
+                    fail(FailureReason.ENGINE_TIMEOUT, duringAssistance = false, code = "SPEECH_${next}_TIMEOUT")
+                }
             }
         }
+        enter("PREPARING", timing.speechPreparationTimeoutMillis)
+        val last = try {
+            playback?.cancelAndJoin()
+            started.events.firstOrNull { event ->
+                currentCoroutineContext().ensureActive()
+                val listening = _state.value as? HelpSessionState.Listening
+                when (event) {
+                    SpeechEvent.Preparing -> Unit // 대기 이벤트로 준비 예산을 재설정하지 않는다.
+                    SpeechEvent.Ready -> if (phase == "PREPARING") {
+                        enter("RECORDING", timing.speechTimeoutMillis)
+                        if (listening != null) _state.value = listening.copy(isPreparing = false)
+                    }
+                    SpeechEvent.Processing -> {
+                        enter("PROCESSING", timing.speechProcessingTimeoutMillis)
+                        if (listening != null) _state.value = listening.copy(isPreparing = false, isFinishing = true)
+                    }
+                    is SpeechEvent.Partial -> if (phase != "PROCESSING") {
+                        // 이전 계약의 부분 결과도 녹음이 시작됐다는 근거로 인정한다.
+                        if (phase == "PREPARING") enter("RECORDING", timing.speechTimeoutMillis)
+                        if (listening != null && !listening.isFinishing) {
+                            _state.value = listening.copy(partialText = event.text, isPreparing = false)
+                        }
+                    }
+                    is SpeechEvent.Final, is SpeechEvent.Failed -> Unit
+                }
+                event is SpeechEvent.Final || event is SpeechEvent.Failed
+            }
+        } finally { watchdog?.cancel() }
         currentCoroutineContext().ensureActive()
         diagnostics.event("speech.finished", "result" to when (last) {
             is SpeechEvent.Final -> if (last.text.isBlank()) "FINAL_EMPTY" else "FINAL"
             is SpeechEvent.Failed -> "FAILED_${last.error}"
-            else -> "TIMEOUT"
+            else -> "EMPTY"
         })
         when (last) {
-            is SpeechEvent.Final -> if (last.text.isBlank()) {
-                move(origin)
-            } else interpretText(last.text, origin)
+            is SpeechEvent.Final -> if (last.text.isBlank()) move(origin) else interpretText(last.text, origin)
             is SpeechEvent.Failed -> fail(last.error.toFailureReason(), duringAssistance = false, code = "SPEECH_${last.error}")
-            else -> fail(FailureReason.ENGINE_TIMEOUT, duringAssistance = false, code = "SPEECH_TIMEOUT")
+            else -> fail(FailureReason.ENGINE_FAILED, duringAssistance = false, code = "SPEECH_EMPTY")
         }
     }
 

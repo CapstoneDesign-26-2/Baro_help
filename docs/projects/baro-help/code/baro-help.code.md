@@ -20,7 +20,7 @@
 |---|---|
 | 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호; `diagnostics`: 세션·게이트웨이 공유 진단 허브, `process.start` 기록), `AppComponents`(`ocrTiming`: OCR 시간 구성, `diagnosticSink`, `engineKind`), `DevTools`(`hud`: debug 상태 표시 문구, `rawTextLogging`: 요청·모델 원문 기록 스위치, `onDiagnosticsReady`: 진단 허브를 debug 구성 요소에 연결), `DevScenario` |
 | 진단 이벤트·HUD 스냅샷 | `main/.../diagnostics/SessionDiagnostics.kt`: `SessionDiagnostics`(`event`, `startSession`, `phase`, `readStarted`/`readFinished`, `retryScheduled`, `recovered`, `capture*`/`engine*`, `end`, `heartbeatIfDue`, `code`: 고정 코드 외 문자열 `REDACTED`, `rawText`: 스위치를 켠 동안만 `raw.` 원문 이벤트), `DiagnosticSnapshot`, `DiagnosticEnd`, `DiagnosticPhase`, `DiagnosticEvent`, `DiagnosticSink` |
-| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`, DUMP 권한); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
+| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`, DUMP 권한); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt`: 앱 종료 확인 뒤 세션 종료·접근성 서비스 해제·`finishAndRemoveTask` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기와 앱 종료 확인; 서비스가 꺼져 있으면 켜기에서 접근성 설정 열기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent`, `PassengerContent`, `PassengerCounter`, `PlanContent`, `PlanRows`, `DiagnosticHudLine`(debug `DevTools.hud`가 있을 때만 표시) |
@@ -104,7 +104,6 @@
 | `korail/`, `AppComponentsFactory.kt`, `OcrFrameMapping.kt` | 엔진 전달 안내, AI/OCR·음성 연결 안내, 개요·기술 방향·아키텍처·이 코드맵·엣지맵·검증 지침 |
 | `diagnostics/`, `debug/.../dev/DiagnosticFileWriter.kt`, `DiagnosticHud.kt` | 진단 안내(`guide/diagnostics.md`), 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 
-
 ## OCR 구현 초안
 
 - 계약: engine/OcrEngine.kt의 OcrEngine·OcrRequest·OcrResult·OcrLine(앱 소유). PR #4의 별도 engine/OcrResult.kt는 main 계약과 중복돼 2026-11-09 머지 때 제거했다.
@@ -122,9 +121,15 @@
 ## AI 요청 해석 엔진
 
 - 계약: engine/TripInterpretationEngine.kt(앱 소유). 엔진 내부 선택과 실측은 reference/ai-engine-tradeoffs.md.
-- ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat). logcat에는 첫 출력·완료·취소 시간과 출력량만 기록한다(원문 제외). debug 팩토리는 모델이 있을 때 해석 제한 20초, 없을 때 8초를 적용한다. debug 팩토리는 이 엔진의 공개 속성 `lastRawOutput`·`backendName`을 진단 기록에 읽으므로(`TracingTripInterpreter`) 이름·의미가 바뀌면 debug 구성도 함께 고친다.
-- ai/TripJson.kt: 시스템 프롬프트(systemInstruction), 멀티턴 입력 조립(userMessage), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 잘못된 명시 enum은 unresolved, 소수·문자열·범위 밖 승객 수는 null), toJson. `fixedTimeAnswer`는 출발 시각 질문에 대한 두 고정 선택지 문구를 09:00/00:00으로 변환하고 이전 해석의 다른 조건을 보존한다. Gemma 엔진은 이 결과를 반환한다.
-- androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱·잘못된 선택 조건의 질문 차단을 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
+- ai/GemmaTripInterpreter.kt: TripInterpretationEngine 구현, interpret. Gemma 4 E2B(LiteRT-LM 0.16.1), 생성 시 백그라운드 로딩(GPU 우선·실패 시 CPU, 로딩 직후 짧은 예열 생성 — `warmUp` 기본 켬, 예열은 `lastRawOutput`을 바꾸지 않음), 요청마다 새 대화·순차 처리, 취소 시 cancelProcess, 모델 없음 NOT_AVAILABLE·생성/파싱 실패 FAILED. 응답 스키마 강제는 기본 끔(useResponseFormat). 토큰 한도 2048(`MAX_TOKENS`, GPU 기본 FP16 정밀도에서 입력이 2048토큰을 넘으면 출력이 깨져(S25+ 실측, 다른 Adreno GPU 공개 보고) 넘치면 실패하도록 둔다. 입력과 출력을 합해 이 안에 들어가야 한다). logcat에는 첫 출력·완료·취소 시간과 출력량만 기록한다(원문 제외). debug 팩토리는 모델이 있을 때 해석 제한 20초, 없을 때 8초를 적용한다. 생성자의 `backends`(시도 순서)·`maxTokens`(엔진 토큰 한도)·`neutralPenalty`(반복 억제 명시 끔)는 평가 비교용이며 기본값이 앱 동작이다. `awaitReady`(internal)는 평가에서 로딩과 첫 요청 시간을 나눠 잴 때만 쓴다. debug 팩토리는 이 엔진의 공개 속성 `lastRawOutput`·`backendName`을 진단 기록에 읽으므로(`TracingTripInterpreter`) 이름·의미가 바뀌면 debug 구성도 함께 고친다.
+- ai/TripJson.kt: 시스템 프롬프트(systemInstruction, 평가로 고른 v5, 출력은 말한 키만 — 이어서 답할 때는 바꾼 키만), 멀티턴 입력 조립(userMessage: 날짜표 dateGuide와 이전 해석 유지 지시 포함, 이전 해석은 값이 있는 키만 넣음 — `toJson(omitNull = true)`), 출력 파싱(parse: 코드블록·누락 키 수용, 따옴표 없는 시각·끝 쉼표 보정, 초 단위 시각은 초를 뗌, 잘못된 명시 enum은 unresolved, 소수·문자열·범위 밖 승객 수는 null), toJson. `fixedTimeAnswer`는 출발 시각 질문에 대한 두 고정 선택지 문구를 09:00/00:00으로 변환하고 이전 해석의 다른 조건을 보존한다. 최상위 함수 `mergeFollowUp`은 이전 해석이 있는 요청에서 모델 출력에 없거나 형식이 틀려 null이 된 필드를 이전 값으로 유지하고(유효한 새 값만 반영, null 철회는 구분하지 않음), 이전 값으로 되돌린 필드의 잘못된 선택 문구를 unresolved에서 뺀다. 최상위 함수 `checkTravelDate`는 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나오면 이전 값으로 되돌리고, 상대 날짜 단어가 하나뿐이면 기준 날짜(`referenceCalendar`, 날짜표와 같은 기준)로 계산해 확정한다. 최상위 함수 `checkDepartureTime`은 시각 표현(`TIME_PHRASE`, '시' 뒤에 정해진 말만 허용)이 하나뿐이면 하한은 코드 계산값(`clockTime`)으로 확정하고 '전·쯤·까지'는 null과 unresolved로 보내며, 시각 표현이 없으면 '시간 상관없어'류는 00:00, 근거 없는 새 시각은 이전 값으로 되돌리고, 시각이 정해지면 unresolved의 시각 표현을 지운다. 최상위 함수 `keepMentionedTime`은 발화의 시각 표현이 출발 시각과 unresolved 어디에도 남지 않으면 원문 시각을 unresolved에 넣는다. 최상위 함수 `checkDontCare`는 발화에 상관없다는 표현이 없는데 이전과 다른 열차 종류 ALL·객실/좌석 ANY가 나오면 이전 값으로 되돌린다. Gemma 엔진은 parse 결과에 병합(이전 해석이 있을 때)·`checkTravelDate`·`checkDontCare`·`checkDepartureTime`·`keepMentionedTime`을 차례로 적용해 반환한다.
+- test/.../ai/KeepMentionedTimeTest.kt: 시각이 빠졌을 때 원문 시각을 unresolved에 남기는지 JVM에서 검사.
+- test/.../ai/CheckDontCareTest.kt: 명시 무관 값 확인(근거 없는 ALL·ANY 제거, 상관없다는 표현이 있으면 유지, '괜찮'만으로는 근거로 보지 않음, 이어서 답할 때 이전 값 유지)을 JVM에서 검사.
+- test/.../ai/CheckDepartureTimeTest.kt: 출발 시각 확인(하한 계산과 시간대·반·분, 뜻이 갈리는 시각·여러 시각은 그대로, '전'은 unresolved, '시간 상관없어'는 00:00, '시흥'·'시청' 등 근거 없는 시각 되돌림, 시각 질문 정리)을 JVM에서 검사.
+- test/.../ai/CheckTravelDateTest.kt: 날짜 근거 확인(말하지 않은 날짜 제거·이전 값 유지, 상대 날짜 단어 계산과 월말, '보낼'·'일반실' 오탐 제외, 여러 표현은 모델 값 유지)을 JVM에서 검사.
+- test/.../ai/MergeFollowUpTest.kt: 이어서 답한 해석의 병합(빠진·잘못된 값은 이전 값 유지, 유효한 새 값·명시 무관 반영, 잘못된 선택 문구 정리)을 JVM에서 검사.
+- androidTest/.../ai/TripJsonTest.kt: 모델 없이 파싱·잘못된 선택 조건의 질문 차단·날짜표를 검사(org.json이 JVM 단위 테스트에서 스텁이라 기기에서 실행).
+- androidTest/.../ai/TripEvalSet.kt·TripEvalDeviceTest.kt: 합성 평가 세트 54개(시각만 말한 경우 4개, 시각 오탐·'시간 상관없어요'·시각 질문 답 6개 추가)와 기기 평가 실행기(필드별 틀린 확정값·빠진 값·지연을 logcat `BaroEval`에 기록, 모델 없으면 건너뜀, `-e prompt`로 프롬프트 파일 교체, `-e backend`·`-e maxTokens`·`-e neutralPenalty`로 엔진 설정 비교, 실행 설정과 문항별 입력 글자 수 기록, `-e warmUp`으로 예열 비교, 로딩 완료·첫 요청 시간을 `COLD` 줄에 기록). 엔진의 `systemInstruction`·`backends`·`maxTokens`·`neutralPenalty` 생성자 인자는 이 비교용이다.
 - 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.
 
 ### AI 코드 → 문서 역방향 매핑
@@ -132,7 +137,7 @@
 | 변경 경로 | 갱신 문서 |
 |---|---|
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
-| androidTest/.../ai/TripJsonTest.kt | 이 코드맵, 검증 지침 |
+| test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, androidTest/.../ai/TripJsonTest.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
 
 ## Android 한국어 TTS
 
@@ -140,3 +145,14 @@
 - androidTest/.../speech/AndroidSpeechOutputEngineTest.kt: ttsProbe 명시 실행 전용. 입력 실패, 초기화 취소·재요청, 완료·취소·대기 요청 격리 점검. 물리적 재생/중단은 사용자 청취로 확인한다.
 - main/.../speech/AndroidSpeechOutputEngine.kt의 isKoreanTtsLocale와 test/.../speech/KoreanTtsLocaleTest.kt: ko/kor 언어 코드 허용과 다른 언어 거부를 확인한다. Samsung kor/KOR 실기기 진단에 근거한 회귀 테스트다.
 - 코드 → 문서 역방향 매핑: 위 엔진/테스트 및 Manifest의 TTS queries → guide/android-tts.md, 이 코드맵, 엣지맵, verification/verification.md, guide/ocr-speech-integration.md.
+
+## Whisper 음성 인식
+
+- `main/.../speech/WhisperSpeechRecognitionEngine.kt`는 `SpeechRecognitionEngine`을 구현한다. `main/cpp/whisper_jni.cpp`는 CPU 한국어 추론을 호출한다.
+- `debug/.../AppComponentsFactory.kt`가 앱 내부 모델 유무에 따라 STT와 마이크 필요 여부를 결정한다. Release 주입은 그대로다.
+- SpeechEvent.Preparing/Ready/Processing은 대기·실제 녹음·추론을 구분한다. HelpSessionController.listen은 단계별 watchdog을 전환하고 finishVoice는 준비 전 종료를 차단한다. Listening.isPreparing/isFinishing과 HelpPanel이 준비/듣기/처리 표시·종료 버튼·취소를 연결한다.
+- SessionTiming.speechPreparationTimeoutMillis/speechTimeoutMillis/speechProcessingTimeoutMillis는 준비/녹음/추론 예산이다. SessionSpeechLifecycleTest는 독립 예산·자동 종료·준비 전 종료·시간 초과·비협조적 이전 계산 대기와 취소를 8개 JVM 회귀로 확인한다.
+- 코드 → 문서: engine/SpeechRecognitionEngine.kt, session/HelpSessionController.kt·HelpSessionState.kt, ui/HelpPanel.kt, strings.xml, debug/dev/FakeEngines.kt와 해당 테스트 → 이 코드맵, 엣지맵, OCR·음성 연결 안내, 검증 지침, 엔진 인계.
+- 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.
+
+- `debug/.../dev/DebugCommandReceiver.kt`의 음성 재현 명령 → `guide/diagnostics.md`, `guide/engine-handoff.md`, 이 코드맵, 엣지맵, 검증 지침. 실제 세션 명령만 호출하며 준비 중 종료는 IGNORED다.
