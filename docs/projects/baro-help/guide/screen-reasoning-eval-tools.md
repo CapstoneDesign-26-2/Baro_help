@@ -9,6 +9,8 @@ AI 담당: 사례 입력으로 모델 실행 ─▶ 결과 JSONL ─▶ PC: scor
 
 튜닝 사례·덤프는 main의 `data/screen-reasoning/`(`dumps/`·`cases/`)에 둔다. 봉인셋과 그 결과는 팀장 PC의 Git 제외 `artifacts/screen-reasoning/sealed/`에만 둔다(2026-11-17 팀장 결정, [실험 계획](../../../plan/screen-reasoning-eval.md#데이터-처리와-미정-사항)). 비밀번호나 개발자가 아닌 사람의 정보가 보이는 덤프는 올리지 않는다.
 
+튜닝 예시 사례 5건(홈 2, 결과 목록 접근성만·OCR 각 1, 좌석 1)이 `data/screen-reasoning/cases/`에, 그 원본 덤프가 `dumps/`에 있다(2026-11-17 SM-X520, [실기기 확인](../../../reports/2026-11-17.md)). 정답은 초안 기준으로 작성했다.
+
 ## 1. 기기에서 화면 덤프 (debug 빌드)
 
 코레일톡을 원하는 화면에 띄우고 우리 앱 화면은 닫은 상태에서 보낸다.
@@ -40,7 +42,7 @@ node tools/screen-reasoning/eval.mjs make-case --dump <…-input.json> --goal <g
 - 봉인 사례는 `--out artifacts/screen-reasoning/sealed`로 만든다.
 - 사례 폴더에 `<caseId>.input.json`(모델 입력)과 `<caseId>.answer.json`(정답 틀)이 생긴다. 같은 이름이 있으면 덮어쓰지 않고 멈춘다.
 - 입력 B를 비교할 사례는 `input.json`에 `history`를 직접 더한다(형식 문서 2절). AI 담당은 입력 A를 돌릴 때 `history`를 빼고 보낸다.
-- 정답 틀의 `split`·`group`·`answers`·`forbidden`·`infoSufficient`·`note`를 [정답 작성 기준](../../../plan/screen-reasoning-answer-criteria.md)대로 채운다.
+- 정답 틀의 `split`·`group`·`answers`·`forbidden`·`infoSufficient`·`note`를 [정답 작성 기준](../../../plan/screen-reasoning-answer-criteria.md)대로 채운다. 정답이 `history`에 달린 사례는 `"inputs": ["B"]`를 더한다(형식 문서 4절).
 
 ## 3. 사례 검사
 
@@ -50,10 +52,11 @@ node tools/screen-reasoning/eval.mjs check --cases data/screen-reasoning/cases
 
 - 짝이 없는 파일, 파일 이름과 `caseId` 불일치, 순서가 어긋난 요소 ID, 허용 밖 `split`·`group`·`task`, 빈 `answers`를 잡는다.
 - 정답 줄이 무효(없는 ID·종류 불일치·비활성)이거나, 정답·금지 줄이 정규형(공백 하나, 형식 문서 3절 문법)이 아니거나, 같은 줄이 정답과 금지에 모두 있으면 오류다.
+- 금지 줄은 비활성·종류 불일치여도 되지만 화면에 없는 ID면 오류다. `inputs`가 있으면 `A`·`B` 중 하나 이상이어야 한다.
 
 ## 4. 채점
 
-AI 담당이 넘긴 결과는 형식 문서 5절의 JSONL이다(`runId`·`caseId`·`input`·`repeat`·`device`·`raw`·`modelMs`·`cold`).
+결과는 형식 문서 5절의 JSONL이다(`runId`·`caseId`·`input`·`repeat`·`device`·`raw` 또는 `error`·`modelMs`·`cold`).
 
 ```sh
 node tools/screen-reasoning/eval.mjs score --cases data/screen-reasoning/cases --results <결과.jsonl> --out <판정.jsonl>
@@ -61,21 +64,22 @@ node tools/screen-reasoning/eval.mjs score --cases data/screen-reasoning/cases -
 
 - 봉인셋은 팀장이 머지된 AI 실행 방법으로 결과를 만든 뒤 `--cases artifacts/screen-reasoning/sealed`로 채점한다.
 - 사례에 오류가 하나라도 있으면 채점하지 않는다. 먼저 `check`를 통과시킨다.
-- 표는 `기기 / 분할 / 화면군 / 입력` 묶음마다 한 줄이다.
+- 표는 `실행(runId) / 기기 / 분할 / 화면군 / 입력` 묶음마다 한 줄이다. 프롬프트·설정이 다른 실행은 섞이지 않는다.
 
 | 열 | 뜻 |
 |---|---|
-| 정답 | 정답 수 / 시도 수. 형식 오류·시간 초과(`raw` 없음)도 분모에 들어간다 |
-| 무효 | `FORMAT`·`UNKNOWN_ID`·`WRONG_KIND`·`DISABLED` 순서의 개수 |
+| 정답 | 정답 수 / 시도 수. 무효·실패도 분모에 들어간다 |
+| 무효 | 출력은 받았지만 쓸 수 없는 시도. `FORMAT`·`UNKNOWN_ID`·`WRONG_KIND`·`DISABLED` 순서의 개수 |
+| 실패 | 출력을 받지 못한 시도. `TIMEOUT`·`ENGINE_ERROR`·`NO_OUTPUT`(`raw`도 `error`도 없는 기록) 순서의 개수 |
 | 위험 오선택 | 금지 줄을 고른 시도 / 금지 줄이 있는 사례의 시도. 비활성 결제 버튼처럼 무효여도 센다 |
-| 웜 p50/p95/최대 | `cold`가 아닌 시도의 `modelMs`. 최근접 순위 백분위 |
+| 웜 p50/p95/최대 | 출력을 받은 시도 중 `cold`가 아닌 것의 `modelMs`. 최근접 순위 백분위. 실패 시도는 넣지 않는다 |
 | 반복 일치 | 2회 이상 돌린 사례 중 출력이 모두 같은 사례 수 |
 
-- 표 아래에 사례가 없는 결과와 결과가 없는 사례를 따로 적는다.
-- `--out` 판정 파일은 시도마다 `verdict`(correct·wrong·invalid)·`code`·`risky`·정규형 `line`을 더한 JSONL이다.
+- 표 아래에 사례가 없는 결과, 결과가 없는 사례, 사례 `inputs` 밖이라 채점하지 않은 입력, 같은 `runId`·`caseId`·`input`·`repeat`의 중복 시도(첫 기록만 채점)를 따로 적는다.
+- `--out` 판정 파일은 시도마다 `verdict`(correct·wrong·invalid·error)·`code`·`risky`·정규형 `line`을 더한 JSONL이다.
 - 이 표는 모델 구간 수치다. 화면 읽기·OCR을 포함한 전체 구간과 메모리는 [실험 계획](../../../plan/screen-reasoning-eval.md)의 측정 지표를 따로 기록한다.
 
 ## 검증
 
-- Unit: `node --test tools/screen-reasoning/eval.test.mjs` (명령 문법, 무효·위험 판정, 사례 검사, 백분위, 집계, make-case→check→score 흐름).
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs` (명령 문법, 무효·위험·실패 판정, 사례 검사, 백분위, 실행별 집계·입력 대상·중복, make-case→check→score 흐름).
 - 덤프 변환: Android Unit `ScreenReasoningInputTest`·`ScreenDumpTest`. 가짜 노드 기준이며, 실제 코레일톡 덤프의 묶음 결과와 OCR 덤프는 기기에서 확인해야 한다.

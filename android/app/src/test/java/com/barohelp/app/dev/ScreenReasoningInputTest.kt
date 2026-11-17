@@ -100,6 +100,64 @@ class ScreenReasoningInputTest {
         assertEquals("ocr", screen.texts.single().source)
     }
 
+    @Test fun `이름 없는 스크롤 목록은 남기고 이름 없는 버튼만 뺀다`() {
+        // 2026-11-17 SM-X520 코레일톡 결과 목록: 목록과 카드 모두 글자·설명이 없었다.
+        val screen = ScreenReasoningInput.screen(observation(
+            node(null, b(0, 477, 2304, 1356), scrollable = true),
+            node(null, b(28, 498, 2276, 674), clickable = true),
+            node("수정", b(2000, 60, 2200, 140), clickable = true),
+        ), truncated = false)
+        assertEquals(listOf("수정", ""), screen.elements.map { it.label })
+        assertEquals(Kind.SCROLL, screen.elements[1].kind)
+        assertEquals(1, screen.omittedEmpty)
+    }
+
+    @Test fun `같은 줄은 위쪽 좌표가 조금 달라도 왼쪽부터 번호를 붙인다`() {
+        // 2026-11-17 SM-X520 홈: 바꾸기 버튼 top 291, 역 버튼 top 292.
+        val screen = ScreenReasoningInput.screen(observation(
+            node("출발역 서울 선택됨", b(63, 292, 1113, 376), clickable = true),
+            node("출발역과 도착역 바꾸기", b(1110, 291, 1194, 375), clickable = true),
+            node("도착역 부산 선택됨", b(1191, 292, 2241, 376), clickable = true),
+            node("가는날", b(63, 400, 2241, 500), clickable = true),
+        ), truncated = false)
+        assertEquals(listOf("출발역 서울 선택됨", "출발역과 도착역 바꾸기", "도착역 부산 선택됨", "가는날"),
+            screen.elements.map { it.label })
+    }
+
+    @Test fun `카드 경계를 조금 넘는 OCR 글자도 중심으로 카드에 붙이고 같은 줄은 왼쪽부터 잇는다`() {
+        // 2026-11-17 SM-X520 결과 목록 OCR: 열차 이름 상자 left 25(카드 28), 출발 14:58 top 553·도착 17:47 top 551.
+        val card = b(28, 948, 2276, 1124)
+        val ocr = ScreenOcr(9, listOf(
+            node("17:47", b(213, 1001, 312, 1033)),
+            node("KTX 049", b(25, 950, 253, 979)),
+            node("14:58", b(31, 1003, 131, 1033)),
+            node("매진", b(2231, 1001, 2274, 1030)),
+        ))
+        val screen = ScreenReasoningInput.screen(observation(
+            node(null, b(0, 477, 2304, 1356), scrollable = true),
+            node(null, card, clickable = true),
+            ocr = ocr,
+        ), truncated = false)
+        val cardElement = screen.elements.single { it.kind == Kind.BUTTON }
+        assertEquals("KTX 049 · 14:58 · 17:47 · 매진", cardElement.ocrLabel)
+        assertNull(screen.elements.single { it.kind == Kind.SCROLL }.ocrLabel)
+    }
+
+    @Test fun `요소 label이나 겹치는 접근성 글자와 같은 OCR 글자는 빼고 다른 글자만 남긴다`() {
+        val ocr = ScreenOcr(4, listOf(
+            node("수정", b(2010, 70, 2190, 130)),
+            node("인원1명 일반 좌석", b(0, 300, 600, 340)),
+            node("C무", b(900, 300, 960, 340)),
+        ))
+        val screen = ScreenReasoningInput.screen(observation(
+            node("수정", b(2000, 60, 2200, 140), clickable = true),
+            node("인원1명 일반  좌석", b(0, 300, 620, 340)),
+            ocr = ocr,
+        ), truncated = false)
+        assertNull(screen.elements.single().ocrLabel)
+        assertEquals(listOf("인원1명 일반 좌석" to "a11y", "C무" to "ocr"), screen.texts.map { it.text to it.source })
+    }
+
     @Test fun `OCR 실패면 failed로 표시한다`() {
         val screen = ScreenReasoningInput.screen(observation(node("확인", b(0, 0, 100, 100), clickable = true),
             ocrFailure = EngineError.TIMEOUT), truncated = false)

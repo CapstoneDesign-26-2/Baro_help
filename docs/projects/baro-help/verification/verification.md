@@ -18,7 +18,7 @@
 
 | 계층 | 명령 | 성공 기준 |
 |---|---|---|
-| Unit | `node --test tools/screen-reasoning/eval.test.mjs` | 실패 0. 명령 문법, 무효·위험 판정, 사례 검사, 백분위, 묶음 집계, make-case→check→score 흐름 |
+| Unit | `node --test tools/screen-reasoning/eval.test.mjs` | 실패 0. 명령 문법, 무효·위험·실패 판정, 사례 검사, 백분위, 실행별 집계·입력 대상·중복, make-case→check→score 흐름 |
 | Unit(덤프 변환) | Android `:app:testDebugUnitTest`의 `ScreenReasoningInputTest`·`ScreenDumpTest` | 실패 0. 가짜 노드 기준이다 |
 | App(E2E) | 수동: 실제 코레일톡에서 `screen-dump`(OCR 포함/미포함) → `make-case` → `check` | 요소 묶음·ID 순서·OCR 배치가 화면과 맞는지 사람이 확인한다. 미검증이면 그렇게 보고한다 |
 

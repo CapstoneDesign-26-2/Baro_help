@@ -4,6 +4,7 @@ import com.barohelp.app.accessibility.ObservedNode
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
+import kotlin.math.abs
 
 /**
  * 화면 추론 실험의 사례 입력 변환(debug 전용). 형식 원본은 `docs/plan/screen-reasoning-io.md`(2026-11-15 팀장 확정)다.
@@ -38,7 +39,7 @@ object ScreenReasoningInput {
         val ocr: String,
         val elements: List<Element>,
         val texts: List<Text>,
-        /** 글자·설명·OCR 글자가 모두 없어 뺀 조작 요소 수. 사례 입력 밖 기록용이다. */
+        /** 글자·설명·OCR 글자가 모두 없어 뺀 조작 요소 수(스크롤 목록은 빼지 않는다). 사례 입력 밖 기록용이다. */
         val omittedEmpty: Int,
     )
 
@@ -55,7 +56,35 @@ object ScreenReasoningInput {
         }
     }
 
-    private val readingOrder = compareBy<ScreenBounds>({ it.top }, { it.left })
+    /**
+     * 읽는 순서: 줄은 위→아래, 같은 줄은 왼쪽→오른쪽. 같은 줄은 세로 중심 차이가 낮은 높이의 절반 이하이고 높이 차가 두 배 이내인 영역이다.
+     * 2026-11-17 SM-X520 코레일톡에서 같은 줄의 버튼·글자가 위쪽 좌표 1~2px 차이로 순서가 바뀌었다(출발역 앞에 바꾸기 버튼, 출발 시각 앞에 도착 시각).
+     */
+    internal fun <T> inReadingOrder(items: List<T>, bounds: (T) -> ScreenBounds): List<T> {
+        val rows = mutableListOf<MutableList<T>>()
+        items.sortedWith(compareBy({ bounds(it).top }, { bounds(it).left })).forEach { item ->
+            val row = rows.firstOrNull { sameRow(bounds(it.first()), bounds(item)) }
+            if (row != null) row += item else rows += mutableListOf(item)
+        }
+        return rows.flatMap { row -> row.sortedWith(compareBy({ bounds(it).left }, { bounds(it).top })) }
+    }
+
+    private fun sameRow(a: ScreenBounds, b: ScreenBounds): Boolean {
+        val low = minOf(a.height, b.height)
+        return abs((a.top + a.bottom) - (b.top + b.bottom)) <= low && maxOf(a.height, b.height) <= 2 * low
+    }
+
+    private fun ScreenBounds.containsCenterOf(other: ScreenBounds): Boolean {
+        val x = (other.left + other.right) / 2
+        val y = (other.top + other.bottom) / 2
+        return x in left..right && y in top..bottom
+    }
+
+    private fun ScreenBounds.overlaps(other: ScreenBounds) =
+        left < other.right && other.left < right && top < other.bottom && other.top < bottom
+
+    /** 공백을 뺀 비교용 글자. OCR이 띄어쓰기를 다르게 읽어도 같은 글자로 본다. */
+    private fun compact(value: String) = value.replace(SPACES, "")
 
     fun screen(observation: ScreenObservation, truncated: Boolean): Screen {
         // 1. 조작 가능한 노드를 영역으로 묶는다. 실행부(findUnique)도 영역으로 대상 하나를 정한다.
@@ -76,17 +105,25 @@ object ScreenReasoningInput {
             texts += node.bounds to Text(parts.joinToString(SEPARATOR), "a11y")
         }
 
-        // 5. OCR 글자는 영역을 포함하는 가장 작은 요소의 ocrLabel로, 없으면 문맥 글자로 보낸다.
-        observation.ocr?.nodes.orEmpty().sortedWith(compareBy(readingOrder) { it.bounds }).forEach { node ->
+        // 5. OCR 글자는 글자 상자 중심을 포함하는 가장 작은 요소의 ocrLabel로, 없으면 문맥 글자로 보낸다.
+        //    실기기 OCR 상자는 카드 경계를 몇 px 넘기도 해서 완전 포함 대신 중심으로 판단한다(2026-11-17 SM-X520).
+        //    요소 label이나 겹치는 접근성 글자와 같은 OCR 글자는 중복이라 뺀다.
+        val a11yTexts = texts.toList()
+        inReadingOrder(observation.ocr?.nodes.orEmpty()) { it.bounds }.forEach { node ->
             val text = normalize(node.text) ?: return@forEach
-            val owner = drafts.filter { it.bounds.contains(node.bounds) }
+            val owner = drafts.filter { it.bounds.containsCenterOf(node.bounds) }
                 .minByOrNull { it.bounds.width.toLong() * it.bounds.height }
-            if (owner != null) owner.ocr += text else texts += node.bounds to Text(text, "ocr")
+            if (owner != null) {
+                if (owner.parts.none { compact(it) == compact(text) }) owner.ocr += text
+            } else if (a11yTexts.none { (b, t) -> b.overlaps(node.bounds) && compact(t.text) == compact(text) }) {
+                texts += node.bounds to Text(text, "ocr")
+            }
         }
 
-        // 3. 이름이 전혀 없는 요소는 뺀다. 2·순서: 위→아래, 같은 줄은 왼쪽→오른쪽.
-        val (kept, empty) = drafts.partition { it.parts.isNotEmpty() || it.ocr.isNotEmpty() }
-        val elements = kept.sortedWith(compareBy(readingOrder) { it.bounds }).mapIndexed { index, draft ->
+        // 3. 이름이 전혀 없는 요소는 뺀다. 스크롤 목록은 이름이 없어도 남긴다(실기기 코레일톡 목록은 글자·설명이 없다).
+        //    2·순서: 위→아래, 같은 줄은 왼쪽→오른쪽.
+        val (kept, empty) = drafts.partition { it.parts.isNotEmpty() || it.ocr.isNotEmpty() || it.kind == Kind.SCROLL }
+        val elements = inReadingOrder(kept) { it.bounds }.mapIndexed { index, draft ->
             Element(
                 id = "e${index + 1}",
                 kind = draft.kind,
@@ -106,7 +143,7 @@ object ScreenReasoningInput {
                 else -> "none"
             },
             elements = elements,
-            texts = texts.distinct().sortedWith(compareBy(readingOrder) { it.first }).map { it.second },
+            texts = inReadingOrder(texts.distinct()) { it.first }.map { it.second },
             omittedEmpty = empty.size,
         )
     }

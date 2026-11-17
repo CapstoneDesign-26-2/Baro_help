@@ -20,7 +20,7 @@
 |---|---|
 | 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호; `diagnostics`: 세션·게이트웨이 공유 진단 허브, `process.start` 기록), `AppComponents`(`ocrTiming`: OCR 시간 구성, `diagnosticSink`, `engineKind`), `DevTools`(`hud`: debug 상태 표시 문구, `rawTextLogging`: 요청·모델 원문 기록 스위치, `onDiagnosticsReady`: 진단 허브를 debug 구성 요소에 연결), `DevScenario` |
 | 진단 이벤트·HUD 스냅샷 | `main/.../diagnostics/SessionDiagnostics.kt`: `SessionDiagnostics`(`event`, `startSession`, `phase`, `readStarted`/`readFinished`, `retryScheduled`, `recovered`, `capture*`/`engine*`, `end`, `heartbeatIfDue`, `code`: 고정 코드 외 문자열 `REDACTED`, `rawText`: 스위치를 켠 동안만 `raw.` 원문 이벤트), `DiagnosticSnapshot`, `DiagnosticEnd`, `DiagnosticPhase`, `DiagnosticEvent`, `DiagnosticSink` |
-| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`·`screen-dump`, DUMP 권한); `dev/ScreenDump.kt`: `ScreenDump`(화면 추론 실험용 `ScreenObservation` JSON 덤프와 `-input.json`, `files/screen-dumps/`), `jsonString`; `dev/ScreenReasoningInput.kt`: `ScreenReasoningInput`(`screen`: 관찰 → 요소 목록·문맥 글자·OCR 배치, `caseJson`: 사례 입력, `dumpJson`); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
+| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`·`screen-dump`, DUMP 권한); `dev/ScreenDump.kt`: `ScreenDump`(화면 추론 실험용 `ScreenObservation` JSON 덤프와 `-input.json`, `files/screen-dumps/`), `jsonString`; `dev/ScreenReasoningInput.kt`: `ScreenReasoningInput`(`screen`: 관찰 → 요소 목록·문맥 글자·OCR 배치(글자 상자 중심 기준, 중복 제거), `inReadingOrder`: 같은 줄 묶음 읽는 순서, `caseJson`: 사례 입력, `dumpJson`); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt`: 앱 종료 확인 뒤 세션 종료·접근성 서비스 해제·`finishAndRemoveTask` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기와 앱 종료 확인; 서비스가 꺼져 있으면 켜기에서 접근성 설정 열기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent`, `PassengerContent`, `PassengerCounter`, `PlanContent`, `PlanRows`, `DiagnosticHudLine`(debug `DevTools.hud`가 있을 때만 표시) |
@@ -65,7 +65,7 @@
 
 | 기능 | 경로·심볼 |
 |---|---|
-| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·위험), `checkCase`, `makeCase`, `score`·`percentile`(묶음 집계), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
+| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
 | 회귀 검사 | `tools/screen-reasoning/eval.test.mjs` |
 
 ## 참고용 웹 프로토타입
