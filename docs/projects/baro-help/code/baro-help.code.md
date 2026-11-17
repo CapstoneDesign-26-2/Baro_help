@@ -20,7 +20,7 @@
 |---|---|
 | 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호; `diagnostics`: 세션·게이트웨이 공유 진단 허브, `process.start` 기록), `AppComponents`(`ocrTiming`: OCR 시간 구성, `diagnosticSink`, `engineKind`), `DevTools`(`hud`: debug 상태 표시 문구, `rawTextLogging`: 요청·모델 원문 기록 스위치, `onDiagnosticsReady`: 진단 허브를 debug 구성 요소에 연결), `DevScenario` |
 | 진단 이벤트·HUD 스냅샷 | `main/.../diagnostics/SessionDiagnostics.kt`: `SessionDiagnostics`(`event`, `startSession`, `phase`, `readStarted`/`readFinished`, `retryScheduled`, `recovered`, `capture*`/`engine*`, `end`, `heartbeatIfDue`, `code`: 고정 코드 외 문자열 `REDACTED`, `rawText`: 스위치를 켠 동안만 `raw.` 원문 이벤트), `DiagnosticSnapshot`, `DiagnosticEnd`, `DiagnosticPhase`, `DiagnosticEvent`, `DiagnosticSink` |
-| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`, DUMP 권한); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
+| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`, DUMP 권한); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt`: 앱 종료 확인 뒤 세션 종료·접근성 서비스 해제·`finishAndRemoveTask` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기와 앱 종료 확인; 서비스가 꺼져 있으면 켜기에서 접근성 설정 열기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent`, `PassengerContent`, `PassengerCounter`, `PlanContent`, `PlanRows`, `DiagnosticHudLine`(debug `DevTools.hud`가 있을 때만 표시) |
@@ -89,7 +89,6 @@
 | `korail/`, `AppComponentsFactory.kt`, `OcrFrameMapping.kt` | 엔진 전달 안내, AI/OCR·음성 연결 안내, 개요·기술 방향·아키텍처·이 코드맵·엣지맵·검증 지침 |
 | `diagnostics/`, `debug/.../dev/DiagnosticFileWriter.kt`, `DiagnosticHud.kt` | 진단 안내(`guide/diagnostics.md`), 아키텍처 설명, 이 코드맵, 엣지맵, 검증 지침 |
 
-
 ## OCR 구현 초안
 
 - 계약: engine/OcrEngine.kt의 OcrEngine·OcrRequest·OcrResult·OcrLine(앱 소유). PR #4의 별도 engine/OcrResult.kt는 main 계약과 중복돼 2026-11-09 머지 때 제거했다.
@@ -131,3 +130,14 @@
 - androidTest/.../speech/AndroidSpeechOutputEngineTest.kt: ttsProbe 명시 실행 전용. 입력 실패, 초기화 취소·재요청, 완료·취소·대기 요청 격리 점검. 물리적 재생/중단은 사용자 청취로 확인한다.
 - main/.../speech/AndroidSpeechOutputEngine.kt의 isKoreanTtsLocale와 test/.../speech/KoreanTtsLocaleTest.kt: ko/kor 언어 코드 허용과 다른 언어 거부를 확인한다. Samsung kor/KOR 실기기 진단에 근거한 회귀 테스트다.
 - 코드 → 문서 역방향 매핑: 위 엔진/테스트 및 Manifest의 TTS queries → guide/android-tts.md, 이 코드맵, 엣지맵, verification/verification.md, guide/ocr-speech-integration.md.
+
+## Whisper 음성 인식
+
+- `main/.../speech/WhisperSpeechRecognitionEngine.kt`는 `SpeechRecognitionEngine`을 구현한다. `main/cpp/whisper_jni.cpp`는 CPU 한국어 추론을 호출한다.
+- `debug/.../AppComponentsFactory.kt`가 앱 내부 모델 유무에 따라 STT와 마이크 필요 여부를 결정한다. Release 주입은 그대로다.
+- SpeechEvent.Preparing/Ready/Processing은 대기·실제 녹음·추론을 구분한다. HelpSessionController.listen은 단계별 watchdog을 전환하고 finishVoice는 준비 전 종료를 차단한다. Listening.isPreparing/isFinishing과 HelpPanel이 준비/듣기/처리 표시·종료 버튼·취소를 연결한다.
+- SessionTiming.speechPreparationTimeoutMillis/speechTimeoutMillis/speechProcessingTimeoutMillis는 준비/녹음/추론 예산이다. SessionSpeechLifecycleTest는 독립 예산·자동 종료·준비 전 종료·시간 초과·비협조적 이전 계산 대기와 취소를 8개 JVM 회귀로 확인한다.
+- 코드 → 문서: engine/SpeechRecognitionEngine.kt, session/HelpSessionController.kt·HelpSessionState.kt, ui/HelpPanel.kt, strings.xml, debug/dev/FakeEngines.kt와 해당 테스트 → 이 코드맵, 엣지맵, OCR·음성 연결 안내, 검증 지침, 엔진 인계.
+- 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.
+
+- `debug/.../dev/DebugCommandReceiver.kt`의 음성 재현 명령 → `guide/diagnostics.md`, `guide/engine-handoff.md`, 이 코드맵, 엣지맵, 검증 지침. 실제 세션 명령만 호출하며 준비 중 종료는 IGNORED다.

@@ -5,7 +5,25 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val whisperSource = providers.gradleProperty("whisperCppDir").orNull
+
 android {
+    if (whisperSource != null) {
+        ndkVersion = "25.2.9519653"
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        defaultConfig {
+            ndk { abiFilters += "arm64-v8a" }
+            externalNativeBuild {
+                cmake { arguments += "-DWHISPER_CPP_DIR=" + rootProject.file(whisperSource).invariantSeparatorsPath }
+            }
+        }
+    }
+
     namespace = "com.barohelp.app"
     compileSdk = 36
 

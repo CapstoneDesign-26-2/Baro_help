@@ -37,6 +37,8 @@
     <string name="request_example_label">예) “%1$s”</string>
     <string name="listening_title">듣고 있어요. 편하게 말씀하세요</string>
     <string name="finish_speaking">다 말했어요</string>
+    <string name="speech_preparing">음성 입력을 준비하고 있어요. 잠시 기다려 주세요</string>
+    <string name="speech_processing">음성을 확인하고 있어요</string>
     <string name="cancel">취소</string>
     <string name="understanding_title">말씀을 이해하는 중이에요</string>
     <string name="understood_label">요청 확인</string>

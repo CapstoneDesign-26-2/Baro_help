@@ -269,7 +269,6 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 통과 항목은 빈 결과·frameId·입력 보존, 합성 한국어/시각 인식·범위 내 좌표, 취소 후 재요청이다. Task 도중 취소의 정확한 타이밍, 좌표의 실제 글자 정합성, 코레일 실화면 및 앱 연결은 미검증이다. 테스트 전체 실행 시간 0.6초를 OCR 한 장 처리 시간으로 해석하지 않는다.
 
-
 ### 2026-11-09 OCR PR #4 통합과 debug 연결
 
 - PR #4 리뷰: OCR 계약(빈 결과=성공·실패·취소, 입력 이미지 수명, 입력 좌표, frameId) 위반 없음. main(#5)과 같은 자료형을 정의한 `engine/OcrResult.kt`를 제거하고 `MlKitOcrEngine`이 `OcrEngine`을 구현하게 했다. 문서 7개는 양쪽 내용을 병합했다. 호출마다 인식기를 새로 만드는 비용과 처리 도중 취소는 실측 대상이다.
@@ -435,3 +434,36 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 같은 기기에서 Samsung TTS는 `com.barohelp.app is not allowed to bind to private engine`으로 연결을 거부했고, 플랫폼이 Google TTS(`ko-kr` 로컬 음성 팩)로 연결했다. S23+의 Samsung TTS 결과와 엔진이 다르다.
 - 재생 용도는 `AUDIO_USAGE_ASSISTANCE_ACCESSIBILITY`이며 이 기기는 `sIndependentA11yVolume=false`라 접근성 스트림이 미디어 음량을 따른다. 확인 당시 스피커 미디어 음량은 1/15(트랙 gain 0.0017)였다.
 - 미실행: 사용자 청취, 음성 입력 시작·세션 종료 시 중단의 실기기 확인, 코레일톡 안내/자동 수행 중 발화. `검증 명령 미정의(App(E2E) 자동)`.
+
+## Whisper STT 최신 main 이식
+
+- 이전 브랜치에서 Debug Unit 40개 통과, Debug/Release APK 생성, Lint 오류 0·경고 12를 확인했다. Galaxy S23+ (Android 14 / One UI 6.0)에서 한국어 확정문, 녹음 중/처리 중 취소, 취소 후 재시작을 확인했다. 일부 인식 오류가 있었다.
+- 위 결과는 이번 이식의 결과가 아니다. 최신 main 기반에서는 Gradle이 루프백 연결 오류로 태스크 실행 전 중단됐다. Unit·빌드·Lint·연결 기기 테스트와 실제 마이크 권한 및 취소 재검증이 필요하다.
+- 성능 기준 기기 S23과 코레일톡 전체 흐름은 미검증이다.
+
+
+## STT PR #8 피드백 보완 (2026-11-15)
+
+- 최신 main d7bcd22를 기존 STT 브랜치에 --no-commit으로 병합하고, 실제 Gemma/TTS 연결 및 후속 진단·앱 종료·코레일 규칙 수정을 보존했다. Whisper/Gemma 모델 변수 충돌과 문서 충돌을 해결했다. 커밋·push는 아직 하지 않았다.
+- 기본 정책: 준비 30초, 실제 녹음 35초(Whisper 녹음 상한 30초보다 여유), 녹음 종료 뒤 추론 30초. UI는 준비 표시/듣기/처리를 구분하며 준비 중 종료는 세션과 엔진에서 차단한다.
+- 실행: android에서 -PwhisperCppDir=<기존 whisper.cpp 경로> :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest --console=plain. 에이전트 실행에서 BUILD SUCCESSFUL(3분 30초).
+- Unit XML: 179개 실패/오류/생략 0. 신규 SessionSpeechLifecycleTest 8개가 독립 추론 예산, 자동 종료, 반복 이벤트 예산 보존, 준비/녹음/추론 시간 초과, 취소/즉시 재시작·대기 중 취소·이전 결과 폐기를 재현했다. 실제 JNI/마이크 검증과 구분한다.
+- Debug/Release/androidTest APK 생성. Lint 오류 0·경고 18·힌트 2. 실기기 긴 발화 및 즉시 재시작 결과는 아래 후속 기록으로 남긴다. S23 및 실제 AI/TTS/STT 전체 통합은 별도다.
+
+### 장시간 녹음 실기기 확인 (2026-11-16)
+
+S23+ SM-S916N의 speech.phase/finished 메타데이터에서 준비 0.033초, 녹음 27.508초, 처리 3.912초 뒤 FINAL을 확인했다. 녹음+처리 합계 31.420초로 기존 합산 30초를 넘겨도 확정문까지 완료했다. 사용자가 첨부한 화면에서도 확정문 표시를 확인했다. 이 수치는 단계 이벤트 사이 경과 시간이며 순수 모델 커널 시간이나 인식 품질 검증값이 아니다. 녹음 원문/화면은 저장소에 추가하지 않는다. 처리 중 취소→즉시 재시작 결과는 아래 후속 기록을 따른다.
+
+### 추론 중 취소·즉시 재시작 실기기 확인 (2026-11-16)
+
+S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper 추론을 실행했다. PROCESSING 시작 0.312초 뒤 취소하고 0.030초 뒤 새 PREPARING에 진입했다. 이전 계산을 기다리는 준비 구간은 3.274초였으며, 이때 voice-finish는 IGNORED Listening으로 차단됐다. 이후 RECORDING으로 전환해 새 발화의 FINAL을 확인했다. 사용자가 준비 중 종료 버튼 숨김과 마지막에 새 문장만 표시됨을 모두 확인했다. 자동 명령은 UI 클릭 자체를 검증하지 않으며, 실제 자원 단계·세션 명령 결과와 사용자 화면 확인을 함께 근거로 삼는다.
+
+화면이 보이지 않았던 실패 시도와 추론 완료 후 취소 명령이 도착한 시도는 이 경로의 성공 근거에서 제외했다. 실제 발화·모델 출력·화면 원본은 저장소에 추가하지 않았다. 준비 중 취소 및 TTS 재생 중 STT 전환의 이번 APK 실기기 회귀, 기준 기기 S23, Gemma 포함 전체 App(E2E)는 별도 미검증이다.
+
+### 녹음 상한 경계·네이티브 미포함 빌드 보완 (2026-11-16)
+
+- 리뷰에서 Whisper 녹음 버퍼 상한(30초)과 세션 녹음 예산(30초)이 같아, 마이크 시작·버퍼 지연 때문에 상한 도달 자동 종료보다 시간 초과가 먼저 일어날 수 있는 경계를 코드로 확인했다. 녹음 예산 기본값을 35초로 늘렸다. 실기기 재현은 하지 않았다.
+- debug 구성은 `ggml-base.bin`이 있어도 `WhisperNative.available`이 거짓이면(whisperCppDir 없이 빌드) 대체 STT를 쓴다.
+- 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
+- whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
+- 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.

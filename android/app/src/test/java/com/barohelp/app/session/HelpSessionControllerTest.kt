@@ -29,7 +29,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 class HelpSessionControllerTest {
-    private val timing = SessionTiming(1_000, 1_000, 1_000, 100, 500, 5, screenReadRetryDelayMillis = 100)
+    private val timing = SessionTiming(1_000, 1_000, 1_000, 100, 500, 5, screenReadRetryDelayMillis = 100,
+        speechPreparationTimeoutMillis = 1_000, speechProcessingTimeoutMillis = 1_000)
 
     @Test
     fun `질문은 앱이 만들고 추가 답변에는 원래 해석과 필드 경로를 보낸다`() = runTest {
