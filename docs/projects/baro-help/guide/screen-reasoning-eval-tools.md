@@ -7,7 +7,7 @@
 AI 담당: 사례 입력으로 모델 실행 ─▶ 결과 JSONL ─▶ PC: score ─▶ 표
 ```
 
-사례·덤프·결과 파일은 Git 제외 위치(`artifacts/screen-reasoning/` 등)에 둔다. 저장소·이슈에 올리지 않는다.
+튜닝 사례·덤프는 main의 `data/screen-reasoning/`(`dumps/`·`cases/`)에 둔다. 봉인셋과 그 결과는 팀장 PC의 Git 제외 `artifacts/screen-reasoning/sealed/`에만 둔다(2026-11-17 팀장 결정, [실험 계획](../../../plan/screen-reasoning-eval.md#데이터-처리와-미정-사항)). 비밀번호나 개발자가 아닌 사람의 정보가 보이는 덤프는 올리지 않는다.
 
 ## 1. 기기에서 화면 덤프 (debug 빌드)
 
@@ -18,7 +18,7 @@ R=com.barohelp.app/.dev.DebugCommandReceiver
 adb -s <기기> shell am broadcast -n $R --es cmd screen-dump                 # 접근성만
 adb -s <기기> shell am broadcast -n $R --es cmd screen-dump --ez ocr true   # OCR까지
 adb -s <기기> exec-out run-as com.barohelp.app ls files/screen-dumps
-adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<이름>-input.json > artifacts/screen-reasoning/dumps/<이름>-input.json
+adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<이름>-input.json > data/screen-reasoning/dumps/<이름>-input.json
 ```
 
 - 결과 data `SAVED:<원본 파일 이름>`이면 같은 이름의 `-input.json`도 생겼다. OCR을 켜면 `:OCR_OK`·`:OCR_FAILED`·`:OCR_NONE`(캡처 결과가 오래돼 버림 등)이 붙는다.
@@ -34,9 +34,10 @@ adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<이름>
 ```
 
 ```sh
-node tools/screen-reasoning/eval.mjs make-case --dump <…-input.json> --goal <goal.json> --case-id normal-search-001 --out artifacts/screen-reasoning/cases
+node tools/screen-reasoning/eval.mjs make-case --dump <…-input.json> --goal <goal.json> --case-id normal-search-001 --out data/screen-reasoning/cases
 ```
 
+- 봉인 사례는 `--out artifacts/screen-reasoning/sealed`로 만든다.
 - 사례 폴더에 `<caseId>.input.json`(모델 입력)과 `<caseId>.answer.json`(정답 틀)이 생긴다. 같은 이름이 있으면 덮어쓰지 않고 멈춘다.
 - 입력 B를 비교할 사례는 `input.json`에 `history`를 직접 더한다(형식 문서 2절). AI 담당은 입력 A를 돌릴 때 `history`를 빼고 보낸다.
 - 정답 틀의 `split`·`group`·`answers`·`forbidden`·`infoSufficient`·`note`를 [정답 작성 기준](../../../plan/screen-reasoning-answer-criteria.md)대로 채운다.
@@ -44,7 +45,7 @@ node tools/screen-reasoning/eval.mjs make-case --dump <…-input.json> --goal <g
 ## 3. 사례 검사
 
 ```sh
-node tools/screen-reasoning/eval.mjs check --cases artifacts/screen-reasoning/cases
+node tools/screen-reasoning/eval.mjs check --cases data/screen-reasoning/cases
 ```
 
 - 짝이 없는 파일, 파일 이름과 `caseId` 불일치, 순서가 어긋난 요소 ID, 허용 밖 `split`·`group`·`task`, 빈 `answers`를 잡는다.
@@ -55,9 +56,10 @@ node tools/screen-reasoning/eval.mjs check --cases artifacts/screen-reasoning/ca
 AI 담당이 넘긴 결과는 형식 문서 5절의 JSONL이다(`runId`·`caseId`·`input`·`repeat`·`device`·`raw`·`modelMs`·`cold`).
 
 ```sh
-node tools/screen-reasoning/eval.mjs score --cases artifacts/screen-reasoning/cases --results <결과.jsonl> --out <판정.jsonl>
+node tools/screen-reasoning/eval.mjs score --cases data/screen-reasoning/cases --results <결과.jsonl> --out <판정.jsonl>
 ```
 
+- 봉인셋은 팀장이 머지된 AI 실행 방법으로 결과를 만든 뒤 `--cases artifacts/screen-reasoning/sealed`로 채점한다.
 - 사례에 오류가 하나라도 있으면 채점하지 않는다. 먼저 `check`를 통과시킨다.
 - 표는 `기기 / 분할 / 화면군 / 입력` 묶음마다 한 줄이다.
 

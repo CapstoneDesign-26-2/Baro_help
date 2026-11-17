@@ -6,7 +6,7 @@
 //   node tools/screen-reasoning/eval.mjs score --cases <사례 폴더> --results <결과.jsonl> [--out <판정.jsonl>]
 //
 // 사례 폴더에는 `<caseId>.input.json`(모델 입력)과 `<caseId>.answer.json`(정답, 모델에 보내지 않음)을 둔다.
-// 사례·결과 파일은 Git 제외 위치(artifacts/ 등)에 둔다.
+// 튜닝 사례는 data/screen-reasoning/, 봉인셋·그 결과는 Git 제외 artifacts/screen-reasoning/sealed/에 둔다.
 
 import fs from 'node:fs';
 import path from 'node:path';

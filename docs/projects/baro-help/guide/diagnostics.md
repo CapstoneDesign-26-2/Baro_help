@@ -57,7 +57,7 @@ adb -s <기기> shell am broadcast -n $R --es cmd screen-dump                  #
 - 같은 이름의 `…-input.json`도 함께 쓴다. [입출력 형식](../../../plan/screen-reasoning-io.md)의 `screen` 부분(요소 목록 `e1…`·문맥 글자)과 이름이 없어 뺀 요소 수다. 사례를 만들 때는 여기에 `caseId`·`goal`을 더한다([실험 도구](screen-reasoning-eval-tools.md)의 `make-case`). 변환은 `ScreenReasoningInput`이 한다.
 - 결과 data: `SAVED:<파일 이름>`, 대상 화면이 아니거나 우리 앱 화면이 떠 있으면 `NO_OBSERVATION:<OWN_UI|OTHER_APP|TRANSITION|NO_SERVICE>`, 쓰기 실패는 `WRITE_FAILED`.
 - 노드의 `i`는 읽은 순서이며 모델용 요소 ID가 아니다. 접근성 서비스가 켜져 있어야 한다.
-- 가져오기: `adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<파일 이름> > <PC 경로>`. PC에서는 Git 제외 위치(`artifacts/` 등)에 둔다. 저장소·이슈에 올리지 않는다. 지우기: `adb -s <기기> exec-out run-as com.barohelp.app sh -c 'rm files/screen-dumps/*.json'`. 자동 삭제·용량 상한은 없다.
+- 가져오기: `adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<파일 이름> > <PC 경로>`. 튜닝용은 main의 `data/screen-reasoning/dumps/`, 봉인셋용은 Git 제외 `artifacts/screen-reasoning/sealed/`에 둔다(2026-11-17 팀장 결정, [실험 도구](screen-reasoning-eval-tools.md)). 지우기: `adb -s <기기> exec-out run-as com.barohelp.app sh -c 'rm files/screen-dumps/*.json'`. 자동 삭제·용량 상한은 없다.
 - release에는 수신기가 없다.
 
 ## 파일 위치·형식·상한

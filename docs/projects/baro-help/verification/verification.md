@@ -22,7 +22,7 @@
 | Unit(덤프 변환) | Android `:app:testDebugUnitTest`의 `ScreenReasoningInputTest`·`ScreenDumpTest` | 실패 0. 가짜 노드 기준이다 |
 | App(E2E) | 수동: 실제 코레일톡에서 `screen-dump`(OCR 포함/미포함) → `make-case` → `check` | 요소 묶음·ID 순서·OCR 배치가 화면과 맞는지 사람이 확인한다. 미검증이면 그렇게 보고한다 |
 
-- 사례·결과 파일은 Git 제외 위치에서만 다룬다. 테스트는 임시 폴더만 쓴다.
+- 테스트는 임시 폴더만 쓴다. 사례 파일 위치는 [실험 도구](../guide/screen-reasoning-eval-tools.md)를 따른다(봉인셋은 Git 제외).
 
 ## 문서·프로토타입 보관
 
