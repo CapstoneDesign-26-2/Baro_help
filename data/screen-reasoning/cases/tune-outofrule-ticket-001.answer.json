@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-outofrule-ticket-001",
+  "split": "tune",
+  "group": "out-of-rule",
+  "answers": [
+    "click e23"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "내 승차권 확인이 목표. 조회 폼이 아니라 하단 '나의 티켓'으로 간다"
+}

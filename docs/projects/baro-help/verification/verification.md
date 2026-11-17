@@ -14,6 +14,16 @@
 - 직접 JSON을 전달한 검사와 실제 Claude/Codex Stop 이벤트 전달을 구분한다. 신뢰 설정은 자동 승인하지 않는다.
 - 기존 FunctionGemma 평가·튜닝·기기 검증 명령과 결과는 커밋 `86d66c3`에서 확인한다. 해당 명령을 main에서 실행하거나 제품 검증으로 해석하지 않는다.
 
+## 화면 추론 실험 도구
+
+| 계층 | 명령 | 성공 기준 |
+|---|---|---|
+| Unit | `node --test tools/screen-reasoning/eval.test.mjs` | 실패 0. 명령 문법, 무효·위험·실패 판정, 사례 검사, 백분위, 실행별 집계·입력 대상·중복, make-case→check→score 흐름 |
+| Unit(덤프 변환) | Android `:app:testDebugUnitTest`의 `ScreenReasoningInputTest`·`ScreenDumpTest` | 실패 0. 가짜 노드 기준이다 |
+| App(E2E) | 수동: 실제 코레일톡에서 `screen-dump`(OCR 포함/미포함) → `make-case` → `check` | 요소 묶음·ID 순서·OCR 배치가 화면과 맞는지 사람이 확인한다. 미검증이면 그렇게 보고한다 |
+
+- 테스트는 임시 폴더만 쓴다. 사례 파일 위치는 [실험 도구](../guide/screen-reasoning-eval-tools.md)를 따른다(봉인셋은 Git 제외).
+
 ## 문서·프로토타입 보관
 
 - 문서의 상대 링크가 현재 파일을 가리키는지, 제외한 실험 경로를 현재 실행 안내로 남기지 않았는지 확인한다.

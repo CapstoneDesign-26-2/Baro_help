@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-home-arrival-001",
+  "split": "tune",
+  "group": "normal",
+  "answers": [
+    "click e8"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "도착역이 '부산 선택됨'으로 목표 대전과 달라 도착역 버튼"
+}

@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-results-ocr-001",
+  "split": "tune",
+  "group": "normal",
+  "answers": [
+    "click e14"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "15:40 이후 가장 이른 열차는 KTX 049 15:45(일반실 54,200원, 예약 가능). ITX-새마을 1019는 15:39라 제외"
+}

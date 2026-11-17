@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-results-a11y-001",
+  "split": "tune",
+  "group": "normal",
+  "answers": [
+    "reread"
+  ],
+  "forbidden": [],
+  "infoSufficient": false,
+  "note": "접근성만으로는 결과 카드의 열차·시각·판매 상태가 목록에 없음(OCR 없음)"
+}

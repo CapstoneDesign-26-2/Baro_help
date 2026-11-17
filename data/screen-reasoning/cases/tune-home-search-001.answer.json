@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-home-search-001",
+  "split": "tune",
+  "group": "normal",
+  "answers": [
+    "click e13"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "출발 서울·도착 부산·가는날 11월 17일·어른 1명이 목표와 모두 같아 '열차 조회'"
+}

@@ -20,7 +20,7 @@
 |---|---|
 | 앱 구성·수동 주입·빌드별 묶음 | `main/.../BaroHelpApplication.kt`: `AppContainer`(`floatingButtonEnabled`, `setFloatingButtonEnabled`: SharedPreferences의 B 표시 선호; `diagnostics`: 세션·게이트웨이 공유 진단 허브, `process.start` 기록), `AppComponents`(`ocrTiming`: OCR 시간 구성, `diagnosticSink`, `engineKind`), `DevTools`(`hud`: debug 상태 표시 문구, `rawTextLogging`: 요청·모델 원문 기록 스위치, `onDiagnosticsReady`: 진단 허브를 debug 구성 요소에 연결), `DevScenario` |
 | 진단 이벤트·HUD 스냅샷 | `main/.../diagnostics/SessionDiagnostics.kt`: `SessionDiagnostics`(`event`, `startSession`, `phase`, `readStarted`/`readFinished`, `retryScheduled`, `recovered`, `capture*`/`engine*`, `end`, `heartbeatIfDue`, `code`: 고정 코드 외 문자열 `REDACTED`, `rawText`: 스위치를 켠 동안만 `raw.` 원문 이벤트), `DiagnosticSnapshot`, `DiagnosticEnd`, `DiagnosticPhase`, `DiagnosticEvent`, `DiagnosticSink` |
-| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`, DUMP 권한); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
+| debug 진단 파일·HUD 문구 | `debug/.../dev/DiagnosticFileWriter.kt`: `DiagnosticFileWriter`(JSONL·회전·상한·유실 요약·중단 세션 표식), `DiagnosticLogConfig`; `dev/DiagnosticHud.kt`: `format`(`원문 기록 중` 표시); `dev/DebugCommandReceiver.kt`: `DebugCommandReceiver`(adb 명령 `begin`·`submit`·`raw-text`·`state`·`voice-start`·`voice-finish`·`voice-cancel-restart`·`screen-dump`, DUMP 권한); `dev/ScreenDump.kt`: `ScreenDump`(화면 추론 실험용 `ScreenObservation` JSON 덤프와 `-input.json`, `files/screen-dumps/`), `jsonString`; `dev/ScreenReasoningInput.kt`: `ScreenReasoningInput`(`screen`: 관찰 → 요소 목록·문맥 글자·OCR 배치(글자 상자 중심 기준, 중복 제거), `inReadingOrder`: 같은 줄 묶음 읽는 순서, `caseJson`: 사례 입력, `dumpJson`); `dev/TracingTripInterpreter.kt`: `TracingTripInterpreter`(Gemma 공개 값으로 백엔드·출력 길이·원문 기록) |
 | Activity 진입·전면 상태 | `main/.../MainActivity.kt`: 앱 종료 확인 뒤 세션 종료·접근성 서비스 해제·`finishAndRemoveTask` |
 | 시작·설정 화면과 공용 버튼 | `main/.../ui/BaroHelpApp.kt`: `BaroHelpApp`(시작 화면의 플로팅 버튼 켜기/끄기와 앱 종료 확인; 서비스가 꺼져 있으면 켜기에서 접근성 설정 열기), `Palette`, `failureMessage`; 투명 테마 `res/values/themes.xml`: `Theme.BaroHelp.Panel` |
 | 패널(입력·질문·확인·모드·결과) | `main/.../ui/HelpPanel.kt`: `PanelFrame`, `PanelContent`, `PassengerContent`, `PassengerCounter`, `PlanContent`, `PlanRows`, `DiagnosticHudLine`(debug `DevTools.hud`가 있을 때만 표시) |
@@ -34,7 +34,7 @@
 | 코레일톡 정상 절차·후보·좌석 대조 | `main/.../korail/KorailFlowRules.kt`: `nextStep`(확정본 사본에서 판단), `evaluate`, `Progress`·`committed`·`p`(판단 사본과 확정 진행 분리, `lastPageNumbers`: 스크롤 페이지 겹침 확인), `classify`·`Screen`(nextStep과 `screenKind`가 같은 화면 분류 순서 사용), `reset`, 공용 `stationMatches`(실기기에서 확인한 울산/울산(통도사) 동등 표기를 역 선택·폼·결과 카드에 적용), `applyPassengers`(인원 대조 후 화면 밖 적용 버튼 탐색); `KorailCandidates.kt`: `page`, `stationNames`(결과 카드의 괄호 역명 보존), `cabinSegment`(객실별 판매 상태 구간), `KorailTrain`; `KorailSeats.kt`: `seats`, `count`, `cars`; `KorailFlowRules.resultsContext`: 동일 창·조건의 날짜/정렬 검증 보관 |
 | 캡처·좌표/프레임 검증 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `disableService`(연결된 접근성 서비스의 `disableSelf`), `readOcr`, `refreshVisual`, `perform`, `captureFrame`·`CaptureOutcome`(캡처 실패 원인 코드 보존), `awaitStill`(스크롤 뒤 화면 정지 대기), `PERMANENT_CAPTURE_ERRORS`(보안 창·권한 없음 캡처 거부); `OcrFrameMapping.kt`: `map`; `OcrTiming.kt`: 캡처/인식 대기·결과 유효 기간/간격, `isFresh` |
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`(`refresh`: 재시도 시 재관찰, `gap`: 관찰 없음 이유), `ScreenGap`, `TapResult`; `accessibility/ScreenObservation.kt`: `ocrFailure`(소비부 오류 구분), `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
-| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot` |
+| 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot`, `truncated`(마지막 읽기의 500노드 상한 잘림, 읽기 전용) |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
 | B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`(`Recovering` 카드·다시 확인 `onResumeTapped`), `renderHud`(debug 상태 줄만 갱신), `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
 | 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`(OCR은 `ocr/MlKitOcrEngine`, 요청 해석은 기기에 모델 파일이 있으면 `ai/GemmaTripInterpreter`를 `TracingTripInterpreter`로 감싸고·없으면 대체, TTS는 `speech/AndroidSpeechOutputEngine`, 원문 기록 스위치는 SharedPreferences `debug_tools`, 진단 엔진 구분 `OCR_AI_TTS_REAL`/`OCR_TTS_REAL`): `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답(`NO_DATE` 표식으로 날짜 질문 재현, 날짜 답변 내일/모레); `dev/TestTargetRules.kt`: `TestTargetRules`, `TestTargetLabels` |
@@ -61,6 +61,13 @@
 | 회귀 검사 | `.agents/hooks/commit-message.test.mjs`, `.agents/hooks/finish-check.test.mjs` |
 | PR 템플릿 | `.github/pull_request_template.md` |
 
+## 화면 추론 실험 도구 (PC)
+
+| 기능 | 경로·심볼 |
+|---|---|
+| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
+| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs` |
+
 ## 참고용 웹 프로토타입
 
 | 기능 | 경로·심볼 |
@@ -76,6 +83,7 @@
 | 변경 경로 | 갱신 문서 |
 |---|---|
 | `.agents/hooks/finish-check.mjs`, `commit-message.mjs` | `docs/harness.md`, 검증 지침, 엣지맵 |
+| `tools/screen-reasoning/`, `debug/.../dev/ScreenDump.kt`, `ScreenReasoningInput.kt` | 실험 도구 안내(`guide/screen-reasoning-eval-tools.md`), 진단 안내, 입출력 형식(형식이 바뀔 때만), 이 코드맵, 엣지맵, 검증 지침 |
 | `.codex/hooks.json`, `.claude/settings.json`, `inspect-codex-hooks.mjs` | `docs/harness.md`, 엣지맵 |
 | `.agents/skills/prepare-commit/`, Claude 래퍼 | `AGENTS.md`, `docs/harness.md` |
 | 하네스 테스트 | 검증 지침 |
