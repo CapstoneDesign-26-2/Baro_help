@@ -1,5 +1,12 @@
 # 검증 지침
 
+## 2026-11-17 갤탭 실제 STT 배포 준비
+
+- 통합 커밋 da433f9 이후 앱 코드는 변경하지 않았다. 앞선 Unit 203개 결과를 재사용하며 native 실행 성공과 구분한다.
+- 지정 whisper.cpp 리비전·NDK 25.2.9519653·CMake 3.22.1로 -PwhisperCppDir를 지정해 debug/release·Lint·androidTest APK 빌드 성공. debug APK의 arm64-v8a/libbaro_whisper.so 포함 확인.
+- 다국어 base 모델 147,951,465바이트의 로컬/기기 해시 일치, install -r 성공. SM-X520 진단 process.start에서 OCR_AI_TTS_REAL_STT_REAL 확인. Idle·원문 ON·접근성 활성 유지. 마이크 권한 미허용 상태를 확인하고 녹음은 시작하지 않았다.
+- 실제 발화 인식·긴 발화·취소/재시작은 사용자 시험 전 미검증이다. 기기 instrumentation 미실행. 상세 근거는 [11월 17일 보고서](../../../reports/2026-11-17.md)를 따른다.
+
 ## 2026-11-17 main 통합
 
 - origin/main b613a82(PR #12·#8 포함)를 이탈 복구 브랜치에 통합 준비했다. Unit 203개 실패/오류/생략 0, debug/release·Lint·androidTest APK 빌드 성공. Lint 오류 0·경고 19·힌트 2.
