@@ -394,6 +394,13 @@ class KorailFlowRules(
         if (candidate != null) {
             p.train = candidate
             p.lastPageNumbers = emptyList()
+            // 좌석·호차 탐색은 열차 선택 한 번에만 속한다. 판단 사본이므로 실행 확정 전에는 기존 맥락을 보존한다.
+            p.chosenSeats.clear()
+            p.scannedSeatViews.clear()
+            p.checkedCars.clear()
+            p.pendingSeat = null
+            p.scannedCarViews.clear()
+            p.carScrollForward = false
             p.seatMapOpened = false
             return RuleDecision.Next(HelpStep(candidate.target, "${candidate.number} 열차 선택", "실제 구간·시각·객실 조건을 확인한 출발편이에요.",
                 ExpectedChange("좌석 선택") { n -> n.hasText("좌석 선택") || trainNotice(n) }))

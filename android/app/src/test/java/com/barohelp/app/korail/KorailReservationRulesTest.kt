@@ -92,6 +92,47 @@ class KorailReservationRulesTest {
         val panel = checked(screen("KTX 001", "일반실", "좌석 선택", "바로 예매"), "일반실")
         assertEquals("TRAIN_CONTEXT_MISSING", (r.nextStep(c, panel) as RuleDecision.Recover).code)
     }
+    @Test fun recoveredTrainSelectionDoesNotReuseSeatsFromPreviousTrain() {
+        val r = primed()
+        val preferred = c.copy(seatPosition = SeatPosition.WINDOW)
+        assertEquals("SEAT_MISMATCH", (r.step(preferred, seatMap(true)) as RuleDecision.Recover).code)
+        val train = (r.step(preferred, nextTrainResults()) as RuleDecision.Next).step
+        assertEquals("002 열차 선택", train.title)
+        val panel = checked(screen("KTX 002", "일반실", "좌석 선택", "바로 예매"), "일반실")
+        assertEquals("좌석 선택", (r.step(preferred, panel) as RuleDecision.Next).step.target.label)
+        val freshSeatMap = seatMap(false).let { o -> o.copy(nodes = o.nodes.map {
+            if (it.description == "9호차") it.copy(description = "10호차") else it
+        }) }
+        val withWindowSeat = freshSeatMap.copy(nodes = freshSeatMap.nodes +
+            ObservedNode(null, "창측 순방향 8D", true, true, ScreenBounds(300, 500, 350, 550)))
+        assertEquals("창측 순방향 8D", (r.step(preferred, withWindowSeat) as RuleDecision.Next).step.target.label)
+    }
+
+    @Test fun discardedTrainSelectionKeepsPreviousSeatContext() {
+        val r = primed()
+        // 001의 선택 좌석을 확정하고 다른 열차 선택은 제안만 한다.
+        val oneSelected = seatMap(true, total = 2)
+        val twoPeople = c.copy(passengers = PassengerCounts(adult = 2))
+        r.nextStep(twoPeople, oneSelected)
+        r.commit()
+        assertTrue(r.nextStep(twoPeople, nextTrainResults()) is RuleDecision.Next)
+        // 제안을 버리면 001의 화면에서 앞 호차의 선택을 계속 대조할 수 있어야 한다.
+        val otherCar = seatMap(false, total = 2).let { o -> o.copy(nodes = o.nodes.map {
+            when {
+                it.description == "9호차" -> it.copy(description = "10호차")
+                it.text == "2석 중 0석 선택됨" -> it.copy(text = "2석 중 1석 선택됨")
+                else -> it
+            }
+        }) }
+        assertEquals("내측 역방향 15B", (r.nextStep(twoPeople, otherCar) as RuleDecision.Next).step.target.label)
+    }
+
+    private fun nextTrainResults(): ScreenObservation {
+        val lines = listOf(line("KTX 002", 0, 300), line("05:13", 0, 340), line("07:50", 150, 340),
+            line("서울", 0, 370), line("부산", 150, 370), line("일반실", 700, 410), line("53,900원", 800, 410))
+        return screen("출발 빠른 순", "가는날", "2026년 11월 20일 (금) 00:00시 이후").copy(ocr = ScreenOcr(43, lines))
+    }
+
     private fun primed(): KorailFlowRules {
         val r = KorailFlowRules(nowMillis = { now })
         r.step(c, screen("출발역 서울 선택됨", "도착역 부산 선택됨", "가는날, 2026년 11월 20일 (금) 0시 이후, 버튼",

@@ -758,13 +758,12 @@ class HelpSessionController(
                 diagnostics.event("recovery.back", "result" to result, "kind" to if (target == null) "SYSTEM" else "CLOSE", "observationVersion" to base.version)
                 if (result != TapResult.SENT) continue
                 recoveryBackSentVersion = base.version
-                val changed = withTimeoutOrNull(timing.progressTimeoutMillis) {
-                    screen.observation.first { it?.version != base.version }
-                    true
+                val next = withTimeoutOrNull(timing.progressTimeoutMillis) {
+                    // 전환 중의 빈 읽기는 복귀 완료가 아니다. 다음 실제 관찰까지 복구 목적·닫기 대상을 유지한다.
+                    screen.observation.first { it != null && it.version != base.version }
                 }
-                if (changed == null) return recover(mode, RecoveryReason.ACTION_UNCERTAIN, "RECOVERY_BACK_NO_PROGRESS", pinned)
-                val next = screen.observation.value
-                if (next != null && next.packageName == pinned && backExpected?.isMetBy(next) == false) continue
+                if (next == null) return recover(mode, RecoveryReason.ACTION_UNCERTAIN, "RECOVERY_BACK_NO_PROGRESS", pinned)
+                if (next.packageName == pinned && backExpected?.isMetBy(next) == false) continue
             }
             diagnostics.event("recovery.resume", "by" to if (resumed === BACK_BY_USER) "BACK" else if (resumed === RESUMED_BY_USER) "USER" else "AUTO", "reason" to reason)
             if (resumed is ScreenObservation) return resumed

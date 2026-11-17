@@ -1,5 +1,12 @@
 # 검증 지침
 
+## 2026-11-17 머지 리뷰 복구 보완
+
+- 수정 전 합성 Unit에서 복귀 전환 공백 뒤 SCREEN_UNKNOWN 전환, 공백 지속 시 WaitingForTarget 전환, 새 열차에서도 이전 좌석 때문에 SEAT_MISMATCH가 발생함을 확인했다. 수정 후 기존 203개에 5개를 추가한 Unit 208개 실패·오류·생략 0.
+- 추가 회귀: 공백→취소 확인창의 복구 목적·전용 닫기 유지와 홈 도달, 공백 지속의 제한/재전송 금지, 전환 중 중단, 새 열차의 올바른 좌석 안내, 버린 열차 선택 제안의 이전 맥락 보존. 기존 예매 실행 후 재조작 차단도 전체 Unit에서 통과했다.
+- `-PwhisperCppDir` 지정 debug/release·Lint·androidTest APK 생성 성공. Lint 오류 0·경고 19·힌트 2, debug APK의 arm64-v8a/libbaro_whisper.so 포함 확인.
+- 실기기 미조작·미설치, 스크린샷/OCR 미사용. 전체 기기 instrumentation 및 수정본 요청→예약 완료 회귀 미실행. 코레일톡 자동 E2E 검증 명령 미정의. [계획](../../../plan/korail-recovery-merge-fixes.md)·[보고서](../../../reports/2026-11-17.md)를 따른다.
+
 ## 2026-11-17 갤탭 실제 STT 배포 준비
 
 - 통합 커밋 da433f9 이후 앱 코드는 변경하지 않았다. 앞선 Unit 203개 결과를 재사용하며 native 실행 성공과 구분한다.

@@ -49,6 +49,8 @@
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 
+- 2026-11-17 머지 리뷰 보완: `HelpSessionController.recover`는 뒤로 가기 후 `null` 전환 공백을 완료로 보지 않고 기존 `progressTimeoutMillis` 안에 다음 실제 관찰을 기다린다. 그동안 `backExpected`·`backTarget`을 보존하고 공백 지속은 ACTION_UNCERTAIN으로 멈춘다. `KorailFlowRules.results`의 열차 선택 판단은 좌석·호차 탐색을 비운 사본을 만들고 실행 확정 때만 반영한다. 버린 제안은 기존 좌석 맥락을 유지한다. 두 테스트 파일에 공백/만료/중단·새 열차 선택/제안 폐기 회귀를 추가했다.
+
 - `overlay/OverlayCardPlacement.kt.cardPlacement`와 `OverlayController.positionCard/bindCardMove`: 카드 폭을 최대 560dp로 제한하고 시스템 영역·현재 대상과의 겹침을 고려해 배치한다. `OverlayCard.moveHandle`의 제목 줄을 끌어 옮기며 카드 재판단 시 사용자 위치를 유지한다. 화면 회전/내용 높이 변경 시 재배치하고 대상과 겹치면 자동 위치를 사용한다. 위치는 메모리만 사용하고 카드 제거 시 초기화한다. `test/.../overlay/OverlayCardPlacementTest.kt`는 탭 공간·사용자 위치·경계·회전을 검증한다.
 
 - `KorailFlowRules.selectedOptions`/`options`: 모든 탭에 남는 '선택된 옵션'과 적용 버튼 사이 요약을 읽어 현재 네 조건을 대조한다. 전부 맞으면 탭 재방문에도 '선택 완료'를 안내하고, 다르면 해당 항목만 수정한다. 요약 미확인은 기존 항목 검사, 토글과 충돌은 재관찰로 처리하며 과거 방문 맥락은 추가하지 않는다.

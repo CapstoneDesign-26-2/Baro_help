@@ -992,6 +992,69 @@ class HelpSessionControllerTest {
         assertEquals(HelpSessionState.Completed("복귀"), session.state.value)
     }
 
+    @Test fun recoveryBackKeepsDateDestinationAcrossTransitionGap() = runTest {
+        val screen = FakeScreen(observation("edit", "대전"))
+        val rules = HelpFlowRules { _, o ->
+            if (o.hasText("home")) RuleDecision.Finished("done")
+            else if (o.hasText("edit")) RuleDecision.Recover(RecoveryReason.DATE_UNVERIFIED, "FORM_DATE_MISSING",
+                ExpectedChange("home"), { n -> TargetRef("대전").takeIf { n.findUnique(it) != null } })
+            else RuleDecision.Unrecognized("unknown", "SCREEN_UNKNOWN")
+        }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.onPerform = { screen.gap.value = ScreenGap.TRANSITION; screen.show(null) }
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.commands.size)
+        advanceTimeBy(timing.progressTimeoutMillis - 20)
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("cancel-dialog", "대전")); runCurrent()
+        advanceTimeBy(timing.transitionWaitMillis + 1); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.DATE_UNVERIFIED), session.state.value)
+        assertEquals(1, screen.commands.size)
+        assertEquals(0, screen.backCount)
+
+        // 다음 누름도 보존된 전용 닫기 대상을 사용한다. 새 화면마다 명시적 누름이 필요하다.
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(2, screen.commands.size)
+        assertEquals(0, screen.backCount)
+        advanceTimeBy(10)
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("results")); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.DATE_UNVERIFIED), session.state.value)
+        screen.onBack = { screen.show(observation("home")) }
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        assertEquals(HelpSessionState.Completed("done"), session.state.value)
+    }
+
+    @Test fun recoveryBackWithOnlyTransitionGapTimesOutWithoutResending() = runTest {
+        val screen = FakeScreen(observation("popup"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, _ ->
+            RuleDecision.Recover(RecoveryReason.DATE_UNVERIFIED, "FORM_DATE_MISSING", ExpectedChange("home")) })
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        screen.onBack = { screen.gap.value = ScreenGap.TRANSITION; screen.show(null) }
+        session.goBackForRecovery(); runCurrent()
+        advanceTimeBy(timing.progressTimeoutMillis + 1); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.AUTOMATE, RecoveryReason.ACTION_UNCERTAIN), session.state.value)
+        assertEquals(1, screen.backCount)
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("popup"))
+        session.goBackForRecovery(); runCurrent()
+        assertEquals(1, screen.backCount)
+        session.stop()
+    }
+
+    @Test fun stoppingRecoveryBackDuringTransitionGapCancelsContinuation() = runTest {
+        val screen = FakeScreen(observation("popup"))
+        val session = ready(screen = screen, rules = HelpFlowRules { _, _ ->
+            RuleDecision.Recover(RecoveryReason.DATE_UNVERIFIED, "FORM_DATE_MISSING", ExpectedChange("home")) })
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        screen.onBack = { screen.gap.value = ScreenGap.TRANSITION; screen.show(null) }
+        session.goBackForRecovery(); runCurrent()
+        session.stop()
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("home"))
+        advanceTimeBy(timing.progressTimeoutMillis + 1); runCurrent()
+        assertEquals(HelpSessionState.Stopped, session.state.value)
+        assertEquals(1, screen.backCount)
+    }
+
     private fun TestScope.controller(
         interpreter: TripInterpretationEngine = ScriptedInterpreter { TripInterpretation(COMPLETE) },
         screen: FakeScreen = FakeScreen(observation("부산")),
