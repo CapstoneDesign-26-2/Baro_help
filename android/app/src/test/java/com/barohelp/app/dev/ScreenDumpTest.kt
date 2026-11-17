@@ -35,6 +35,10 @@ class ScreenDumpTest {
         assertTrue(text.contains("{\"i\": 0, \"text\": \"출발 \\\"서울\\\"\", \"clickable\": true, \"enabled\": true, \"checked\": false, \"editable\": false, \"scrollable\": false, \"resourceId\": \"com.korail.talk:id/dep\", \"bounds\": [0, 100, 540, 200]}"))
         assertTrue(text.contains("{\"i\": 1, \"description\": \"조회\\\\하기\\u000a\", \"clickable\": true, \"enabled\": false, \"checked\": true,"))
         assertFalse(text.contains("\"resourceId\": null"))
+        val input = java.io.File(dir, file.name.removeSuffix(".json") + "-input.json").readText()
+        assertTrue(input.contains("\"observationId\": \"v7\","))
+        assertTrue(input.contains("{\"id\": \"e1\", \"kind\": \"button\", \"label\": \"출발 \\\"서울\\\"\"}"))
+        assertTrue(input.contains("\"label\": \"조회\\\\하기\", \"enabled\": false, \"selected\": true}"))
     }
 
     @Test fun `노드가 없으면 빈 배열로 남긴다`() {

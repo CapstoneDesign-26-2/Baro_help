@@ -15,11 +15,15 @@ import java.util.Locale
 object ScreenDump {
     const val SCHEMA_VERSION = 1
 
+    /** 원본 `screen-….json`과 실험 입력 형식으로 바꾼 화면 부분 `screen-…-input.json`을 함께 쓴다. 원본 파일을 돌려준다. */
     fun write(directory: File, observation: ScreenObservation, truncated: Boolean, wallMillis: Long = System.currentTimeMillis()): File {
         directory.mkdirs()
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(Date(wallMillis))
-        val file = File(directory, "screen-$stamp-v${observation.version}.json")
+        val base = "screen-$stamp-v${observation.version}"
+        val file = File(directory, "$base.json")
         file.writeText(json(observation, truncated, wallMillis), Charsets.UTF_8)
+        File(directory, "$base-input.json").writeText(
+            ScreenReasoningInput.dumpJson(ScreenReasoningInput.screen(observation, truncated)), Charsets.UTF_8)
         return file
     }
 
@@ -27,9 +31,9 @@ object ScreenDump {
     fun json(observation: ScreenObservation, truncated: Boolean, wallMillis: Long): String = buildString {
         append("{\n")
         append("  \"schemaVersion\": ").append(SCHEMA_VERSION).append(",\n")
-        append("  \"ts\": ").append(quote(SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT).format(Date(wallMillis)))).append(",\n")
+        append("  \"ts\": ").append(jsonString(SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT).format(Date(wallMillis)))).append(",\n")
         append("  \"observationVersion\": ").append(observation.version).append(",\n")
-        append("  \"packageName\": ").append(quote(observation.packageName)).append(",\n")
+        append("  \"packageName\": ").append(jsonString(observation.packageName)).append(",\n")
         append("  \"windowId\": ").append(observation.windowId).append(",\n")
         append("  \"windowBounds\": ").append(bounds(observation.windowBounds)).append(",\n")
         append("  \"truncated\": ").append(truncated).append(",\n")
@@ -38,14 +42,14 @@ object ScreenDump {
         observation.nodes.forEachIndexed { index, node ->
             append(if (index == 0) "\n" else ",\n")
             append("    {\"i\": ").append(index)
-            node.text?.let { append(", \"text\": ").append(quote(it)) }
-            node.description?.let { append(", \"description\": ").append(quote(it)) }
+            node.text?.let { append(", \"text\": ").append(jsonString(it)) }
+            node.description?.let { append(", \"description\": ").append(jsonString(it)) }
             append(", \"clickable\": ").append(node.clickable)
             append(", \"enabled\": ").append(node.enabled)
             append(", \"checked\": ").append(node.checked)
             append(", \"editable\": ").append(node.editable)
             append(", \"scrollable\": ").append(node.scrollable)
-            node.resourceId?.let { append(", \"resourceId\": ").append(quote(it)) }
+            node.resourceId?.let { append(", \"resourceId\": ").append(jsonString(it)) }
             append(", \"bounds\": ").append(bounds(node.bounds)).append('}')
         }
         append(if (observation.nodes.isEmpty()) "]\n" else "\n  ]\n")
@@ -53,17 +57,18 @@ object ScreenDump {
     }
 
     private fun bounds(b: ScreenBounds) = "[${b.left}, ${b.top}, ${b.right}, ${b.bottom}]"
+}
 
-    private fun quote(value: String): String = buildString {
-        append('"')
-        value.forEach { char ->
-            when {
-                char == '"' -> append("\\\"")
-                char == '\\' -> append("\\\\")
-                char < ' ' -> append(String.format(Locale.ROOT, "\\u%04x", char.code))
-                else -> append(char)
-            }
+/** JSON 문자열 값. 따옴표·역슬래시·제어 문자를 이스케이프한다. */
+internal fun jsonString(value: String): String = buildString {
+    append('"')
+    value.forEach { char ->
+        when {
+            char == '"' -> append("\\\"")
+            char == '\\' -> append("\\\\")
+            char < ' ' -> append(String.format(Locale.ROOT, "\\u%04x", char.code))
+            else -> append(char)
         }
-        append('"')
     }
+    append('"')
 }
