@@ -25,6 +25,10 @@
 | 요청 해석 계약을 사용하는 조건 수집·앱 규칙 세션 구현 범위 | [조건 수집 세션 계획](plan/trip-condition-session.md) |
 | 앱 소비부·구성 교체·담당자 전달물과 검증 경계 | [엔진 전달·연결 안내](projects/baro-help/guide/engine-handoff.md) |
 | debug 진단 로그 위치·기록 범위·HUD 읽는 법 | [진단 로그와 상태 표시](projects/baro-help/guide/diagnostics.md) |
+| 코레일톡 화면 추론(AI 다음 행동 판단) 실험 범위·지표·역할 | [화면 추론 실험 계획](plan/screen-reasoning-eval.md) |
+| 화면 추론 실험 입력·출력 형식(2026-11-15 팀장 확정) | [입출력 형식](plan/screen-reasoning-io.md) |
+| 화면 추론 사례의 정답·금지·인계 기준(초안) | [정답 작성 기준](plan/screen-reasoning-answer-criteria.md) |
+| 화면 덤프 → 사례 만들기 → 채점 순서 | [화면 추론 실험 도구](projects/baro-help/guide/screen-reasoning-eval-tools.md) |
 | 11월 10일 결제 실행 직전까지의 통합 목표·남은 작업·완료 기준 | [코레일톡 라이브 데모 계획](plan/korail-live-demo.md) |
 | 코레일톡 조건·열차·좌석 선택과 예매 직전 실제 관찰 | [실기기 관찰](projects/baro-help/reference/korail-flow-observation.md) |
 

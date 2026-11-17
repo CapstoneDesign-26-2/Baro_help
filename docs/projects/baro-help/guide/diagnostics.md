@@ -52,8 +52,9 @@ adb -s <기기> shell am broadcast -n $R --es cmd screen-dump                  #
 
 2026-11-15 팀장 요청으로 [화면 추론 실험](../../../plan/screen-reasoning-eval.md) 입력을 만들기 위해 접근성 글자 저장을 허용했다. 진단 로그(`files/diagnostics/`)의 기록 범위는 그대로이며, 덤프는 별도 파일이다.
 
-- `screen-dump` 명령을 받으면 게이트웨이를 한 번 `refresh`한 뒤 현재 `ScreenObservation`(앱이 실제로 읽어 규칙에 넘기는 값)과 500노드 상한 잘림 여부를 `files/screen-dumps/screen-<시각>-v<관찰 버전>.json`에 쓴다. 세션 상태를 바꾸지 않고 클릭하지 않는다. OCR은 포함하지 않는다.
-- 같은 이름의 `…-input.json`도 함께 쓴다. [입출력 형식](../../../plan/screen-reasoning-io.md)의 `screen` 부분(요소 목록 `e1…`·문맥 글자)과 이름이 없어 뺀 요소 수다. 사례를 만들 때는 여기에 `caseId`·`goal`을 더한다. 변환은 `ScreenReasoningInput`이 한다.
+- `screen-dump` 명령을 받으면 게이트웨이를 한 번 `refresh`한 뒤 현재 `ScreenObservation`(앱이 실제로 읽어 규칙에 넘기는 값)과 500노드 상한 잘림 여부를 `files/screen-dumps/screen-<시각>-v<관찰 버전>.json`에 쓴다. 세션 상태를 바꾸지 않고 클릭하지 않는다. 기본은 OCR을 포함하지 않는다.
+- `--ez ocr true`를 더하면 게이트웨이 `readOcr`(세션과 같은 캡처·인식·프레임 검증)를 거친 관찰을 저장한다. 원본에 `ocrFrameId`·`ocrNodes` 또는 `ocrFailure`가 더해지고 결과에 `:OCR_<OK|FAILED|NONE>`이 붙는다. `NONE`은 캡처 전후 화면이 바뀌는 등으로 OCR 결과를 버린 경우다. 캡처·인식을 기다리므로 broadcast가 최대 십수 초 걸린다. API 34 미만은 캡처하는 동안 우리 안내를 잠시 숨긴다. 게이트웨이 OCR 캐시를 바꾸므로 도움 세션이 진행 중이면 `SESSION_ACTIVE`로 거부한다.
+- 같은 이름의 `…-input.json`도 함께 쓴다. [입출력 형식](../../../plan/screen-reasoning-io.md)의 `screen` 부분(요소 목록 `e1…`·문맥 글자)과 이름이 없어 뺀 요소 수다. 사례를 만들 때는 여기에 `caseId`·`goal`을 더한다([실험 도구](screen-reasoning-eval-tools.md)의 `make-case`). 변환은 `ScreenReasoningInput`이 한다.
 - 결과 data: `SAVED:<파일 이름>`, 대상 화면이 아니거나 우리 앱 화면이 떠 있으면 `NO_OBSERVATION:<OWN_UI|OTHER_APP|TRANSITION|NO_SERVICE>`, 쓰기 실패는 `WRITE_FAILED`.
 - 노드의 `i`는 읽은 순서이며 모델용 요소 ID가 아니다. 접근성 서비스가 켜져 있어야 한다.
 - 가져오기: `adb -s <기기> exec-out run-as com.barohelp.app cat files/screen-dumps/<파일 이름> > <PC 경로>`. PC에서는 Git 제외 위치(`artifacts/` 등)에 둔다. 저장소·이슈에 올리지 않는다. 지우기: `adb -s <기기> exec-out run-as com.barohelp.app sh -c 'rm files/screen-dumps/*.json'`. 자동 삭제·용량 상한은 없다.

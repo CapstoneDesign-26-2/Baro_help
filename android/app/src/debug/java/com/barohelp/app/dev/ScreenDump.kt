@@ -1,5 +1,6 @@
 package com.barohelp.app.dev
 
+import com.barohelp.app.accessibility.ObservedNode
 import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.accessibility.ScreenObservation
 import java.io.File
@@ -38,8 +39,21 @@ object ScreenDump {
         append("  \"windowBounds\": ").append(bounds(observation.windowBounds)).append(",\n")
         append("  \"truncated\": ").append(truncated).append(",\n")
         append("  \"nodeCount\": ").append(observation.nodes.size).append(",\n")
-        append("  \"nodes\": [")
-        observation.nodes.forEachIndexed { index, node ->
+        append("  \"nodes\": ")
+        appendNodes(observation.nodes)
+        // OCR은 `screen-dump --ez ocr true`에서만 채워진다. 프레임 검증을 통과한 인식 줄과 실패 사유를 그대로 남긴다.
+        observation.ocrFailure?.let { append(",\n  \"ocrFailure\": ").append(jsonString(it.name)) }
+        observation.ocr?.let { ocr ->
+            append(",\n  \"ocrFrameId\": ").append(ocr.frameId)
+            append(",\n  \"ocrNodes\": ")
+            appendNodes(ocr.nodes)
+        }
+        append("\n}\n")
+    }
+
+    private fun StringBuilder.appendNodes(nodes: List<ObservedNode>) {
+        append('[')
+        nodes.forEachIndexed { index, node ->
             append(if (index == 0) "\n" else ",\n")
             append("    {\"i\": ").append(index)
             node.text?.let { append(", \"text\": ").append(jsonString(it)) }
@@ -52,8 +66,7 @@ object ScreenDump {
             node.resourceId?.let { append(", \"resourceId\": ").append(jsonString(it)) }
             append(", \"bounds\": ").append(bounds(node.bounds)).append('}')
         }
-        append(if (observation.nodes.isEmpty()) "]\n" else "\n  ]\n")
-        append("}\n")
+        append(if (nodes.isEmpty()) "]" else "\n  ]")
     }
 
     private fun bounds(b: ScreenBounds) = "[${b.left}, ${b.top}, ${b.right}, ${b.bottom}]"

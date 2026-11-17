@@ -61,6 +61,13 @@
 | 회귀 검사 | `.agents/hooks/commit-message.test.mjs`, `.agents/hooks/finish-check.test.mjs` |
 | PR 템플릿 | `.github/pull_request_template.md` |
 
+## 화면 추론 실험 도구 (PC)
+
+| 기능 | 경로·심볼 |
+|---|---|
+| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·위험), `checkCase`, `makeCase`, `score`·`percentile`(묶음 집계), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
+| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs` |
+
 ## 참고용 웹 프로토타입
 
 | 기능 | 경로·심볼 |
@@ -76,6 +83,7 @@
 | 변경 경로 | 갱신 문서 |
 |---|---|
 | `.agents/hooks/finish-check.mjs`, `commit-message.mjs` | `docs/harness.md`, 검증 지침, 엣지맵 |
+| `tools/screen-reasoning/`, `debug/.../dev/ScreenDump.kt`, `ScreenReasoningInput.kt` | 실험 도구 안내(`guide/screen-reasoning-eval-tools.md`), 진단 안내, 입출력 형식(형식이 바뀔 때만), 이 코드맵, 엣지맵, 검증 지침 |
 | `.codex/hooks.json`, `.claude/settings.json`, `inspect-codex-hooks.mjs` | `docs/harness.md`, 엣지맵 |
 | `.agents/skills/prepare-commit/`, Claude 래퍼 | `AGENTS.md`, `docs/harness.md` |
 | 하네스 테스트 | 검증 지침 |

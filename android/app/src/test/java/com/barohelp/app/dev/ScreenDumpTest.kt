@@ -41,6 +41,25 @@ class ScreenDumpTest {
         assertTrue(input.contains("\"label\": \"조회\\\\하기\", \"enabled\": false, \"selected\": true}"))
     }
 
+    @Test fun `OCR 결과가 있으면 프레임과 인식 줄을, 실패면 사유를 원본과 입력 파일에 남긴다`() {
+        val withOcr = observation.copy(ocr = com.barohelp.app.accessibility.ScreenOcr(3, listOf(
+            ObservedNode("KTX 101", null, clickable = true, enabled = true, bounds = ScreenBounds(10, 910, 200, 950)),
+        )))
+        val text = ScreenDump.json(withOcr, truncated = false, wallMillis = 0)
+        assertTrue(text.contains("\"ocrFrameId\": 3,"))
+        assertTrue(text.contains("\"ocrNodes\": [\n    {\"i\": 0, \"text\": \"KTX 101\","))
+        assertFalse(text.contains("ocrFailure"))
+        val dir = temp.newFolder("ocr-dumps")
+        val file = ScreenDump.write(dir, withOcr, truncated = false, wallMillis = 0)
+        val input = java.io.File(dir, file.name.removeSuffix(".json") + "-input.json").readText()
+        assertTrue(input.contains("\"ocr\": \"ok\","))
+        assertTrue(input.contains("\"ocrLabel\": \"KTX 101\""))
+
+        val failed = ScreenDump.json(observation.copy(ocrFailure = com.barohelp.app.engine.EngineError.TIMEOUT), truncated = false, wallMillis = 0)
+        assertTrue(failed.contains("\"ocrFailure\": \"TIMEOUT\""))
+        assertFalse(failed.contains("ocrNodes"))
+    }
+
     @Test fun `노드가 없으면 빈 배열로 남긴다`() {
         val text = ScreenDump.json(observation.copy(nodes = emptyList()), truncated = false, wallMillis = 0)
         assertTrue(text.contains("\"nodes\": []"))

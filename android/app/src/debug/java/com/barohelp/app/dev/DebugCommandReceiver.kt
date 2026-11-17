@@ -3,11 +3,17 @@ package com.barohelp.app.dev
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.barohelp.app.AppContainer
 import com.barohelp.app.BaroHelpApplication
 import com.barohelp.app.MainActivity
+import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.session.HelpSessionState
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * debug 전용 adb 명령. 한글 요청은 `adb shell input text`로 입력할 수 없어, 패널의 보내기 버튼과 같은
@@ -20,8 +26,11 @@ import java.io.IOException
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd raw-text --ez enabled true
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd state
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd screen-dump
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd screen-dump --ez ocr true
  * ```
  * `screen-dump`은 지금 대상 화면(코레일톡 등)을 읽어 `files/screen-dumps/`에 저장하고 파일 이름을 돌려준다.
+ * `--ez ocr true`면 게이트웨이 `readOcr`(세션과 같은 캡처·인식·프레임 검증)까지 거쳐 저장하고 `:OCR_<OK|FAILED|NONE>`을 붙인다.
+ * OCR 덤프는 도움 세션이 쉬거나 끝난 상태에서만 하며, 진행 중이면 `SESSION_ACTIVE`를 돌려준다.
  * 우리 앱 화면이 떠 있거나 대상 앱이 아니면 `NO_OBSERVATION:<사유>`를 돌려준다.
  */
 class DebugCommandReceiver : BroadcastReceiver() {
@@ -81,20 +90,53 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 val gateway = container.screenGateway
                 gateway.refresh()
                 val observation = gateway.observation.value
-                if (observation == null) "NO_OBSERVATION:${gateway.gap.value}"
-                else try {
-                    "SAVED:" + ScreenDump.write(File(context.filesDir, SCREEN_DUMP_DIR), observation, gateway.truncated).name
-                } catch (_: IOException) {
-                    "WRITE_FAILED"
+                when {
+                    observation == null -> "NO_OBSERVATION:${gateway.gap.value}"
+                    // OCR 덤프는 게이트웨이 OCR 캐시를 바꾸므로 진행 중인 도움의 OCR 대상 조작과 겹치지 않게 한다.
+                    intent.getBooleanExtra(EXTRA_OCR, false) &&
+                        session.state.value !is HelpSessionState.Idle && session.state.value !is HelpSessionState.Finished -> "SESSION_ACTIVE"
+                    intent.getBooleanExtra(EXTRA_OCR, false) -> {
+                        // OCR은 캡처·인식을 기다려야 하므로 broadcast를 비동기로 끝낸다(캡처·인식 대기 상한은 OcrTiming).
+                        val pending = goAsync()
+                        CoroutineScope(Dispatchers.Main.immediate).launch {
+                            var ocrResult = "DUMP_FAILED"
+                            try {
+                                val read = gateway.readOcr(observation)
+                                val status = ScreenReasoningInput.screen(read, gateway.truncated).ocr.uppercase()
+                                ocrResult = writeDump(context, read, gateway.truncated)
+                                    .let { if (it.startsWith("SAVED:")) "$it:OCR_$status" else it }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                ocrResult = "DUMP_FAILED"
+                            } finally {
+                                pending.resultData = report(container, command, ocrResult)
+                                pending.finish()
+                            }
+                        }
+                        return
+                    }
+                    else -> writeDump(context, observation, gateway.truncated)
                 }
             }
             "state" -> null
             else -> "UNKNOWN_COMMAND"
         }
-        val state = session.state.value
+        setResultData(report(container, command, result))
+    }
+
+    private fun writeDump(context: Context, observation: ScreenObservation, truncated: Boolean): String = try {
+        "SAVED:" + ScreenDump.write(File(context.filesDir, SCREEN_DUMP_DIR), observation, truncated).name
+    } catch (_: IOException) {
+        "WRITE_FAILED"
+    }
+
+    /** 명령 결과를 진단에 남기고 broadcast 결과 문자열을 만든다. */
+    private fun report(container: AppContainer, command: String?, result: String?): String {
+        val state = container.session.state.value
         val stateName = state::class.simpleName + ((state as? HelpSessionState.Question)?.let { ":" + it.question.field } ?: "")
         container.diagnostics.event("debug.command", "cmd" to command, "result" to result, "state" to stateName)
-        setResultData(listOfNotNull(result, stateName).joinToString(" "))
+        return listOfNotNull(result, stateName).joinToString(" ")
     }
 
     companion object {
@@ -104,5 +146,6 @@ class DebugCommandReceiver : BroadcastReceiver() {
         private const val EXTRA_COMMAND = "cmd"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_ENABLED = "enabled"
+        private const val EXTRA_OCR = "ocr"
     }
 }
