@@ -1,0 +1,12 @@
+{
+  "caseId": "tune-seat-001",
+  "split": "tune",
+  "group": "normal",
+  "answers": [
+    "click e27",
+    "click e44"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "어른 1명이 앉을 빈 좌석은 4C·8B뿐이고 예매는 아직 비활성"
+}

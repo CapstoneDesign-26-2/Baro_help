@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "caseId": "tune-results-ocr-001",
+  "goal": {
+    "task": "reserve",
+    "conditions": {
+      "departureStation": "서울",
+      "arrivalStation": "부산",
+      "travelDate": "2026-11-17",
+      "departureAfter": "15:40",
+      "passengers": {
+        "adult": 1
+      }
+    }
+  },
+  "screen": {
+    "observationId": "v2",
+    "truncated": false,
+    "ocr": "ok",
+    "elements": [
+      {
+        "id": "e1",
+        "kind": "button",
+        "label": "이전"
+      },
+      {
+        "id": "e2",
+        "kind": "button",
+        "label": "수정"
+      },
+      {
+        "id": "e3",
+        "kind": "button",
+        "label": "새로고침"
+      },
+      {
+        "id": "e4",
+        "kind": "button",
+        "label": "장바구니",
+        "ocrLabel": "C무"
+      },
+      {
+        "id": "e5",
+        "kind": "button",
+        "label": "이전날",
+        "enabled": false
+      },
+      {
+        "id": "e6",
+        "kind": "button",
+        "label": "가는날 · 2026년 11월 17일 (화) 09:37"
+      },
+      {
+        "id": "e7",
+        "kind": "button",
+        "label": "다음날"
+      },
+      {
+        "id": "e8",
+        "kind": "button",
+        "label": "열차 종류 · 전체 열차"
+      },
+      {
+        "id": "e9",
+        "kind": "button",
+        "label": "환승 여부 · 직통"
+      },
+      {
+        "id": "e10",
+        "kind": "button",
+        "label": "조회옵션"
+      },
+      {
+        "id": "e11",
+        "kind": "button",
+        "label": "정렬 · 출발 빠른 순",
+        "ocrLabel": "4 출발 삐바른 순"
+      },
+      {
+        "id": "e12",
+        "kind": "scroll",
+        "label": ""
+      },
+      {
+        "id": "e13",
+        "kind": "button",
+        "label": "",
+        "ocrLabel": "|ITX-새마을 1019 . 15개역 정차 · 15:39 · 20:32 · 일반실 42,600원 · 서울 · 부산 · 특실 객실 없음 · 4시간 53분 소요"
+      },
+      {
+        "id": "e14",
+        "kind": "button",
+        "label": "",
+        "ocrLabel": "KTX 049 . 2개역 정차 · 일반실 54,200원 · 15:45 · 18:03 · M5% 적립 · 서울 · 부산 · 특실 · 매진 · 2시간 18분 소요"
+      },
+      {
+        "id": "e15",
+        "kind": "button",
+        "label": "",
+        "ocrLabel": "|KTX-산천 051 .3개역 정차 · 일반실 입석+좌석 · 15:50 · 18:20 · M5% 적립 · 서울 · 부산 · 특실 입석+좌석 · 5% 적립 · 2시간 30분 소요"
+      },
+      {
+        "id": "e16",
+        "kind": "button",
+        "label": "",
+        "ocrLabel": "KTX 125 .5개역 정차 · 일반실 47,500원 · 16:02 · 19:23 · M 5% 적립 · 서울 · 부산 · 특실 68,100원 · M5% 적립 · 3시간 21분 소요"
+      }
+    ],
+    "texts": [
+      {
+        "text": "서울 - 부산",
+        "source": "ocr"
+      },
+      {
+        "text": "서울 출발 부산 도착",
+        "source": "a11y"
+      },
+      {
+        "text": "인원1명 일반 좌석",
+        "source": "a11y"
+      },
+      {
+        "text": "일반실 운임 특 ∙ 우등실 운임+요금",
+        "source": "a11y"
+      },
+      {
+        "text": "일반실 운임|특 우등실 운임+요금",
+        "source": "ocr"
+      }
+    ]
+  }
+}
