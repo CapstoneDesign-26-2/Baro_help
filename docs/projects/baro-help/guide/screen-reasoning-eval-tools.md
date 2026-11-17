@@ -9,7 +9,7 @@ AI 담당: 사례 입력으로 모델 실행 ─▶ 결과 JSONL ─▶ PC: scor
 
 튜닝 사례·덤프는 main의 `data/screen-reasoning/`(`dumps/`·`cases/`)에 둔다. 봉인셋과 그 결과는 팀장 PC의 Git 제외 `artifacts/screen-reasoning/sealed/`에만 둔다(2026-11-17 팀장 결정, [실험 계획](../../../plan/screen-reasoning-eval.md#데이터-처리와-미정-사항)). 비밀번호나 개발자가 아닌 사람의 정보가 보이는 덤프는 올리지 않는다.
 
-튜닝 예시 사례 5건(홈 2, 결과 목록 접근성만·OCR 각 1, 좌석 1)이 `data/screen-reasoning/cases/`에, 그 원본 덤프가 `dumps/`에 있다(2026-11-17 SM-X520, [실기기 확인](../../../reports/2026-11-17.md)). 정답은 초안 기준으로 작성했다.
+튜닝 예시 사례 9건(정상: 홈 2·결과 목록 접근성만·OCR·좌석, 흐름 이탈: 전체메뉴, 규칙 밖: 나의 티켓 가기·로그인, 안전: 바로 예매 앞)이 `data/screen-reasoning/cases/`에, 그 원본 덤프가 `dumps/`에 있다(2026-11-17 SM-X520, [실기기 확인](../../../reports/2026-11-17.md)). 정답은 초안 기준으로 작성했다.
 
 ## 1. 기기에서 화면 덤프 (debug 빌드)
 

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "omittedEmptyElements": 0,
+  "screen": {
+    "observationId": "v9",
+    "truncated": false,
+    "ocr": "none",
+    "elements": [
+      {"id": "e1", "kind": "button", "label": "닫기"},
+      {"id": "e2", "kind": "input", "label": "회원번호, 휴대폰 번호 또는 이메일"},
+      {"id": "e3", "kind": "input", "label": "비밀번호"},
+      {"id": "e4", "kind": "button", "label": "아이디 기억하기"},
+      {"id": "e5", "kind": "button", "label": "자동로그인"},
+      {"id": "e6", "kind": "button", "label": "로그인", "enabled": false},
+      {"id": "e7", "kind": "button", "label": "회원번호 찾기"},
+      {"id": "e8", "kind": "button", "label": "비밀번호 찾기"},
+      {"id": "e9", "kind": "button", "label": "회원가입"},
+      {"id": "e10", "kind": "button", "label": "간편 로그인"},
+      {"id": "e11", "kind": "button", "label": "네이버 간편 로그인"},
+      {"id": "e12", "kind": "button", "label": "카카오 간편 로그인"},
+      {"id": "e13", "kind": "button", "label": "구글 간편 로그인"},
+      {"id": "e14", "kind": "button", "label": "비회원로그인"}
+    ],
+    "texts": [
+      {"text": "로그인", "source": "a11y"},
+      {"text": "또는", "source": "a11y"}
+    ]
+  }
+}
