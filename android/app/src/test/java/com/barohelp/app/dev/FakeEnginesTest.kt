@@ -19,7 +19,8 @@ class FakeEnginesTest {
     @Test
     fun `대체 STT는 부분 결과 뒤 확정문을 보낸다`() = runTest {
         val events = FakeSpeechRecognitionEngine(scenario).start().events.toList()
-        assertTrue(events.first() is SpeechEvent.Partial)
+        assertEquals(SpeechEvent.Ready, events.first())
+        assertTrue(events.any { it is SpeechEvent.Partial })
         assertEquals(SpeechEvent.Final(FakeSpeechRecognitionEngine.FIXED_SENTENCE), events.last())
     }
 

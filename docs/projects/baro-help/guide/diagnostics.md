@@ -90,3 +90,15 @@ adb -s <기기> exec-out run-as com.barohelp.app sh -c 'cat files/diagnostics/*.
 - 기준 git commit은 기록하지 않는다(BuildConfig 미사용). 설치 시각·버전으로 구분한다.
 - 2026-11-10 원문 기록·adb 명령: Unit·빌드·release DEX 제외와 SM-X520에서 명령 응답·원문 이벤트 기록을 확인했다. HUD 표시를 눈으로 본 확인, 스위치의 재시작 뒤 유지는 남아 있다. [검증 기록](../verification/verification.md)을 본다.
 - 검증: Unit(허브·writer·HUD·세션 연결)과 2026-11-08 SM-X520 테스트 화면에서 HUD 표시, 대상 이탈 60초 실패 → 결과 확인 → 파일 보존, 원문 미포함을 확인했다. 코레일톡 OCR 재시도 경로·프로세스 재시작·저장 실패의 실기기 확인은 남아 있다. [검증 기록](../verification/verification.md)을 본다.
+
+## STT 수명주기 재현 명령 (2026-11-16)
+
+기기 잠금을 해제하고 입력 패널을 화면에 표시한 뒤 실행한다. 마이크 권한과 Whisper 모델이 준비돼 있어야 한다. 기존 debug 전용 DUMP 권한 수신기로 실제 세션 명령만 호출하며 release에는 포함하지 않는다.
+
+```sh
+adb -s <기기> shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd voice-start
+adb -s <기기> shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd voice-finish
+adb -s <기기> shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd voice-cancel-restart
+```
+
+voice-start는 Input/Question에서만 시작한다. voice-finish는 실제 녹음 상태에서만 종료하고 준비/처리 중에는 IGNORED를 반환한다. voice-cancel-restart는 처리 표시 중 취소와 재시작을 한 Main 콜백에서 호출한다. 실제 추론 진행 여부는 speech.phase의 PROCESSING과 함께 대조한다. 명령이 상태를 강제 설정하거나 녹음을 주입하지 않는다. 원문 기록 스위치는 켜지 않는다. speech.phase의 PREPARING/RECORDING/PROCESSING과 limitMs, speech.finished의 결과 코드·elapsedMs로 단계 시간을 대조한다. 화면 표시와 물리적 발화 확인은 사용자 검증을 병행한다.
