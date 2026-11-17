@@ -125,7 +125,7 @@ AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 �
 
 리뷰에서 녹음/추론 합산 30초 제한과 이전 추론 대기 중 준비 전 종료 문제가 지적돼 단계를 분리했다. Flow 수집 시작은 준비 시작이며 Ready가 실제 마이크 시작 근거다. 준비 중에는 '음성 입력을 준비하고 있어요. 잠시 기다려 주세요'를 표시하고 '다 말했어요'를 숨긴다. 세션/Whisper 엔진도 준비 전 종료 명령을 무시한다.
 
-SessionTiming의 speechPreparationTimeoutMillis=30초는 이전 계산·TTS 정리·마이크 준비, 기존 speechTimeoutMillis=30초는 실제 녹음, speechProcessingTimeoutMillis=30초는 모델 로딩을 포함한 추론에 각각 적용한다. 부분 결과나 반복 단계 이벤트로 시간을 연장하지 않는다. 값은 초기 정책이며 S23 실측으로 확정된 성능 기준은 아니다. 녹음 최대 버퍼는 기존 30초를 유지하고 자동 종료도 Processing으로 전환한다.
+SessionTiming의 speechPreparationTimeoutMillis=30초는 이전 계산·TTS 정리·마이크 준비, 기존 speechTimeoutMillis=35초는 실제 녹음, speechProcessingTimeoutMillis=30초는 모델 로딩을 포함한 추론에 각각 적용한다. 부분 결과나 반복 단계 이벤트로 시간을 연장하지 않는다. 값은 초기 정책이며 S23 실측으로 확정된 성능 기준은 아니다. 녹음 최대 버퍼는 기존 30초를 유지하고 자동 종료도 Processing으로 전환한다. 녹음 예산을 버퍼 상한과 같은 30초로 두면 마이크 시작·버퍼 지연 때문에 시간 초과가 자동 종료보다 먼저 일어날 수 있어 35초로 여유를 둔다(2026-11-16 리뷰 보완, 실기기 30초 연속 발화는 미확인).
 
 취소된 JNI 계산은 물리적으로 즉시 멈추지 않을 수 있다. 늦은 결과는 폐기하고 다음 요청은 준비 표시에서 mutex를 기다린다. 준비 대기 중 취소한 요청은 마이크를 시작하지 않는다. 추론 제한 초과는 세션 실패로 표시하지만 이전 네이티브 계산의 물리적 정지 완료를 뜻하지 않는다.
 

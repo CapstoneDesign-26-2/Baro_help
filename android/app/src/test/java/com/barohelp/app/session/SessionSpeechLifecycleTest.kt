@@ -71,6 +71,18 @@ class SessionSpeechLifecycleTest {
         assertTrue(session.state.value is HelpSessionState.ConfirmGoal)
     }
 
+    @Test fun `기본 녹음 제한은 엔진 녹음 상한 30초에서 조금 늦게 온 자동 종료를 받는다`() = runTest {
+        val speech = ManualSpeech()
+        val session = session(speech, timing = SessionTiming())
+        session.begin(); session.startVoice(); runCurrent()
+        val request = speech.requests.single()
+        request.events.emit(SpeechEvent.Ready); runCurrent()
+        advanceTimeBy(30_300); runCurrent() // 마이크 시작·버퍼 지연으로 30초 분량이 조금 늦게 모인다.
+        request.events.emit(SpeechEvent.Processing); runCurrent()
+        request.events.emit(SpeechEvent.Final("긴 요청")); runCurrent()
+        assertTrue(session.state.value is HelpSessionState.ConfirmGoal)
+    }
+
     @Test fun `부분 결과나 반복 Ready는 녹음 제한을 연장하지 않는다`() = runTest {
         val speech = ManualSpeech()
         val session = session(speech)
@@ -152,7 +164,11 @@ class SessionSpeechLifecycleTest {
         assertEquals(FailureReason.ENGINE_TIMEOUT, (session.state.value as HelpSessionState.Failed).reason)
     }
 
-    private fun TestScope.session(speech: SpeechRecognitionEngine, interpreted: MutableList<String> = mutableListOf()) =
+    private fun TestScope.session(
+        speech: SpeechRecognitionEngine,
+        interpreted: MutableList<String> = mutableListOf(),
+        timing: SessionTiming = this@SessionSpeechLifecycleTest.timing,
+    ) =
         HelpSessionController(backgroundScope, speech, object : TripInterpretationEngine {
             override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
                 interpreted += request.userText

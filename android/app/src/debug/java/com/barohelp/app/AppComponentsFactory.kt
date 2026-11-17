@@ -18,6 +18,7 @@ import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.session.SessionTiming
+import com.barohelp.app.speech.WhisperNative
 import com.barohelp.app.speech.WhisperSpeechRecognitionEngine
 import com.barohelp.app.speech.AndroidSpeechOutputEngine
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,9 @@ import java.io.File
 
 /** 개발 빌드는 대체 엔진과 팀 소유 테스트 화면만 도움 대상으로 사용한다. */
 fun createAppComponents(context: Context): AppComponents {
+    // 모델 파일이 있어도 네이티브 라이브러리 없이 빌드했으면(whisperCppDir 미지정) 대체 엔진을 쓴다.
     val whisperModel = File(context.filesDir, "ggml-base.bin")
+    val whisperReady = whisperModel.isFile && WhisperNative.available
     val scenario = MutableStateFlow(DevScenario.SUCCESS)
     val korail = KorailFlowRules(diagnostic = { android.util.Log.d("BaroKorail", it) })
     // 앱 내부 저장소에만 쓴다. 확인: adb exec-out run-as com.barohelp.app ls files/diagnostics
@@ -38,7 +41,7 @@ fun createAppComponents(context: Context): AppComponents {
     // connectedDebugAndroidTest는 앱을 지우며 모델도 지우므로 대체 구성 전용 테스트(HelpFlowTest)는 그대로 돈다.
     val gemmaModel = context.getExternalFilesDir(null)?.let { File(it, MODEL_FILE) }?.takeIf { it.isFile }
     val engineKind = (if (gemmaModel != null) "OCR_AI_TTS_REAL" else "OCR_TTS_REAL") +
-        if (whisperModel.isFile) "_STT_REAL" else ""
+        if (whisperReady) "_STT_REAL" else ""
     // 원문 기록 스위치: 기본 꺼짐, adb 명령(DebugCommandReceiver)으로 켜고 끈다. 재설치(install -r)·재시작 뒤에도 유지된다.
     val rawText = MutableStateFlow(
         context.getSharedPreferences(DebugCommandReceiver.PREFS, Context.MODE_PRIVATE)
@@ -50,7 +53,7 @@ fun createAppComponents(context: Context): AppComponents {
         TracingTripInterpreter(gemma, rawOutput = { gemma.lastRawOutput }, backend = { gemma.backendName })
     }
     return AppComponents(
-        speech = if (whisperModel.isFile) WhisperSpeechRecognitionEngine(whisperModel)
+        speech = if (whisperReady) WhisperSpeechRecognitionEngine(whisperModel)
         else FakeSpeechRecognitionEngine(scenario),
         rules = object : HelpFlowRules {
             override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
@@ -66,7 +69,7 @@ fun createAppComponents(context: Context): AppComponents {
         // OCR(ML Kit)·TTS(기기 기본 TTS)와 요청 해석(Gemma, 모델 있을 때)은 실제, STT는 Whisper 모델이 있으면 실제 음성을 사용한다.
         ocr = MlKitOcrEngine(),
         speechOutput = AndroidSpeechOutputEngine(context),
-        speechRequiresMicrophone = whisperModel.isFile,
+        speechRequiresMicrophone = whisperReady,
         targets = setOf(TEST_TARGET_PACKAGE, KorailFlowRules.PACKAGE),
         diagnosticSink = diagnostics,
         engineKind = engineKind,

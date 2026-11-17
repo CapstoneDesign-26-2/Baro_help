@@ -49,8 +49,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 data class SessionTiming(
     val assistantTimeoutMillis: Long = 8_000,
-    /** 실제 녹음 시작부터의 최대 시간. 준비/추론 시간은 포함하지 않는다. */
-    val speechTimeoutMillis: Long = 30_000,
+    /**
+     * 실제 녹음 시작부터의 최대 시간. 준비/추론 시간은 포함하지 않는다.
+     * 엔진이 녹음 상한(Whisper 30초)에서 스스로 Processing으로 넘어갈 수 있도록 상한보다 여유를 둔다.
+     */
+    val speechTimeoutMillis: Long = 35_000,
     /** 대상 화면이 보이지 않을 때 안내하며 기다리는 시간. 지나면 복구 대기로 바꾸며 실패로 끝내지 않는다. */
     val targetWaitMillis: Long = 60_000,
     val actionDelayMillis: Long = 900,

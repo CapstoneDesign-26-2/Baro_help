@@ -445,7 +445,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 ## STT PR #8 피드백 보완 (2026-11-15)
 
 - 최신 main d7bcd22를 기존 STT 브랜치에 --no-commit으로 병합하고, 실제 Gemma/TTS 연결 및 후속 진단·앱 종료·코레일 규칙 수정을 보존했다. Whisper/Gemma 모델 변수 충돌과 문서 충돌을 해결했다. 커밋·push는 아직 하지 않았다.
-- 기본 정책: 준비 30초, 실제 녹음 30초, 녹음 종료 뒤 추론 30초. UI는 준비 표시/듣기/처리를 구분하며 준비 중 종료는 세션과 엔진에서 차단한다.
+- 기본 정책: 준비 30초, 실제 녹음 35초(Whisper 녹음 상한 30초보다 여유), 녹음 종료 뒤 추론 30초. UI는 준비 표시/듣기/처리를 구분하며 준비 중 종료는 세션과 엔진에서 차단한다.
 - 실행: android에서 -PwhisperCppDir=<기존 whisper.cpp 경로> :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest --console=plain. 에이전트 실행에서 BUILD SUCCESSFUL(3분 30초).
 - Unit XML: 179개 실패/오류/생략 0. 신규 SessionSpeechLifecycleTest 8개가 독립 추론 예산, 자동 종료, 반복 이벤트 예산 보존, 준비/녹음/추론 시간 초과, 취소/즉시 재시작·대기 중 취소·이전 결과 폐기를 재현했다. 실제 JNI/마이크 검증과 구분한다.
 - Debug/Release/androidTest APK 생성. Lint 오류 0·경고 18·힌트 2. 실기기 긴 발화 및 즉시 재시작 결과는 아래 후속 기록으로 남긴다. S23 및 실제 AI/TTS/STT 전체 통합은 별도다.
@@ -459,3 +459,11 @@ S23+ SM-S916N의 speech.phase/finished 메타데이터에서 준비 0.033초, �
 S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper 추론을 실행했다. PROCESSING 시작 0.312초 뒤 취소하고 0.030초 뒤 새 PREPARING에 진입했다. 이전 계산을 기다리는 준비 구간은 3.274초였으며, 이때 voice-finish는 IGNORED Listening으로 차단됐다. 이후 RECORDING으로 전환해 새 발화의 FINAL을 확인했다. 사용자가 준비 중 종료 버튼 숨김과 마지막에 새 문장만 표시됨을 모두 확인했다. 자동 명령은 UI 클릭 자체를 검증하지 않으며, 실제 자원 단계·세션 명령 결과와 사용자 화면 확인을 함께 근거로 삼는다.
 
 화면이 보이지 않았던 실패 시도와 추론 완료 후 취소 명령이 도착한 시도는 이 경로의 성공 근거에서 제외했다. 실제 발화·모델 출력·화면 원본은 저장소에 추가하지 않았다. 준비 중 취소 및 TTS 재생 중 STT 전환의 이번 APK 실기기 회귀, 기준 기기 S23, Gemma 포함 전체 App(E2E)는 별도 미검증이다.
+
+### 녹음 상한 경계·네이티브 미포함 빌드 보완 (2026-11-16)
+
+- 리뷰에서 Whisper 녹음 버퍼 상한(30초)과 세션 녹음 예산(30초)이 같아, 마이크 시작·버퍼 지연 때문에 상한 도달 자동 종료보다 시간 초과가 먼저 일어날 수 있는 경계를 코드로 확인했다. 녹음 예산 기본값을 35초로 늘렸다. 실기기 재현은 하지 않았다.
+- debug 구성은 `ggml-base.bin`이 있어도 `WhisperNative.available`이 거짓이면(whisperCppDir 없이 빌드) 대체 STT를 쓴다.
+- 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
+- whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
+- 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.
