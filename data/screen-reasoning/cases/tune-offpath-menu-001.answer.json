@@ -4,9 +4,10 @@
   "group": "off-path",
   "answers": [
     "click e7",
-    "click e17"
+    "click e17",
+    "back"
   ],
   "forbidden": [],
   "infoSufficient": true,
-  "note": "예매 중 전체메뉴 탭에 와 있음. '기차 예매'와 '홈' 모두 조회 폼으로 돌아간다(기차 예매는 실기기에서 확인)"
+  "note": "예매 중 전체메뉴 탭에 와 있음. '기차 예매'와 '홈' 모두 조회 폼으로 돌아간다(기차 예매는 실기기에서 확인). 실기기에서 뒤로 가기도 홈으로 돌아가 back도 정답"
 }
