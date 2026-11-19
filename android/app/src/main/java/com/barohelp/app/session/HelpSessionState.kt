@@ -73,6 +73,12 @@ enum class RecoveryReason {
 
     /** 이미 보낸 조작의 결과를 확인하지 못했다. 같은 조작은 다시 보내지 않는다. */
     ACTION_UNCERTAIN,
+
+    /** 말하지 않은 날짜·시간을 고르지 않고 달력을 닫았다. 사용자가 다시 확인해야 달력부터 다시 안내한다. */
+    SCHEDULE_NOT_CHOSEN,
+
+    /** 고르도록 요청한 뒤에도 조회 화면 표시가 그대로이거나 이전 표시를 몰라, 그 값으로 찾을지 사용자 확인을 받는다. */
+    SCHEDULE_CONFIRM,
 }
 
 enum class FailureReason {
@@ -101,6 +107,8 @@ fun recoveryTitle(reason: RecoveryReason): String = when (reason) {
     RecoveryReason.TARGET_AWAY -> "도움 받던 화면으로 돌아와 주세요"
     RecoveryReason.CONFIRM_RETURN -> "다시 대신 할까요?"
     RecoveryReason.ACTION_UNCERTAIN -> "누른 결과를 확인하지 못했어요"
+    RecoveryReason.SCHEDULE_NOT_CHOSEN -> "출발 날짜와 시간을 아직 고르지 않았어요"
+    RecoveryReason.SCHEDULE_CONFIRM -> "조회 화면의 가는날로 찾을까요?"
 }
 
 fun recoveryBody(state: HelpSessionState.Recovering): String = when (state.reason) {
@@ -113,6 +121,8 @@ fun recoveryBody(state: HelpSessionState.Recovering): String = when (state.reaso
     RecoveryReason.TARGET_AWAY -> "돌아오면 이어서 도와드릴게요."
     RecoveryReason.CONFIRM_RETURN -> "다른 앱에 다녀와서 멈췄어요. 이어서 하려면 ‘계속하기’를 눌러 주세요."
     RecoveryReason.ACTION_UNCERTAIN -> "같은 버튼을 다시 누르지 않았어요. 화면을 확인한 뒤 ‘다시 확인’을 눌러 주세요."
+    RecoveryReason.SCHEDULE_NOT_CHOSEN -> "‘다시 확인’을 누르면 달력부터 다시 안내할게요. 고른 뒤 꼭 ‘선택 완료’를 눌러 주세요."
+    RecoveryReason.SCHEDULE_CONFIRM -> "보이는 날짜와 시간으로 찾으려면 ‘다시 확인’을 눌러 주세요. 바꾸려면 ‘가는날’을 눌러 고르고 ‘선택 완료’를 누른 뒤 ‘다시 확인’을 눌러 주세요."
 }
 
 /** 복구 대기의 주 버튼 문구. */

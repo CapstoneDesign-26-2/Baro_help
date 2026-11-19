@@ -38,6 +38,14 @@ class KorailFlowRules(
         val scannedCarViews = mutableSetOf<String>()
         var carScrollForward = false
         var seatMapOpened = false
+        /** 말하지 않은 날짜·시간을 달력에서 고르도록 이번 세션에서 요청했다. 그 전의 폼 표시는 사용자의 선택으로 보지 않는다. */
+        var schedulePickAsked = false
+        /** 고르기 위해 달력을 열기 직전 폼의 가는날 표시. 모르면 null이며 그때는 사용자 확인을 받는다. */
+        var scheduleLabelBefore: String? = null
+        /** 바뀌지 않은 표시로 찾을지 사용자에게 물었다. 다시 확인하면 그 표시를 선택으로 받는다. */
+        var scheduleConfirmAsked = false
+        /** 달력을 닫은 직후 바뀌지 않은 표시를 다시 읽은 횟수. 닫히는 중의 이전 표시를 결론으로 쓰지 않는다(F29). */
+        var scheduleSettleReads = 0
 
         fun copy(): Progress = Progress().also { n ->
             n.passengerCountsReady = passengerCountsReady; n.queried = queried; n.optionsReady = optionsReady
@@ -46,7 +54,9 @@ class KorailFlowRules(
             n.chosenSeats.putAll(chosenSeats); n.scannedSeatViews.addAll(scannedSeatViews); n.checkedCars.addAll(checkedCars)
             n.bookingRequested = bookingRequested; n.bookingPrepared = bookingPrepared; n.loginSeen = loginSeen
             n.pendingSeat = pendingSeat; n.scannedCarViews.addAll(scannedCarViews); n.carScrollForward = carScrollForward
-            n.seatMapOpened = seatMapOpened
+            n.seatMapOpened = seatMapOpened; n.schedulePickAsked = schedulePickAsked
+            n.scheduleLabelBefore = scheduleLabelBefore; n.scheduleConfirmAsked = scheduleConfirmAsked
+            n.scheduleSettleReads = scheduleSettleReads
         }
     }
 
@@ -191,6 +201,7 @@ class KorailFlowRules(
                 ExpectedChange("날짜가 보이는 조회 화면") { n -> labels(n).any { it.startsWith("가는날,") } &&
                     labels(n).any { it.startsWith("출발역 ") } },
                 ::recoveryBackTarget)
+        if (TripConditionPolicy.picksScheduleOnScreen(c)) return scheduleOnForm(date)
         if (!dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
         val people = node(o) { it.label().startsWith("인원,") } ?: return missing("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
@@ -223,7 +234,11 @@ class KorailFlowRules(
      */
     private fun date(c: TripConditions, o: ScreenObservation): RuleDecision {
         fun partial(d: RuleDecision) = if (d is RuleDecision.Unsupported) RuleDecision.Unrecognized(d.reason, d.code) else d
-        val parts = c.travelDate!!.split('-').map(String::toInt)
+        if (c.travelDate == null) return pickSchedule(
+            if (c.departureAfter == null) "원하는 날짜와 시간을 골라 주세요" else "원하는 날짜를 골라 주세요",
+            if (c.departureAfter == null) "달력에서 날짜와 시간을 누른 뒤 ‘선택 완료’를 눌러 주세요." else "달력에서 날짜를 누른 뒤 ‘선택 완료’를 눌러 주세요.",
+        )
+        val parts = c.travelDate.split('-').map(String::toInt)
         val month = labels(o).mapNotNull { Regex("^(\\d{4})년 (\\d{1,2})월$").matchEntire(it) }.firstOrNull()
             ?: return RuleDecision.Unrecognized("달력의 연월을 확인할 수 없어요.", "CALENDAR_MONTH_UNKNOWN")
         val showing = month.groupValues[1].toInt() * 12 + month.groupValues[2].toInt()
@@ -232,6 +247,8 @@ class KorailFlowRules(
         val day = node(o) { it.label().startsWith("${parts[1]}월 ${parts[2]}일 (") }
             ?: return RuleDecision.Unrecognized("선택할 수 있는 출발 날짜가 없어요.", "DATE_UNAVAILABLE")
         if (!day.checked) return step(day, "출발 날짜 선택", { n -> node(n) { it.label() == day.label() }?.checked == true })
+        if (c.departureAfter == null) return pickSchedule("원하는 시간을 골라 주세요",
+            "${parts[1]}월 ${parts[2]}일은 맞춰 두었어요. 시간을 누른 뒤 ‘선택 완료’를 눌러 주세요.")
         val hour = TripConditionPolicy.queryTime(c, nowMillis())!!.queryHour
         val time = node(o) { it.label() == "${hour}시" }
         if (time == null) return partial(scroll(o, "시간 목록에서 ${hour}시 찾기", hour >= 12, horizontal = true))
@@ -485,6 +502,55 @@ class KorailFlowRules(
         val moreCars = scroll(o, "다른 일반 좌석 호차 확인", p.carScrollForward, horizontal = true)
         if (moreCars is RuleDecision.Next) return moreCars.copy(step = moreCars.step.copy(acceptUnchangedScroll = true))
         return RuleDecision.Reconfirm(noTrainQuestion())
+    }
+
+    /**
+     * 말하지 않은 날짜·시간은 달력에서 사용자가 직접 고른다. 달력이 닫혀 날짜 항목이 다시 보이면 대기를 끝내고,
+     * 적용 표시는 폼에서 [appliedSchedule]로 읽는다. 앱은 달력의 날짜·시각을 대신 누르지 않는다.
+     */
+    private fun pickSchedule(title: String, body: String): RuleDecision {
+        p.schedulePickAsked = true
+        p.scheduleSettleReads = 0
+        return RuleDecision.UserAction(title, "$body 안내는 B를 누르면 다시 볼 수 있어요.", ExpectedChange("달력을 닫은 조회 화면") { n ->
+            !n.hasText("가는날 선택") && labels(n).any { it.startsWith("가는날,") }
+        })
+    }
+
+    /**
+     * 말하지 않은 날짜·시간이 남은 폼. 달력을 열기 전 표시를 기억하고, 고르도록 요청한 뒤 표시가 바뀌어
+     * 'N시 이후'로 적용됐을 때만 사용자의 선택으로 받는다. 그대로이거나 이전 표시를 모르면 사용자 확인을 받고,
+     * 고르지 않고 닫았으면 앱이 달력을 바로 다시 열지 않고 사용자의 다시 확인을 기다린다.
+     */
+    private fun scheduleOnForm(date: ObservedNode): RuleDecision {
+        val label = date.label()
+        val applied = appliedSchedule(label)
+        if (!p.schedulePickAsked) {
+            p.scheduleLabelBefore = label
+            p.scheduleConfirmAsked = false
+            return step(date, "출발 날짜와 시간 고르기", { it.hasText("가는날 선택") })
+        }
+        val changed = p.scheduleLabelBefore != null && label != p.scheduleLabelBefore
+        if (applied != null && (changed || p.scheduleConfirmAsked)) return RuleDecision.ScheduleChosen(applied.first, applied.second)
+        // 달력이 닫히는 중에는 이전 표시가 잠시 남을 수 있다(F29). 두 번 더 읽은 뒤에도 같으면 사용자에게 묻는다.
+        if (p.scheduleSettleReads < 2) {
+            p.scheduleSettleReads++
+            return RuleDecision.Unrecognized("조회 화면의 날짜 표시를 다시 확인할게요.", "SCHEDULE_SETTLING")
+        }
+        p.scheduleSettleReads = 0
+        if (applied == null) {
+            p.schedulePickAsked = false
+            return RuleDecision.Recover(RecoveryReason.SCHEDULE_NOT_CHOSEN, "SCHEDULE_NOT_CHOSEN")
+        }
+        p.scheduleConfirmAsked = true
+        return RuleDecision.Recover(RecoveryReason.SCHEDULE_CONFIRM, if (p.scheduleLabelBefore == null) "SCHEDULE_BEFORE_UNKNOWN" else "SCHEDULE_UNCHANGED")
+    }
+
+    /** 폼의 '가는날, 2026년 11월 7일 (토) 9시 이후' 표시에서 날짜와 정수 시각을 읽는다. 현재 시각 표시(13:20)는 읽지 않는다. */
+    private fun appliedSchedule(label: String): Pair<String, String>? {
+        val m = Regex("(\\d{4})년 (\\d{1,2})월 (\\d{1,2})일.*?(\\d{1,2})시 이후").find(label) ?: return null
+        val hour = m.groupValues[4].toInt().takeIf { it in 0..23 } ?: return null
+        return "%04d-%02d-%02d".format(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) to
+            "%02d:00".format(hour)
     }
 
     private fun dateMatches(label: String, c: TripConditions): Boolean {

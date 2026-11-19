@@ -17,12 +17,47 @@ class TripConditionPolicyTest {
             complete.copy(departureStation = null) to "departureStation",
             complete.copy(arrivalStation = " ") to "arrivalStation",
             complete.copy(arrivalStation = "서울 ") to "arrivalStation",
-            complete.copy(travelDate = null) to "travelDate",
-            complete.copy(departureAfter = null) to "departureAfter",
             complete.copy(passengers = null) to "passengers",
         )
         for ((conditions, field) in cases) assertEquals(field, question(conditions)?.field)
         assertNull(question(complete.copy(departureAfter = "00:00")))
+    }
+
+    @Test
+    fun `말하지 않은 날짜와 시간은 묻지 않고 코레일톡에서 고르도록 확인에 표시한다`() {
+        for (c in listOf(complete.copy(travelDate = null), complete.copy(departureAfter = null),
+            complete.copy(travelDate = null, departureAfter = null))) {
+            assertNull(question(c))
+            assertTrue(TripConditionPolicy.picksScheduleOnScreen(c))
+            assertNull(TripConditionPolicy.queryTime(c, now))
+        }
+        assertFalse(TripConditionPolicy.picksScheduleOnScreen(complete))
+        fun departure(c: TripConditions) = TripConditionPolicy.plan(c).rows.first { it.label == "출발" }.value
+        assertEquals("코레일톡 달력에서 직접 고르기", departure(complete.copy(travelDate = null, departureAfter = null)))
+        assertEquals("날짜는 코레일톡에서 고르기 · 오전 9시 30분 이후", departure(complete.copy(travelDate = null)))
+        assertEquals("11월 6일 금요일 · 시간은 코레일톡에서 고르기", departure(complete.copy(departureAfter = null)))
+        // 확인용 사본에도 기본 날짜·시간을 넣지 않는다.
+        assertNull(TripConditionPolicy.plan(complete.copy(travelDate = null)).conditions.travelDate)
+        assertNull(TripConditionPolicy.plan(complete.copy(departureAfter = null)).conditions.departureAfter)
+    }
+
+    @Test
+    fun `화면에서 고른 값은 빠진 필드만 채우고 말한 값과 원래 객체는 바꾸지 않는다`() {
+        val noDate = complete.copy(travelDate = null)
+        assertEquals(complete.copy(travelDate = "2026-11-07"),
+            TripConditionPolicy.withChosenSchedule(noDate, "2026-11-07", "14:00", now))
+        assertNull(noDate.travelDate)
+        val noTime = complete.copy(departureAfter = null)
+        assertEquals(complete.copy(departureAfter = "14:00"),
+            TripConditionPolicy.withChosenSchedule(noTime, "2026-11-20", "14:00", now))
+        val neither = complete.copy(travelDate = null, departureAfter = null)
+        assertEquals(complete.copy(travelDate = "2026-11-05", departureAfter = "00:00"),
+            TripConditionPolicy.withChosenSchedule(neither, "2026-11-05", "00:00", now))
+        // 지난 날짜·형식 오류·여전히 빈 값은 받지 않는다.
+        assertNull(TripConditionPolicy.withChosenSchedule(neither, "2026-11-04", "09:00", now))
+        assertNull(TripConditionPolicy.withChosenSchedule(neither, "2026-13-01", "09:00", now))
+        assertNull(TripConditionPolicy.withChosenSchedule(neither, "2026-11-07", "24:00", now))
+        assertNull(TripConditionPolicy.withChosenSchedule(neither, null, "09:00", now))
     }
 
     @Test

@@ -406,7 +406,9 @@ class HelpSessionController(
     }
 
     /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
-    private suspend fun assist(mode: HelpMode, conditions: TripConditions) {
+    private suspend fun assist(mode: HelpMode, confirmed: TripConditions) {
+        /** 확인한 조건. 말하지 않은 날짜·시간은 사용자가 대상 앱에서 고른 뒤에만 채운다. */
+        var conditions = confirmed
         var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE, pinned = targetPackage) ?: return
         // 처음 확인한 대상 앱에 고정한다. 허용된 다른 앱이 보이면 진행 화면이 아니라 이탈로 본다.
         val pinned = observation.packageName
@@ -449,9 +451,11 @@ class HelpSessionController(
         }
 
         while (true) {
-            if (TripConditionPolicy.queryTime(conditions, nowMillis()) == null) {
-                val question = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
-                if (question != null) requestConditions(question)
+            // 고를 날짜·시간이 남아 있으면 조회 시각은 아직 없다. 지난 날짜는 질문으로 다시 받는다.
+            val invalid = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
+            if (invalid != null || (!TripConditionPolicy.picksScheduleOnScreen(conditions) &&
+                    TripConditionPolicy.queryTime(conditions, nowMillis()) == null)) {
+                if (invalid != null) requestConditions(invalid)
                 else fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true, "DATE_PASSED")
                 return
             }
@@ -528,6 +532,23 @@ class HelpSessionController(
                 is RuleDecision.Reconfirm -> {
                     requestConditions(decision.question)
                     return
+                }
+                is RuleDecision.ScheduleChosen -> {
+                    // 채울 필드가 없는데 반복되면 단계 수 없이 같은 화면을 다시 판단하게 되므로 받지 않는다.
+                    val chosen = if (!TripConditionPolicy.picksScheduleOnScreen(conditions)) null
+                        else TripConditionPolicy.withChosenSchedule(conditions, decision.travelDate, decision.departureAfter, nowMillis())
+                    diagnostics.event("schedule.chosen", "accepted" to (chosen != null),
+                        "dateFilled" to (conditions.travelDate == null), "timeFilled" to (conditions.departureAfter == null))
+                    if (chosen == null) {
+                        fail(FailureReason.UNSUPPORTED_REQUEST, "고르신 날짜와 시간을 확인하지 못했어요. 다시 시작해 주세요.", true, "SCHEDULE_INVALID")
+                        return
+                    }
+                    // 승객 직접 입력과 같이 이전 해석 객체를 고치지 않고 고른 필드만 바꾼 사본을 보관한다.
+                    interpretation = interpretation?.let { it.copy(conditions = it.conditions.copy(
+                        travelDate = it.conditions.travelDate ?: chosen.travelDate,
+                        departureAfter = it.conditions.departureAfter ?: chosen.departureAfter)) }
+                    conditions = chosen
+                    confirmedConditions = chosen
                 }
                 is RuleDecision.UserAction -> {
                     if (steps++ >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }

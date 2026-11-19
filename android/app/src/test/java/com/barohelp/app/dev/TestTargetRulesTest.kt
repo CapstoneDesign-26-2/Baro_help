@@ -35,6 +35,17 @@ class TestTargetRulesTest {
         assertTrue(TestTargetRules.nextStep(conditions.copy(cabinClass = CabinClass.SPECIAL), screen(null, null, 1)) is RuleDecision.Unsupported)
     }
 
+    @Test
+    fun `말하지 않은 시간은 누르지 않고 사용자가 테스트 화면에서 고른 값을 넘긴다`() {
+        val open = conditions.copy(departureAfter = null)
+        assertEquals(TargetRef("부산"), (TestTargetRules.nextStep(open, screen(null, null, 1)) as RuleDecision.Next).step.target)
+        val wait = TestTargetRules.nextStep(open, screen("부산", null, 1)) as RuleDecision.UserAction
+        assertFalse(wait.expected.isMetBy(screen("부산", null, 1)))
+        assertTrue(wait.expected.isMetBy(screen("부산", "14:00", 1)))
+        assertEquals(RuleDecision.ScheduleChosen(null, "14:00"), TestTargetRules.nextStep(open, screen("부산", "14:00", 1)))
+        assertTrue(TestTargetRules.nextStep(open.copy(travelDate = null), screen("부산", null, 1)) is RuleDecision.Unsupported)
+    }
+
     private fun step(o: ScreenObservation) = (TestTargetRules.nextStep(conditions, o) as RuleDecision.Next).step
     private fun screen(destination: String?, departure: String?, count: Int, result: Boolean = false) = ScreenObservation(
         1, "test", (listOf(TestTargetLabels.destination(destination), TestTargetLabels.departure(departure),

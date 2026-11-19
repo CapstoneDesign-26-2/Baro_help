@@ -11,10 +11,10 @@ import java.util.TimeZone
 
 /**
  * 개발 흐름용 응답표. 고정 구간·날짜와 명시된 답변만 재현하며 자연어 파서가 아니다.
- * 첫 요청에 [NO_DATE] 표식이 있으면 날짜를 비워 앱의 날짜 질문을 재현한다.
+ * 첫 요청에 [NO_DATE] 표식이 있으면 날짜를 비워 대상 앱 화면에서 고르는 흐름을 재현한다.
  */
 object TestTripReplies {
-    /** 날짜 질문 재현용 표식. adb 입력을 위해 영문 표식도 받는다. */
+    /** 날짜 미정 재현용 표식. adb 입력을 위해 영문 표식도 받는다. */
     val NO_DATE = listOf("날짜 미정", "nodate")
 
     fun next(request: TripInterpretationRequest): TripInterpretation {

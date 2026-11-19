@@ -29,11 +29,11 @@ object TripConditionPolicy {
         if (c.arrivalStation.isNullOrBlank() || c.arrivalStation.trim() == c.departureStation.trim()) {
             return ConditionQuestion("arrivalStation", "어느 역으로 가세요?", note = "출발역과 다른 도착역을 알려 주세요.")
         }
-        val date = parseDate(c.travelDate)
-        if (date == null || c.travelDate!! < format("yyyy-MM-dd", nowMillis)) {
+        // 말하지 않은 날짜·시간(null)은 묻지 않고 코레일톡 달력에서 사용자가 고른다(2026-11-19 사용자 결정).
+        if (c.travelDate != null && (parseDate(c.travelDate) == null || c.travelDate < format("yyyy-MM-dd", nowMillis))) {
             return ConditionQuestion("travelDate", "언제 출발하세요?", note = "오늘 또는 앞으로의 날짜를 알려 주세요.")
         }
-        if (!validTime(c.departureAfter)) return ConditionQuestion(
+        if (c.departureAfter != null && !validTime(c.departureAfter)) return ConditionQuestion(
             "departureAfter", "몇 시 이후에 출발하세요?",
             listOf(QuestionOption("09:00 이후"), QuestionOption("시간은 상관없어요")),
         )
@@ -78,14 +78,20 @@ object TripConditionPolicy {
             c.seatPosition?.let { PlanRow("위치", positionName(it)) },
             c.seatDirection?.let { PlanRow("방향", directionName(it)) },
         )
-        val time = if (effective.departureAfter == "00:00") "시간 무관" else afterText(effective.departureAfter!!)
+        val time = when (effective.departureAfter) {
+            null -> "시간은 코레일톡에서 고르기"
+            "00:00" -> "시간 무관"
+            else -> afterText(effective.departureAfter)
+        }
         val date = parseDate(effective.travelDate)?.let {
             SimpleDateFormat("M월 d일 E요일", Locale.KOREAN).apply { timeZone = korea }.format(it)
-        } ?: effective.travelDate.orEmpty()
+        } ?: effective.travelDate ?: "날짜는 코레일톡에서 고르기"
+        val departure = if (effective.travelDate == null && effective.departureAfter == null) "코레일톡 달력에서 직접 고르기"
+            else "$date · $time"
         return ConfirmedPlan(effective,
             listOfNotNull(
                 PlanRow("구간", "${effective.departureStation} → ${effective.arrivalStation}"),
-                PlanRow("출발", "$date · $time"),
+                PlanRow("출발", departure),
                 effective.passengers?.let { p -> PlanRow("승객", listOfNotNull(
                     p.adult.takeIf { it > 0 }?.let { "어른 ${it}명" },
                     p.senior.takeIf { it > 0 }?.let { "경로 ${it}명" },
@@ -95,6 +101,20 @@ object TripConditionPolicy {
     }
 
     fun passengerQuestion() = ConditionQuestion("passengers", "승객 수를 선택해 주세요")
+
+    /** 말하지 않은 날짜나 시간이 있어 대상 앱 화면에서 사용자가 고를 차례다. */
+    fun picksScheduleOnScreen(c: TripConditions): Boolean = c.travelDate == null || c.departureAfter == null
+
+    /**
+     * 사용자가 대상 앱 화면에서 고른 날짜·시각으로 비어 있는 필드만 채운 사본. 말한 값은 바꾸지 않는다.
+     * 형식이 틀리거나 지난 날짜면 null이다. 원래 조건 객체는 수정하지 않는다.
+     */
+    fun withChosenSchedule(c: TripConditions, travelDate: String?, departureAfter: String?, nowMillis: Long): TripConditions? {
+        val filled = c.copy(travelDate = c.travelDate ?: travelDate, departureAfter = c.departureAfter ?: departureAfter)
+        if (parseDate(filled.travelDate) == null || !validTime(filled.departureAfter) ||
+            filled.travelDate!! < format("yyyy-MM-dd", nowMillis)) return null
+        return filled
+    }
 
     /** 실제 조회 시점에 계산한다. 원래 날짜·시간은 그대로 둔다. */
     fun queryTime(c: TripConditions, nowMillis: Long): QueryTime? {

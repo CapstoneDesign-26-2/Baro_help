@@ -35,7 +35,8 @@ class HelpSessionControllerTest {
     @Test
     fun `질문은 앱이 만들고 추가 답변에는 원래 해석과 필드 경로를 보낸다`() = runTest {
         val interpreter = ScriptedInterpreter { r ->
-            if (r.currentInterpretation == null) TripInterpretation(COMPLETE.copy(departureAfter = null))
+            // 형식이 틀린 시각만 앱이 다시 묻는다. 말하지 않은 시각(null)은 코레일톡에서 고른다.
+            if (r.currentInterpretation == null) TripInterpretation(COMPLETE.copy(departureAfter = "오후"))
             else r.currentInterpretation.copy(conditions = r.currentInterpretation.conditions.copy(departureAfter = "00:00"))
         }
         val session = controller(interpreter)
@@ -50,7 +51,7 @@ class HelpSessionControllerTest {
         runCurrent()
         val request = interpreter.requests.last()
         assertEquals("departureAfter", request.answeringField)
-        assertNull(request.currentInterpretation!!.conditions.departureAfter)
+        assertEquals("오후", request.currentInterpretation!!.conditions.departureAfter)
         assertNull(request.currentInterpretation.conditions.trainType)
         assertEquals("2026-11-05T13:20:00+09:00", request.referenceDateTime)
         val plan = (session.state.value as HelpSessionState.ConfirmPlan).plan
@@ -454,6 +455,68 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `말하지 않은 날짜와 시간은 화면에서 고른 값으로 채워 같은 실행에서 이어가고 해석 사본에도 남긴다`() = runTest {
+        for (mode in HelpMode.entries) {
+            val events = mutableListOf<DiagnosticEvent>()
+            val diagnostics = SessionDiagnostics({ events += it }, monotonicMillis = { testScheduler.currentTime })
+            val original = COMPLETE.copy(travelDate = null, departureAfter = null)
+            val engine = ScriptedInterpreter { r -> r.currentInterpretation ?: TripInterpretation(original) }
+            val screen = FakeScreen(observation("달력"))
+            val seen = mutableListOf<TripConditions>()
+            val question = ConditionQuestion("conditions", "조건을 바꿀까요?")
+            val rules = HelpFlowRules { c, o ->
+                seen += c
+                when {
+                    c.travelDate == null && o.hasText("적용") -> RuleDecision.ScheduleChosen("2026-11-07", "14:00")
+                    c.travelDate == null -> RuleDecision.UserAction("원하는 날짜와 시간을 골라 주세요", "본문", ExpectedChange("적용"))
+                    else -> RuleDecision.Reconfirm(question)
+                }
+            }
+            val session = ready(engine, screen, rules, diagnostics = diagnostics)
+            session.chooseMode(mode); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.WaitingForUser)
+            screen.show(observation("적용")); runCurrent()
+            assertEquals(HelpSessionState.Question(question), session.state.value)
+            assertTrue(screen.commands.isEmpty())
+            assertEquals(COMPLETE.copy(travelDate = "2026-11-07", departureAfter = "14:00"), seen.last().copy(
+                trainType = null, cabinClass = null, seatPosition = null, seatDirection = null))
+            assertNull(original.travelDate)
+            // 다시 묻는 답변에도 고른 날짜·시간을 이전 해석으로 넘긴다.
+            session.submitText("조건 유지"); runCurrent()
+            assertEquals("2026-11-07", engine.requests.last().currentInterpretation!!.conditions.travelDate)
+            assertEquals("14:00", engine.requests.last().currentInterpretation!!.conditions.departureAfter)
+            val chosen = events.single { it.name == "schedule.chosen" }.fields
+            assertEquals(true, chosen["accepted"]); assertEquals(true, chosen["dateFilled"]); assertEquals(true, chosen["timeFilled"])
+            assertTrue(chosen.values.none { it.toString().contains("2026") || it.toString().contains("14:00") })
+            session.stop()
+        }
+    }
+
+    @Test
+    fun `화면에서 읽은 날짜가 지났거나 형식이 틀리면 조회하지 않고 멈춘다`() = runTest {
+        val screen = FakeScreen(observation("적용"))
+        val rules = HelpFlowRules { c, _ ->
+            if (c.departureAfter == null) RuleDecision.ScheduleChosen(null, "25:00") else RuleDecision.Finished("끝")
+        }
+        val session = ready(ScriptedInterpreter { TripInterpretation(COMPLETE.copy(departureAfter = null)) }, screen, rules)
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        val failed = session.state.value as HelpSessionState.Failed
+        assertEquals(FailureReason.UNSUPPORTED_REQUEST, failed.reason)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test
+    fun `채울 날짜와 시간이 없는데 고른 값이 오면 같은 화면을 반복 판단하지 않고 멈춘다`() = runTest {
+        val screen = FakeScreen(observation("적용"))
+        var evaluations = 0
+        val rules = HelpFlowRules { _, _ -> evaluations++; RuleDecision.ScheduleChosen("2026-11-07", "14:00") }
+        val session = ready(screen = screen, rules = rules)
+        session.chooseMode(HelpMode.AUTOMATE); runCurrent()
+        assertEquals(FailureReason.UNSUPPORTED_REQUEST, (session.state.value as HelpSessionState.Failed).reason)
+        assertEquals(1, evaluations)
+    }
+
+    @Test
     fun `안내 대상이 남아 있어도 다른 화면 변화가 생기면 규칙으로 다시 대조한다`() = runTest {
         val screen = FakeScreen(observation("부산"))
         val rules = HelpFlowRules { _, o -> RuleDecision.Next(if (o.hasText("대전")) STEP.copy(target = TargetRef("대전")) else STEP) }
@@ -718,7 +781,8 @@ class HelpSessionControllerTest {
         val session = controller(interpreter = interpreter, diagnostics = diagnostics)
         session.begin(); session.submitText("서울에서 부산으로 가는 12시 열차"); runCurrent()
         session.confirmGoal(true)
-        assertEquals("departureAfter", (session.state.value as HelpSessionState.Question).question.field)
+        // 시간 누락은 질문하지 않고 최종 확인에 '코레일톡에서 고르기'로 보인다.
+        assertTrue(session.state.value is HelpSessionState.ConfirmPlan)
 
         fun raw(name: String) = events.filter { it.name == "raw.$name" }
         assertEquals("서울에서 부산으로 가는 12시 열차", raw("interpret.input").single().fields["text"])
@@ -726,11 +790,11 @@ class HelpSessionControllerTest {
         assertEquals("null", result["departureAfter"])
         assertEquals("2026-11-06", result["travelDate"])
         assertEquals("11월 6일, 서울에서 부산까지 열차를 찾고 싶으신 거죠?", raw("display").first { it.fields["state"] == "ConfirmGoal" }.fields["text"])
-        assertTrue((raw("display").last().fields["text"] as String).startsWith("몇 시 이후에 출발하세요?"))
+        assertTrue((raw("display").last().fields["text"] as String).contains("시간은 코레일톡에서 고르기"))
         val finished = events.single { it.name == "interpret.finished" }.fields
         assertEquals(false, finished["departureAfterSet"])
         assertEquals(true, finished["travelDateSet"])
-        assertEquals("departureAfter", events.last { it.name == "state" }.fields["field"])
+        assertEquals("ConfirmPlan", events.last { it.name == "state" }.fields["state"])
         session.stop()
     }
 
