@@ -61,9 +61,18 @@ class ScreenReasoningPromptTest {
 
     @Test
     fun systemInstruction_listsEveryCommand() {
-        // docs/plan/screen-reasoning-io.md 3절의 명령 9종
-        listOf("click <id>", "type <id> departureStation", "type <id> arrivalStation", "scroll <id> up|down|left|right",
+        // docs/plan/screen-reasoning-io.md 3절의 명령 9종. sr-v2는 명령 뒤에 설명이 붙는다.
+        val commands = listOf("click <id>", "type <id> departureStation", "type <id> arrivalStation", "scroll <id> up|down|left|right",
             "back", "wait", "reread", "ask-user", "handoff", "done")
-            .forEach { assertTrue(it, ScreenReasoningPrompt.systemInstruction.lines().contains(it)) }
+        val v1 = ScreenReasoningPrompt.systemInstruction("sr-v1").lines()
+        commands.forEach { assertTrue(it, v1.contains(it)) }
+        val v2 = ScreenReasoningPrompt.systemInstruction("sr-v2")
+        commands.forEach { assertTrue(it, v2.contains(it)) }
+    }
+
+    @Test
+    fun v2_endsWithAnswerCue_v1_doesNot() {
+        assertTrue(ScreenReasoningPrompt.userMessage(case, "A", "sr-v2").endsWith("\n답:"))
+        assertFalse(ScreenReasoningPrompt.userMessage(case, "A", "sr-v1").contains("답:"))
     }
 }

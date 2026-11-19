@@ -13,6 +13,10 @@ test('parseArgs: 필수 인자와 값 검사', () => {
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--run-id', 'a b']), /run-id/);
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--backend', 'npu']), /backend/);
   assert.throws(() => parseArgs(['--cases']), /인자 오류/);
+  assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--prompt', 'v2']), /prompt/);
+  assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--max-tokens', '0']), /max-tokens/);
+  assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--thinking', '-1']), /thinking/);
+  assert.equal(parseArgs(['--cases', 'c', '--out', 'o', '--thinking', '0']).thinking, '0');
 });
 
 test('defaultRunId: 형식 문서 예시처럼 ai-날짜', () => {
@@ -24,6 +28,8 @@ test('instrumentCommand: 값 있는 인자만, 작은따옴표로 감쌈', () =>
   assert.equal(cmd, `am instrument -w -e class ${TEST_CLASS} -e cases '/d/run/r1/cases' -e out '/d/run/r1/out' -e runId 'r1' ` +
     `-e repeats '3' -e backend 'gpu' -e commit 'abc-dirty' -e runtime '0.16.1' ${RUNNER}`);
   assert.ok(!instrumentCommand({ deviceDir: '/d', runId: "x'y" }).includes("x'y"));
+  const exp = instrumentCommand({ deviceDir: '/d', runId: 'r', backend: 'cpu', prompt: 'sr-v2', maxTokens: '4096', thinking: '512', warmTimeoutMs: '300000' });
+  assert.ok(exp.includes(`-e backend 'cpu' -e prompt 'sr-v2' -e maxTokens '4096' -e thinking '512' -e warmTimeoutMs '300000' ${RUNNER}`));
 });
 
 test('instrumentPassed: 성공·실패 출력 구분', () => {

@@ -20,6 +20,7 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -50,7 +51,7 @@ import kotlin.coroutines.resumeWithException
  * 보통은 PC에서 `node tools/screen-reasoning/run-ai.mjs`로 부른다. 직접 부를 때:
  * adb shell am instrument -w -e class com.barohelp.app.ai.ScreenReasoningDeviceTest \
  *   -e cases <기기 사례 폴더> -e out <기기 결과 폴더> [-e runId <id>] [-e repeats 3] [-e inputs A,B] \
- *   [-e backend gpu|cpu] [-e commit <SHA>] [-e runtime <버전>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+ *   [-e backend gpu|cpu] [-e maxTokens 2048] [-e prompt sr-v1] [-e thinking <생각 토큰 예산>]  *   [-e warmTimeoutMs 60000] [-e coldTimeoutMs 120000] [-e commit <SHA>] [-e runtime <버전>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  *
  * - 순서: 반복 1회차에 모든 사례(파일 이름순)·입력(A, B)을 돌고 다음 회차로 넘어간다.
  * - 입력 B는 `history`가 있는 사례만 돌린다(없으면 A와 같은 입력이다).
@@ -81,6 +82,11 @@ class ScreenReasoningDeviceTest {
         val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS
         val warmTimeoutMs = args.getString("warmTimeoutMs")?.toLong() ?: 60_000L
         val coldTimeoutMs = args.getString("coldTimeoutMs")?.toLong() ?: 120_000L
+        val promptVersion = args.getString("prompt") ?: ScreenReasoningPrompt.VERSION
+        val system = ScreenReasoningPrompt.systemInstruction(promptVersion)
+        // 0이면 생각하기를 끈다. 켜면 생각 토큰도 출력 길이와 엔진 한도(maxTokens) 안에 들어가야 한다.
+        val thinkingBudget = args.getString("thinking")?.toInt() ?: 0
+        val maxOutputTokens = MAX_OUTPUT_TOKENS + thinkingBudget
         assertTrue("inputs는 A·B 중에서 고른다: $inputs", inputs.isNotEmpty() && inputs.all { it == "A" || it == "B" })
 
         val caseFiles = casesDir.listFiles { f -> f.name.endsWith(".input.json") }?.sortedBy { it.name }.orEmpty()
@@ -109,11 +115,12 @@ class ScreenReasoningDeviceTest {
             .put("modelSha256", sha256(model))
             .put("runtime", args.getString("runtime")?.let { "LiteRT-LM $it" } ?: "미기록")
             .put("backendRequested", backendName)
-            .put("promptVersion", ScreenReasoningPrompt.VERSION)
+            .put("promptVersion", promptVersion)
             .put("generation", JSONObject()
                 .put("sampler", "topK=1, topP=1.0, temperature=0.0, seed=0")
                 .put("maxTokens", maxTokens)
-                .put("maxOutputTokens", MAX_OUTPUT_TOKENS)
+                .put("maxOutputTokens", maxOutputTokens)
+                .put("thinkingBudget", thinkingBudget)
                 .put("warmUp", false)
                 .put("benchmarkFlag", true))
             .put("timeoutsMs", JSONObject().put("warm", warmTimeoutMs).put("cold", coldTimeoutMs))
@@ -134,13 +141,15 @@ class ScreenReasoningDeviceTest {
         var failures = 0
         val inputTokens = JSONObject()
         resultFile.bufferedWriter().use { out ->
-            fun write(a: Attempt, raw: String?, error: String?, ms: Long, cold: Boolean, tokens: Int?) {
+            fun write(a: Attempt, raw: String?, error: String?, ms: Long, cold: Boolean, tokens: Int?, thought: Map<String, String> = emptyMap()) {
                 val line = JSONObject()
                     .put("runId", runId).put("caseId", a.caseId).put("input", a.input).put("repeat", a.repeat)
                     .put("device", Build.MODEL)
                 if (raw != null) line.put("raw", raw) else line.put("error", error)
                 line.put("modelMs", ms).put("cold", cold)
                 if (tokens != null) line.put("inputTokens", tokens)
+                // 생각 내용은 최종 출력(raw)이 아니다. 분석용으로 채널 이름별로 따로 남긴다.
+                if (thought.isNotEmpty()) line.put("thought", JSONObject(thought))
                 out.write(line.toString())
                 out.newLine()
                 out.flush()
@@ -151,19 +160,19 @@ class ScreenReasoningDeviceTest {
 
             for ((index, a) in attempts.withIndex()) {
                 val cold = index == 0
-                val message = ScreenReasoningPrompt.userMessage(a.case, a.input)
+                val message = ScreenReasoningPrompt.userMessage(a.case, a.input, promptVersion)
                 val startedAt = SystemClock.elapsedRealtime()
                 val limit = if (cold) coldTimeoutMs else warmTimeoutMs
                 try {
-                    val (raw, tokens) = withTimeout(limit) {
+                    val result = withTimeout(limit) {
                         val loaded = engine ?: load(model, context.cacheDir.path, backendName, maxTokens).also {
                             engine = it
                             info.put("backend", backendName).put("loadMs", SystemClock.elapsedRealtime() - startedAt)
                         }
-                        generate(loaded, message)
+                        generate(loaded, system, message, maxOutputTokens, thinkingBudget)
                     }
-                    write(a, raw, null, SystemClock.elapsedRealtime() - startedAt, cold, tokens)
-                    inputTokens.put("${a.caseId}:${a.input}", tokens)
+                    write(a, result.raw, null, SystemClock.elapsedRealtime() - startedAt, cold, result.inputTokens, result.thought)
+                    inputTokens.put("${a.caseId}:${a.input}", result.inputTokens)
                 } catch (e: TimeoutCancellationException) {
                     write(a, null, "TIMEOUT", SystemClock.elapsedRealtime() - startedAt, cold, null)
                 } catch (e: Exception) {
@@ -214,16 +223,19 @@ class ScreenReasoningDeviceTest {
         return engine
     }
 
-    /** 출력 원문과 엔진이 센 입력 토큰 수(시스템 프롬프트·대화 템플릿 포함)를 돌려준다. */
+    /** 최종 출력 원문, 엔진이 센 입력 토큰 수(시스템 프롬프트·대화 템플릿 포함), 채널별 생각 내용. */
+    private class Generated(val raw: String, val inputTokens: Int, val thought: Map<String, String>)
+
     @OptIn(ExperimentalApi::class)
-    private suspend fun generate(engine: Engine, userMessage: String): Pair<String, Int> {
+    private suspend fun generate(engine: Engine, system: String, userMessage: String, maxOutput: Int, thinkingBudget: Int): Generated {
         val conversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(ScreenReasoningPrompt.systemInstruction),
+                systemInstruction = Contents.of(system),
                 samplerConfig = SamplerConfig(1, 1.0, 0.0, 0),
             ),
         )
         try {
+            val channels = linkedMapOf<String, StringBuilder>()
             val output = suspendCancellableCoroutine { continuation ->
                 val text = StringBuilder()
                 continuation.invokeOnCancellation { runCatching { conversation.cancelProcess() } }
@@ -232,6 +244,7 @@ class ScreenReasoningDeviceTest {
                     object : MessageCallback {
                         override fun onMessage(message: Message) {
                             text.append(message.toString())
+                            message.channels.forEach { (name, part) -> channels.getOrPut(name) { StringBuilder() }.append(part) }
                         }
 
                         override fun onDone() {
@@ -242,10 +255,11 @@ class ScreenReasoningDeviceTest {
                             if (continuation.isActive) continuation.resumeWithException(throwable)
                         }
                     },
-                    emptyMap(), null, null, null, MAX_OUTPUT_TOKENS, null, null,
+                    emptyMap(), null, null, null, maxOutput,
+                    if (thinkingBudget > 0) ThinkingConfig(true, thinkingBudget) else null, null,
                 )
             }
-            return output to conversation.getBenchmarkInfo().lastPrefillTokenCount
+            return Generated(output, conversation.getBenchmarkInfo().lastPrefillTokenCount, channels.mapValues { it.value.toString() })
         } finally {
             // 시간 초과로 취소된 뒤에도 대화를 닫는다.
             withContext(NonCancellable + Dispatchers.IO) { runCatching { conversation.close() } }

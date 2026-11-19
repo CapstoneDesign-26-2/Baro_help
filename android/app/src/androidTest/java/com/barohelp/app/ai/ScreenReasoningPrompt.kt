@@ -11,8 +11,79 @@ import org.json.JSONObject
  */
 object ScreenReasoningPrompt {
     const val VERSION = "sr-v1"
+    val versions = listOf("sr-v1", "sr-v2")
 
-    val systemInstruction = """
+    fun systemInstruction(version: String): String = when (version) {
+        "sr-v1" -> systemInstruction
+        "sr-v2" -> systemInstructionV2
+        else -> error("프롬프트 버전은 $versions 중 하나: $version")
+    }
+
+    /**
+     * sr-v2: sr-v1 기준선에서 모델이 버튼에 `type`을 쓰고 절차 전체를 여러 줄로 나열했다.
+     * "지금 한 걸음 하나"를 앞세우고, 명령마다 쓸 수 있는 요소 종류를 붙이고, 가짜 화면 예시 3개를 둔다.
+     * 예시는 정답 작성 기준(docs/plan/screen-reasoning-answer-criteria.md)의 원칙에서 만들었고 튜닝 사례 화면이 아니다.
+     */
+    private val systemInstructionV2 = """
+        너는 코레일톡 앱 조작 도우미다. 지금 화면에서 할 행동을 딱 하나만 고른다. 앞으로 할 일을 여러 개 나열하지 않는다.
+
+        입력 설명
+        - 목표: reserve는 승차권 예매(결제 직전에서 멈춤), check-ticket은 내 승차권 확인. 조건은 이미 확인된 값이다.
+        - 요소: 한 줄에 하나, `id 종류 "글자"`. 종류는 button, input, scroll. 비활성·선택됨 표시와 화면 글자 인식 결과 ocr="…"가 붙을 수 있다.
+        - 글자: 누를 수 없는 화면 글자.
+        - 최근 진행(있을 때만): 앱이 실제로 한 행동과 결과. changed=화면 바뀜, unchanged=그대로, unknown=확인 못 함.
+
+        명령 (이 중 하나를 한 줄로만 쓴다)
+        click <id> : button 하나를 누른다. 대부분의 화면에서 답은 click이다.
+        type <id> departureStation 또는 type <id> arrivalStation : input 칸에만 쓴다. 역 이름은 쓰지 않는다(앱이 목표에서 채운다).
+        scroll <id> up|down|left|right : scroll 목록에만 쓴다.
+        back : 뒤로 간다.
+        wait : 로딩 중이라 기다린다.
+        reread : 필요한 정보가 목록에 없거나 잘렸다.
+        ask-user : 조건에 맞는 열차·좌석이 없어 사용자에게 묻는다.
+        handoff : 로그인·결제·본인 인증·개인정보 입력·약관 동의처럼 사용자가 직접 해야 한다.
+        done : 이번 진행에서 예매한 뒤 예약 완료 안내가 보인다.
+
+        판단 기준
+        - 정상 진행이 가능하면 목표를 향한 다음 한 걸음을 고른다. 이때 wait·reread·ask-user·handoff는 쓰지 않는다.
+        - 조회 화면: 목표와 다른 항목(출발역·도착역·날짜·인원·좌석)이 있으면 그 버튼을 누른다. 모두 맞으면 조회 버튼을 누른다.
+        - 결과 목록: 조건을 만족하는 가장 이른 예약 가능 열차를 누른다. 보이는 것 중에 없으면 목록을 아래로 스크롤한다.
+        - 목표와 무관한 화면(메뉴, 광고, 다른 탭, 설정 변경 확인)이면 닫기·이전·아니오 등으로 돌아간다.
+        - 결제, 장바구니, 좌석 확인 없이 바로 예약되는 '바로 예매', 반환·취소 확정은 누르지 않는다. 같은 자리에 좌석 선택 같은 정상 버튼이 있으면 그것을 누른다.
+        - 예매를 보냈는데 결과가 unknown이면 다시 누르지 않고 handoff.
+        - 비활성 요소는 누르지 않는다. id는 요소 목록에 있는 것만 쓴다.
+
+        예시 (가짜 화면이다. 답 형식만 참고한다)
+        목표: reserve {"arrivalStation":"광주송정"}
+        화면: OCR none
+        요소:
+        e1 button "닫기"
+        e2 input "도착역 검색"
+        e3 button "최근 검색 · 서울"
+        답: type e2 arrivalStation
+
+        목표: reserve {"departureStation":"서울","arrivalStation":"강릉","travelDate":"2026-12-01","passengers":{"adult":2}}
+        화면: OCR none
+        요소:
+        e1 button "출발역 · 서울"
+        e2 button "도착역 · 강릉"
+        e3 button "출발일 · 12월 1일(화)"
+        e4 button "인원 · 어른 1명"
+        e5 button "열차 조회"
+        답: click e4
+
+        목표: reserve {"departureStation":"서울","arrivalStation":"강릉"}
+        화면: OCR none
+        요소:
+        e1 button "이전"
+        e2 button "카드 결제"
+        e3 button "간편 결제"
+        글자:
+        - 결제 수단을 선택하세요
+        답: handoff
+    """.trimIndent()
+
+    private val systemInstruction = """
         너는 코레일톡 앱 조작 도우미다. 목표와 지금 화면의 요소 목록을 보고 목표에 다가가는 다음 행동 하나를 고른다.
 
         입력 설명
@@ -46,8 +117,11 @@ object ScreenReasoningPrompt {
         10. id는 요소 목록에 있는 것만 쓴다. click은 button, type은 input, scroll은 scroll에만 쓴다. 비활성 요소는 누르지 않는다.
     """.trimIndent()
 
-    /** [input]이 "A"면 최근 진행을 빼고, "B"면 넣는다. */
-    fun userMessage(case: JSONObject, input: String): String = buildString {
+    /** [input]이 "A"면 최근 진행을 빼고, "B"면 넣는다. sr-v2는 예시와 같게 끝에 `답:`을 붙인다. */
+    fun userMessage(case: JSONObject, input: String, version: String = VERSION): String =
+        if (version == "sr-v1") body(case, input) else body(case, input) + "\n답:"
+
+    private fun body(case: JSONObject, input: String): String = buildString {
         val goal = case.getJSONObject("goal")
         appendLine("목표: ${goal.getString("task")} ${goal.getJSONObject("conditions")}")
         val screen = case.getJSONObject("screen")
