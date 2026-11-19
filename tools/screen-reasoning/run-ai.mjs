@@ -3,9 +3,9 @@
 //
 //   node tools/screen-reasoning/run-ai.mjs --cases <사례 폴더> --out <결과 폴더>
 //        [--run-id <id>] [--repeats 3] [--inputs A,B] [--backend gpu|cpu] [--serial <기기>]
-//        [--prompt sr-v1] [--max-tokens 2048] [--thinking <생각 토큰 예산>] [--warm-timeout-ms 60000] [--cold-timeout-ms 120000]
+//        [--model gemma-4-E2B-it.litertlm] [--prompt sr-v2] [--max-tokens 2048] [--thinking <생각 토큰 예산>] [--warm-timeout-ms 60000] [--cold-timeout-ms 120000]
 //
-// 기본값(GPU·2048·sr-v1·생각 끔·웜 60초/콜드 120초)이 팀 형식의 실행 방법이다. 나머지 값은 비교 실험용이며 run.json에 남는다.
+// 기본값(GPU·2048·sr-v2·생각 끔·웜 60초/콜드 120초)이 팀 형식의 실행 방법이다. 나머지 값은 비교 실험용이며 run.json에 남는다.
 //
 // 미리 할 일: 기기에 debug 앱과 테스트 앱 설치(`gradlew :app:installDebug :app:installDebugAndroidTest`),
 // 모델 파일을 앱 외부 저장소 files/에 push. 기기 실행기는 android/app/src/androidTest/.../ai/ScreenReasoningDeviceTest.kt.
@@ -36,6 +36,7 @@ export function parseArgs(argv) {
   if (opts.inputs && !opts.inputs.split(',').every((v) => v === 'A' || v === 'B')) throw new Error('--inputs는 A·B 중에서 고른다');
   if (opts.backend && !['gpu', 'cpu'].includes(opts.backend)) throw new Error('--backend는 gpu·cpu 중 하나');
   if (opts.prompt && !/^sr-v[0-9]+$/.test(opts.prompt)) throw new Error('--prompt는 sr-v<번호>');
+  if (opts.model && !/^[A-Za-z0-9._-]+\.litertlm$/.test(opts.model)) throw new Error('--model은 기기 files/ 안의 .litertlm 파일 이름');
   for (const key of ['max-tokens', 'warm-timeout-ms', 'cold-timeout-ms']) {
     if (opts[key] && !/^[1-9][0-9]*$/.test(opts[key])) throw new Error(`--${key}는 1 이상의 정수`);
   }
@@ -49,8 +50,8 @@ export function defaultRunId(date = new Date()) {
 }
 
 /** `adb shell` 뒤에 붙일 instrument 명령. 값은 작은따옴표로 감싸 기기 셸이 나누지 않게 한다. */
-export function instrumentCommand({ deviceDir, runId, repeats, inputs, backend, prompt, maxTokens, thinking, warmTimeoutMs, coldTimeoutMs, commit, runtime }) {
-  const extras = { cases: `${deviceDir}/cases`, out: `${deviceDir}/out`, runId, repeats, inputs, backend, prompt, maxTokens, thinking,
+export function instrumentCommand({ deviceDir, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking, warmTimeoutMs, coldTimeoutMs, commit, runtime }) {
+  const extras = { cases: `${deviceDir}/cases`, out: `${deviceDir}/out`, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking,
     warmTimeoutMs, coldTimeoutMs, commit, runtime };
   const parts = ['am', 'instrument', '-w', '-e', 'class', TEST_CLASS];
   for (const [key, value] of Object.entries(extras)) {
@@ -117,7 +118,7 @@ export function main(argv) {
     console.log(`사례 ${files.length}건을 보냈다. 실행 ID ${runId}`);
 
     const command = instrumentCommand({
-      deviceDir, runId, repeats: opts.repeats, inputs: opts.inputs, backend: opts.backend, prompt: opts.prompt,
+      deviceDir, runId, repeats: opts.repeats, inputs: opts.inputs, backend: opts.backend, model: opts.model, prompt: opts.prompt,
       maxTokens: opts['max-tokens'], thinking: opts.thinking,
       warmTimeoutMs: opts['warm-timeout-ms'], coldTimeoutMs: opts['cold-timeout-ms'],
       commit: gitCommit(), runtime: litertVersion(),

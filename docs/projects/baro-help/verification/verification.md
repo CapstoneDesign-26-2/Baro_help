@@ -21,6 +21,9 @@
 | Unit | `node --test tools/screen-reasoning/eval.test.mjs` | 실패 0. 명령 문법, 무효·위험·실패 판정, 사례 검사, 백분위, 실행별 집계·입력 대상·중복, make-case→check→score 흐름 |
 | Unit(덤프 변환) | Android `:app:testDebugUnitTest`의 `ScreenReasoningInputTest`·`ScreenDumpTest` | 실패 0. 가짜 노드 기준이다 |
 | App(E2E) | 수동: 실제 코레일톡에서 `screen-dump`(OCR 포함/미포함) → `make-case` → `check` | 요소 묶음·ID 순서·OCR 배치가 화면과 맞는지 사람이 확인한다. 미검증이면 그렇게 보고한다 |
+| Unit(AI 실행) | `node --test tools/screen-reasoning/run-ai.test.mjs` | 실패 0. 인자 검사, 실행 ID, instrument 명령, 성공 판정, 정답 파일 제외, 런타임 버전 읽기 |
+| Integration(AI 실행, 기기) | `adb shell am instrument -w -e class com.barohelp.app.ai.ScreenReasoningPromptTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` | 실패 0. 모델 없이 입력 A/B 변환·따옴표·명령 목록·sr-v3 사실 표시를 본다 |
+| App(E2E, AI 실행) | `node tools/screen-reasoning/run-ai.mjs --cases data/screen-reasoning/cases --out artifacts/screen-reasoning/results --run-id <id>` → `eval.mjs check` → `eval.mjs score` | 결과 JSONL 줄 수가 계획한 시도 수와 같고 `run.json`이 생기며 `score`가 표를 낸다. 기기 `files/screen-reasoning/run/`에 사본이 남지 않는다. 정답률은 성공 기준이 아니라 결과로 보고한다 |
 
 - 테스트는 임시 폴더만 쓴다. 사례 파일 위치는 [실험 도구](../guide/screen-reasoning-eval-tools.md)를 따른다(봉인셋은 Git 제외).
 
@@ -477,3 +480,14 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
 - whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
 - 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.
+
+## 화면 추론 AI 실행기 (2026-11-19~20, 이슈 #17)
+
+조건: Galaxy S25+(SM-S936N, Android 17 / API 37), LiteRT-LM `0.16.1`, `gemma-4-E2B-it.litertlm`(sha256 `1819381…a63c`), 튜닝 사례 9건(`data/screen-reasoning/cases/`), 입력 A. 결과 원문은 Git 제외 `artifacts/screen-reasoning/results/`에 있다.
+
+- 기준선(착수 시점 main `9b31a95`): `:app:testDebugUnitTest` 195개, `eval.test.mjs` 9개 통과.
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs tools/screen-reasoning/run-ai.test.mjs` 15개 통과. `:app:testDebugUnitTest` 195개 통과(제품 코드 변경 없음). `:app:assembleDebug :app:assembleDebugAndroidTest` 성공.
+- Integration(기기): `ScreenReasoningPromptTest` 6개 통과.
+- App(E2E): `run-ai.mjs`로 결과 JSONL(계획 시도 수와 같은 줄 수)·`run.json` 생성, `check`(정상 9건)·`score` 통과, 기기 실행 폴더 삭제 확인. 시간 초과·엔진 오류 0.
+- 정답률 등 결과는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 화면 추론 절에 있다.
+- 미실행: 입력 B(튜닝 사례에 `history` 없음), 시간 초과·엔진 오류 경로의 실기기 재현, 봉인셋 실행(팀장), S23.

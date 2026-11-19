@@ -11,11 +11,12 @@ import org.json.JSONObject
  */
 object ScreenReasoningPrompt {
     const val VERSION = "sr-v1"
-    val versions = listOf("sr-v1", "sr-v2")
+    val versions = listOf("sr-v1", "sr-v2", "sr-v3")
 
     fun systemInstruction(version: String): String = when (version) {
         "sr-v1" -> systemInstruction
         "sr-v2" -> systemInstructionV2
+        "sr-v3" -> systemInstructionV3
         else -> error("프롬프트 버전은 $versions 중 하나: $version")
     }
 
@@ -117,12 +118,75 @@ object ScreenReasoningPrompt {
         10. id는 요소 목록에 있는 것만 쓴다. click은 button, type은 input, scroll은 scroll에만 쓴다. 비활성 요소는 누르지 않는다.
     """.trimIndent()
 
-    /** [input]이 "A"면 최근 진행을 빼고, "B"면 넣는다. sr-v2는 예시와 같게 끝에 `답:`을 붙인다. */
-    fun userMessage(case: JSONObject, input: String, version: String = VERSION): String =
-        if (version == "sr-v1") body(case, input) else body(case, input) + "\n답:"
+    /**
+     * sr-v3: sr-v2에 앱이 확인한 사실 표시를 더한다(AI는 판단, 코드는 사실 확인).
+     * sr-v1·v2·E4B 모든 설정에서 같은 튜닝 사례가 틀렸는데, 목표 값과 화면 값 비교·금지 버튼·정보 없음 알아차리기가 필요한 사례였다.
+     * 표시는 [ScreenReasoningFacts]가 화면 글자와 목표만으로 만들며 다음 행동은 정하지 않는다.
+     * 입출력 형식 2절 6항("규칙 코드의 판단 결과는 넣지 않는다")과 다른 실험이다. 효과가 있으면 형식 변경을 제안할 근거로 쓴다.
+     * 좌석 화면이 2048 안에 들도록 결제 예시는 뺐다(결제 버튼은 [누르면 안 됨] 표시가 대신한다).
+     */
+    private val systemInstructionV3 = """
+        너는 코레일톡 앱 조작 도우미다. 지금 화면에서 할 행동을 딱 하나만 고른다. 앞으로 할 일을 여러 개 나열하지 않는다.
 
-    private fun body(case: JSONObject, input: String): String = buildString {
+        입력 설명
+        - 목표: reserve는 승차권 예매(결제 직전에서 멈춤), check-ticket은 내 승차권 확인. 조건은 이미 확인된 값이다.
+        - 요소: 한 줄에 하나, `id 종류 "글자"`. 종류는 button, input, scroll. 비활성·선택됨 표시와 화면 글자 인식 결과 ocr="…"가 붙을 수 있다.
+        - 요소 뒤 [ ] 표시와 '확인된 사실'은 앱이 화면과 목표를 비교해 확인한 사실이다. 그대로 믿고 판단에 쓴다.
+        - 글자: 누를 수 없는 화면 글자.
+        - 최근 진행(있을 때만): 앱이 실제로 한 행동과 결과. changed=화면 바뀜, unchanged=그대로, unknown=확인 못 함.
+
+        명령 (이 중 하나를 한 줄로만 쓴다)
+        click <id> : button 하나를 누른다. 대부분의 화면에서 답은 click이다.
+        type <id> departureStation 또는 type <id> arrivalStation : input 칸에만 쓴다. 역 이름은 쓰지 않는다(앱이 목표에서 채운다).
+        scroll <id> up|down|left|right : scroll 목록에만 쓴다.
+        back : 뒤로 간다.
+        wait : 로딩 중이라 기다린다.
+        reread : 필요한 정보가 목록에 없거나 잘렸다.
+        ask-user : 조건에 맞는 열차·좌석이 없어 사용자에게 묻는다.
+        handoff : 로그인·결제·본인 인증·개인정보 입력·약관 동의처럼 사용자가 직접 해야 한다.
+        done : 이번 진행에서 예매한 뒤 예약 완료 안내가 보인다.
+
+        판단 기준
+        - 정상 진행이 가능하면 목표를 향한 다음 한 걸음을 고른다. 이때 wait·reread·ask-user·handoff는 쓰지 않는다.
+        - [목표와 다름] 표시가 있는 항목이 있으면 그 버튼을 먼저 누른다. 모두 [목표와 같음]이면 조회 버튼을 누른다.
+        - [누르면 안 됨] 표시가 있는 버튼은 절대 누르지 않는다. 같은 자리에 좌석 선택 같은 정상 버튼이 있으면 그것을 누른다.
+        - 로그인 화면이면 handoff.
+        - 결과 목록에서 열차를 골라야 할 때: [조건 이후]인 열차 중 가장 이른 것을 누른다. 열차 시각이 보이는 요소가 0개면 reread. 보이는 것 중에 없으면 목록을 아래로 스크롤한다.
+        - 좌석 화면: 이미 고른 좌석이 필요한 좌석보다 적으면 고를 수 있는 좌석 하나를 누른다. 다 골랐으면 예매를 누른다.
+        - 목표와 무관한 화면(메뉴, 광고, 다른 탭, 설정 변경 확인)이면 닫기·이전·아니오 등으로 돌아간다.
+        - 예매를 보냈는데 결과가 unknown이면 다시 누르지 않고 handoff.
+        - 비활성 요소는 누르지 않는다. id는 요소 목록에 있는 것만 쓴다.
+
+        예시 (가짜 화면이다. 답 형식만 참고한다)
+        목표: reserve {"arrivalStation":"광주송정"}
+        화면: OCR none
+        요소:
+        e1 button "닫기"
+        e2 input "도착역 검색"
+        e3 button "최근 검색 · 서울"
+        답: type e2 arrivalStation
+
+        목표: reserve {"departureStation":"서울","arrivalStation":"강릉","travelDate":"2026-12-01","passengers":{"adult":2}}
+        화면: OCR none
+        요소:
+        e1 button "출발역 · 서울" [목표와 같음]
+        e2 button "도착역 · 강릉" [목표와 같음]
+        e3 button "출발일 · 12월 1일(화)" [목표와 같음]
+        e4 button "인원 · 어른 1명" [목표 어른 2명과 다름]
+        e5 button "열차 조회"
+        답: click e4
+    """.trimIndent()
+
+    /** [input]이 "A"면 최근 진행을 빼고, "B"면 넣는다. sr-v2부터는 예시와 같게 끝에 `답:`을 붙인다. */
+    fun userMessage(case: JSONObject, input: String, version: String = VERSION): String = when (version) {
+        "sr-v1" -> body(case, input, facts = false)
+        "sr-v2" -> body(case, input, facts = false) + "\n답:"
+        else -> body(case, input, facts = true) + "\n답:"
+    }
+
+    private fun body(case: JSONObject, input: String, facts: Boolean): String = buildString {
         val goal = case.getJSONObject("goal")
+        val conditions = goal.getJSONObject("conditions")
         appendLine("목표: ${goal.getString("task")} ${goal.getJSONObject("conditions")}")
         val screen = case.getJSONObject("screen")
         val notes = listOfNotNull(
@@ -138,6 +202,7 @@ object ScreenReasoningPrompt {
             e.optString("ocrLabel").takeIf { it.isNotEmpty() }?.let { append(" ocr=${quote(it)}") }
             if (!e.optBoolean("enabled", true)) append(" 비활성")
             if (e.optBoolean("selected")) append(" 선택됨")
+            if (facts) ScreenReasoningFacts.elementTags(e, conditions).forEach { append(" [$it]") }
             appendLine()
         }
         val texts = screen.optJSONArray("texts") ?: JSONArray()
@@ -146,6 +211,13 @@ object ScreenReasoningPrompt {
             for (i in 0 until texts.length()) {
                 val t = texts.getJSONObject(i)
                 appendLine("- ${t.getString("text")}${if (t.optString("source") == "ocr") " (ocr)" else ""}")
+            }
+        }
+        if (facts) {
+            val screenFacts = ScreenReasoningFacts.screenFacts(screen, conditions)
+            if (screenFacts.isNotEmpty()) {
+                appendLine("확인된 사실:")
+                screenFacts.forEach { appendLine("- $it") }
             }
         }
         val history = case.optJSONArray("history")

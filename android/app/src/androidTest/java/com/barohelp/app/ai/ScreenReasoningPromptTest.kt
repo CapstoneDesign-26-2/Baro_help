@@ -71,6 +71,41 @@ class ScreenReasoningPromptTest {
     }
 
     @Test
+    fun v3_tagsFactsWithoutChoosingAction() {
+        val form = JSONObject(
+            """
+            {"goal":{"task":"reserve","conditions":{"departureStation":"서울","arrivalStation":"대전","travelDate":"2026-11-17",
+               "departureAfter":"15:40","passengers":{"adult":2}}},
+             "screen":{"ocr":"ok","elements":[
+               {"id":"e1","kind":"button","label":"출발역 서울 선택됨"},
+               {"id":"e2","kind":"button","label":"출발역과 도착역 바꾸기"},
+               {"id":"e3","kind":"button","label":"도착역 부산 선택됨"},
+               {"id":"e4","kind":"button","label":"가는날, 2026년 11월 18일 (수) 09:37, 버튼"},
+               {"id":"e5","kind":"button","label":"인원, 어른 1명, 버튼"},
+               {"id":"e6","kind":"button","label":"","ocrLabel":"KTX 049 · 15:45 · 18:30"},
+               {"id":"e7","kind":"button","label":"","ocrLabel":"KTX 047 · 15:39 · 18:20"},
+               {"id":"e8","kind":"button","label":"바로 예매"},
+               {"id":"e9","kind":"button","label":"내측 역방향 4C"},
+               {"id":"e10","kind":"button","label":"창측 역방향 4D","enabled":false}],
+              "texts":[{"text":"서울 출발 부산 도착","source":"a11y"}]}}
+            """,
+        )
+        val message = ScreenReasoningPrompt.userMessage(form, "A", "sr-v3")
+        assertTrue(message.contains("e1 button \"출발역 서울 선택됨\" [목표와 같음]\n"))
+        assertTrue(message.contains("e2 button \"출발역과 도착역 바꾸기\"\n"))
+        assertTrue(message.contains("e3 button \"도착역 부산 선택됨\" [목표 대전와 다름]\n"))
+        assertTrue(message.contains("[목표 11월 17일과 다름]"))
+        assertTrue(message.contains("e5 button \"인원, 어른 1명, 버튼\" [목표 어른 2명과 다름]"))
+        assertTrue(message.contains("[출발 15:45, 조건 이후]"))
+        assertTrue(message.contains("[출발 15:39, 조건보다 이름]"))
+        assertTrue(message.contains("e8 button \"바로 예매\" [누르면 안 됨]"))
+        assertTrue(message.contains("- 고를 수 있는 좌석: e9\n- 이미 고른 좌석 0석, 필요한 좌석 2석"))
+        assertTrue(message.contains("- 열차 시각이 보이는 요소: 2개"))
+        assertFalse(message.contains("로그인 화면"))
+        assertFalse(ScreenReasoningPrompt.userMessage(form, "A", "sr-v2").contains("["))
+    }
+
+    @Test
     fun v2_endsWithAnswerCue_v1_doesNot() {
         assertTrue(ScreenReasoningPrompt.userMessage(case, "A", "sr-v2").endsWith("\n답:"))
         assertFalse(ScreenReasoningPrompt.userMessage(case, "A", "sr-v1").contains("답:"))

@@ -51,7 +51,8 @@ import kotlin.coroutines.resumeWithException
  * 보통은 PC에서 `node tools/screen-reasoning/run-ai.mjs`로 부른다. 직접 부를 때:
  * adb shell am instrument -w -e class com.barohelp.app.ai.ScreenReasoningDeviceTest \
  *   -e cases <기기 사례 폴더> -e out <기기 결과 폴더> [-e runId <id>] [-e repeats 3] [-e inputs A,B] \
- *   [-e backend gpu|cpu] [-e maxTokens 2048] [-e prompt sr-v1] [-e thinking <생각 토큰 예산>]  *   [-e warmTimeoutMs 60000] [-e coldTimeoutMs 120000] [-e commit <SHA>] [-e runtime <버전>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+ *   [-e backend gpu|cpu] [-e model gemma-4-E2B-it.litertlm] [-e maxTokens 2048] [-e prompt sr-v2] [-e thinking <생각 토큰 예산>] \
+ *   [-e warmTimeoutMs 60000] [-e coldTimeoutMs 120000] [-e commit <SHA>] [-e runtime <버전>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  *
  * - 순서: 반복 1회차에 모든 사례(파일 이름순)·입력(A, B)을 돌고 다음 회차로 넘어간다.
  * - 입력 B는 `history`가 있는 사례만 돌린다(없으면 A와 같은 입력이다).
@@ -70,7 +71,10 @@ class ScreenReasoningDeviceTest {
         val args = InstrumentationRegistry.getArguments()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = context.getExternalFilesDir(null)!!
-        val model = File(root, MODEL_FILE)
+        // 다른 모델(예: E4B)과 비교할 때만 바꾼다. 파일은 앱 외부 저장소 files/에 있어야 한다.
+        val modelName = args.getString("model") ?: MODEL_FILE
+        assertTrue("model은 files/ 안의 .litertlm 파일 이름: $modelName", Regex("[A-Za-z0-9._-]+\\.litertlm").matches(modelName))
+        val model = File(root, modelName)
         assumeTrue("모델 파일 없음: ${model.path}", model.isFile)
 
         val casesDir = File(args.getString("cases") ?: File(root, "screen-reasoning/cases").path)
@@ -82,7 +86,7 @@ class ScreenReasoningDeviceTest {
         val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS
         val warmTimeoutMs = args.getString("warmTimeoutMs")?.toLong() ?: 60_000L
         val coldTimeoutMs = args.getString("coldTimeoutMs")?.toLong() ?: 120_000L
-        val promptVersion = args.getString("prompt") ?: ScreenReasoningPrompt.VERSION
+        val promptVersion = args.getString("prompt") ?: DEFAULT_PROMPT
         val system = ScreenReasoningPrompt.systemInstruction(promptVersion)
         // 0이면 생각하기를 끈다. 켜면 생각 토큰도 출력 길이와 엔진 한도(maxTokens) 안에 들어가야 한다.
         val thinkingBudget = args.getString("thinking")?.toInt() ?: 0
@@ -111,7 +115,7 @@ class ScreenReasoningDeviceTest {
             .put("manufacturer", Build.MANUFACTURER)
             .put("os", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             .put("appCommit", args.getString("commit") ?: "미기록")
-            .put("model", MODEL_FILE)
+            .put("model", modelName)
             .put("modelSha256", sha256(model))
             .put("runtime", args.getString("runtime")?.let { "LiteRT-LM $it" } ?: "미기록")
             .put("backendRequested", backendName)
@@ -292,6 +296,12 @@ class ScreenReasoningDeviceTest {
 
     private companion object {
         const val MODEL_FILE = "gemma-4-E2B-it.litertlm"
+
+        /**
+         * 팀 형식(모델 단독 판단)을 지키는 프롬프트 중 튜닝 사례 결과가 가장 좋은 것(2026-11-20 AI 담당 결정).
+         * sr-v3는 앱이 확인한 사실을 넣어 형식 2절 6항과 달라 기본값으로 두지 않는다.
+         */
+        const val DEFAULT_PROMPT = "sr-v2"
 
         /** 가장 긴 명령(`type e47 departureStation`)도 충분히 들어가는 길이. 넘치면 잘린 원문이 형식 오류로 채점된다. */
         const val MAX_OUTPUT_TOKENS = 24
