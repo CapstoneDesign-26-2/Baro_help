@@ -424,6 +424,13 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, 반복 실행(한 번만 측정).
 
+### 2026-11-20 이미 물은 unresolved 항목 다시 묻지 않기
+
+- Unit: `gradlew.bat :app:testDebugUnitTest` 212개 실패/오류/생략 0(새 `DropAskedUnresolvedTest` 4개 포함).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18건.
+- 재현 근거: S25+ main 빌드에서 원문 기록을 켜고 adb `submit`으로 같은 문장을 넣어 unresolved 반복을 확인했다([AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)). 원문 기록은 확인 뒤 끄고 지웠다.
+- 미실행: 수정 빌드의 기기 재현(App E2E), 기기 `TripJsonTest`, 평가 세트 재측정, S23.
+
 ### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
 
 - 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.

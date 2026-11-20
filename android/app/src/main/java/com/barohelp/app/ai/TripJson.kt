@@ -404,6 +404,28 @@ internal fun mergeFollowUp(previous: TripInterpretation, parsed: TripInterpretat
     return TripInterpretation(merged, unresolved)
 }
 
+/** 앱이 unresolved 항목을 물을 때 쓰는 질문 항목 이름(TripConditionPolicy.question). */
+private const val UNRESOLVED_FIELD = "unresolved"
+
+/**
+ * 앱이 unresolved 항목을 물었고 사용자가 답했으면, 이전에 물은 항목은 다시 묻지 않는다.
+ * 모델은 답과 상관없이 이전 unresolved를 그대로 옮겨 적기도 해서, 그대로 두면 같은 질문이 끝없이 반복된다.
+ * 승객·시각처럼 필드에 대응하는 항목은 그 필드가 비어 있으면 앱이 필드 질문으로 다시 묻는다.
+ * 필드로 표현할 수 없는 조건은 한 번 물은 뒤 빠진다. 이번 답에서 새로 생긴 항목은 남긴다.
+ * 다른 후처리가 발화에서 항목을 다시 붙일 수 있으므로 후처리의 마지막에 적용한다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun dropAskedUnresolved(
+    previous: TripInterpretation?,
+    answeringField: String?,
+    interpretation: TripInterpretation,
+): TripInterpretation {
+    if (answeringField != UNRESOLVED_FIELD || previous == null) return interpretation
+    val asked = previous.unresolved.map(String::trim).toSet()
+    val left = interpretation.unresolved.filterNot { it.trim() in asked }
+    return if (left == interpretation.unresolved) interpretation else interpretation.copy(unresolved = left)
+}
+
 /**
  * 발화에 시각 표현이 있는데 해석의 출발 시각과 unresolved 어디에도 남지 않았으면 그 원문 표현을 unresolved에 넣는다.
  * 시각이 말없이 사라지면 앱은 사용자가 시각을 말했다는 사실을 알 수 없다. 모델 출력 확률에 기대지 않도록 코드로 막는다.
