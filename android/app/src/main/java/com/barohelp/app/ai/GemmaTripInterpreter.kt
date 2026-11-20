@@ -7,6 +7,7 @@ import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationEngine
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
@@ -59,6 +60,11 @@ class GemmaTripInterpreter(
      * S25+에서 예열은 약 1.2초, 로딩 뒤 첫 요청은 1.6~2.1초에서 1.1~1.2초로 줄었다(트레이드오프 문서).
      */
     private val warmUp: Boolean = true,
+    /**
+     * GPU 활성값 형식. null이면 라이브러리 기본값(GPU FP16)을 쓴다. FP16에서는 입력이 2048토큰을 넘으면 앞의 값을 옮겨 적는 출력이 깨지고,
+     * FLOAT32는 깨지지 않지만 입력 처리가 느려진다(트레이드오프 문서). 평가에서 비교할 때만 지정한다.
+     */
+    private val activation: ActivationDataType? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -121,7 +127,12 @@ class GemmaTripInterpreter(
                 "cpu" -> Backend.CPU()
                 else -> continue
             }
-            val candidate = Engine(EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir))
+            val config = if (activation == null) {
+                EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir)
+            } else {
+                EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir, activation)
+            }
+            val candidate = Engine(config)
             try {
                 candidate.initialize()
                 backendName = name

@@ -151,7 +151,8 @@
 - androidTest/.../ai/TripSealedSet.kt: 봉인 평가 세트 300개(단일 210, 질문 답 50, 정정 40). 정답은 계약만 보고 정했고 `-e set sealed`로 고른다. 목표 지표(처음 보는 문장 정답률·틀린 확정 문항 비율)를 재는 용도이며, 이 세트의 실패를 보고 프롬프트·코드 확인을 고치면 봉인 세트가 아니게 된다.
 - androidTest/.../ai/TripFreshSet.kt: 두 번째 일반화 확인 세트 47개. 세 세트·프롬프트 예시와 역 이름·표현이 겹치지 않게 썼고 `-e set fresh`로 고른다.
 - androidTest/.../ai/TripHoldoutSet.kt: 일반화 확인용 합성 문장 51개. TripEvalSet·프롬프트 예시와 역 이름·표현을 겹치지 않게 썼고, 실행기의 `-e set holdout`으로 고른다. 프롬프트·코드 확인을 이 세트에 맞춰 고치면 측정 의미가 줄어든다.
-- androidTest/.../ai/TripEvalSet.kt·TripEvalDeviceTest.kt: 합성 평가 세트 54개(시각만 말한 경우 4개, 시각 오탐·'시간 상관없어요'·시각 질문 답 6개 추가)와 기기 평가 실행기(필드별 틀린 확정값·빠진 값·지연을 logcat `BaroEval`에 기록, 모델 없으면 건너뜀, `-e prompt`로 프롬프트 파일 교체, `-e backend`·`-e maxTokens`·`-e neutralPenalty`로 엔진 설정 비교, 실행 설정과 문항별 입력 글자 수 기록, `-e warmUp`으로 예열 비교, 로딩 완료·첫 요청 시간을 `COLD` 줄에 기록, 요약 첫 줄의 `wrongCases`는 틀린 값이 하나라도 나온 문항 수). 엔진의 `systemInstruction`·`backends`·`maxTokens`·`neutralPenalty` 생성자 인자는 이 비교용이다.
+- androidTest/.../ai/TripEvalSet.kt·TripEvalDeviceTest.kt: 합성 평가 세트 54개(시각만 말한 경우 4개, 시각 오탐·'시간 상관없어요'·시각 질문 답 6개 추가)와 기기 평가 실행기(필드별 틀린 확정값·빠진 값·지연을 logcat `BaroEval`에 기록, 모델 없으면 건너뜀, `-e prompt`로 프롬프트 파일 교체, `-e backend`·`-e maxTokens`·`-e neutralPenalty`로 엔진 설정 비교, 실행 설정과 문항별 입력 글자 수 기록, `-e warmUp`으로 예열 비교, `-e activation fp32|fp16`으로 GPU 활성값 형식 비교, 로딩 완료·첫 요청 시간을 `COLD` 줄에 기록, 요약 첫 줄의 `wrongCases`는 틀린 값이 하나라도 나온 문항 수). 엔진의 `systemInstruction`·`backends`·`maxTokens`·`neutralPenalty`·`activation` 생성자 인자는 이 비교용이다. `activation`이 null이면 라이브러리 기본값(GPU FP16)이다.
+- androidTest/.../ai/LongContextProbeTest.kt: 긴 입력 복사 검사. 맨 앞 12자리 확인 코드를 숫자 없는 합성 문장 뒤에서 옮겨 적게 하고, 목표 입력 토큰(기본 1.5k~6k)마다 정확 여부·실제 입력 토큰·입력/출력 처리 속도·PSS를 logcat `BaroProbe`에 기록한다. 보정 호출 두 번으로 문장 수를 정한다. 엔진을 직접 만들며(`-e backend`·`-e activation`·`-e maxTokens`·`-e model`) 앱 엔진은 쓰지 않는다.
 - 모델 파일 gemma-4-E2B-it.litertlm은 Git·APK에 넣지 않고 앱 전용 외부 저장소에 adb push한다. debug 구성은 파일이 있을 때만 실제 엔진을 쓴다.
 
 ### AI 코드 → 문서 역방향 매핑
@@ -160,7 +161,7 @@
 |---|---|
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
 | ai/StationCheck.kt, ai/KorailStations.kt, main/resources/.../ai/korail-stations.txt, tools/korail-stations.mjs | AI 엔진 트레이드오프, 이 코드맵, 엣지맵, 검증 지침 |
-| test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, CheckPassengersTest.kt, CheckStationsTest.kt, androidTest/.../ai/TripJsonTest.kt, TripHoldoutSet.kt, TripFreshSet.kt, TripSealedSet.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
+| test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, CheckPassengersTest.kt, CheckStationsTest.kt, androidTest/.../ai/TripJsonTest.kt, TripHoldoutSet.kt, TripFreshSet.kt, TripSealedSet.kt, TripEvalSet.kt, TripEvalDeviceTest.kt, LongContextProbeTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
 | androidTest/.../ai/ScreenReasoningDeviceTest.kt, ScreenReasoningPrompt.kt, ScreenReasoningFacts.kt, ScreenReasoningPromptTest.kt | 실험 도구 안내, 이 코드맵, 엣지맵, 검증 지침, AI 엔진 트레이드오프(화면 추론 결과) |
 
 ## Android 한국어 TTS

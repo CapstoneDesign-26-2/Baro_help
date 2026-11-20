@@ -489,6 +489,21 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
 - 미실행: S23, 반복 실행(한 번만 측정).
 
+### 2026-11-20 긴 입력 복사 검사(LiteRT-LM 0.16.1 기준)
+
+- 빌드: `:app:assembleDebug :app:assembleDebugAndroidTest` 성공. 앱 코드는 바꾸지 않았다(androidTest만 추가). Unit·release·Lint는 앱 코드 불변이라 다시 실행하지 않았다.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.LongContextProbeTest [-e backend cpu] [-e label <이름>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`, 결과는 `adb logcat -s BaroProbe:I`의 `SUMMARY` 줄. 엔진 한도 8192, 길이마다 5문항.
+- GPU: 1.5k·1.9k 10/10, 2.1k 3/5, 2.5k 3/5, 3.5k 4/5, 6k 0/5. CPU: 30/30. 결과와 해석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 "원인 추가 확인".
+- 미실행: S23, 반복 실행(한 번만 측정).
+
+### 2026-11-20 LiteRT-LM 0.18.1과 GPU 활성값 FLOAT32 비교(`feat/ai-long-context` 브랜치)
+
+- 변경: `litertlm` 0.16.1 → 0.18.1, Kotlin 컴파일 옵션 `-Xskip-metadata-version-check`. 의존성 해석 결과 Kotlin 런타임 2.4.0, 코루틴 1.11.0이 앱 전체에 들어온다(`:app:dependencies`). 엔진과 평가 실행기에 활성값 선택(`activation`, 기본 null=라이브러리 기본값)을 추가했다.
+- Unit: `gradlew.bat :app:testDebugUnitTest` 212개 실패/오류/생략 0.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18건. androidTest 컴파일에서 Kotlin 데몬이 `Couldn't load KotlinClass … $$inlined$groupingBy$1.class`(2.4 런타임 인라인 클래스) 오류를 내고 데몬 밖 컴파일로 넘어가 성공한다. 빌드 결과에는 영향이 없었다.
+- 기기(S25+, `adb install -r`): `TripJsonTest` 12개 통과. 복사 검사 `-e activation fp32` 추가 실행. 요청 해석 `TripEvalDeviceTest -e set holdout|fresh -e backend gpu [-e activation fp32]`. 0.16.1 기준점은 같은 커밋(df4a3d3)을 임시 worktree에서 빌드해 같은 기기에서 쟀다. 결과와 판단은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 "0.18.1과 FLOAT32 활성값".
+- 미실행: App(E2E) 수동 흐름, 봉인 세트, S23, 반복 실행(한 번만 측정), 공개 RoPE composite 모델(C1).
+
 ### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
 
 - 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.

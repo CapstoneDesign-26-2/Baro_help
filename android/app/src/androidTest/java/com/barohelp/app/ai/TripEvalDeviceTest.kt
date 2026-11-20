@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.barohelp.app.engine.EngineResult
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.google.ai.edge.litertlm.ActivationDataType
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -18,7 +19,7 @@ import org.junit.runner.RunWith
  * 모델이 없으면 건너뛴다. 실행:
  * adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  * 인자: -e prompt <기기 경로>(시스템 프롬프트 파일로 교체), -e only S01,M03(일부만), -e label <이름>,
- * -e set holdout|fresh|sealed(일반화 확인용 [TripHoldoutSet]·[TripFreshSet]·봉인 세트 [TripSealedSet]), -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔), -e warmUp true(로딩 직후 예열)
+ * -e set holdout|fresh|sealed(일반화 확인용 [TripHoldoutSet]·[TripFreshSet]·봉인 세트 [TripSealedSet]), -e backend gpu|cpu(백엔드 고정), -e maxTokens <수>(엔진 토큰 한도), -e neutralPenalty true(반복 억제 명시 끔), -e warmUp true(로딩 직후 예열), -e activation fp32|fp16(GPU 활성값 형식, 없으면 라이브러리 기본값)
  */
 @RunWith(AndroidJUnit4::class)
 class TripEvalDeviceTest {
@@ -44,11 +45,17 @@ class TripEvalDeviceTest {
         val maxTokens = args.getString("maxTokens")?.toInt() ?: GemmaTripInterpreter.MAX_TOKENS
         val neutralPenalty = args.getString("neutralPenalty") == "true"
         val warmUp = args.getString("warmUp")?.toBoolean() ?: true
+        val activation = when (val name = args.getString("activation")) {
+            null -> null
+            "fp32" -> ActivationDataType.FLOAT32
+            "fp16" -> ActivationDataType.FLOAT16
+            else -> error("activation은 fp32·fp16 중 하나: $name")
+        }
 
         val createdAt = SystemClock.elapsedRealtime()
         val engine = GemmaTripInterpreter(
             model.path, context.cacheDir.path, systemInstruction = prompt,
-            backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty, warmUp = warmUp,
+            backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty, warmUp = warmUp, activation = activation,
         )
         engine.use {
             // 로딩과 첫 요청은 문항 측정에서 빼고 따로 기록한다.
@@ -57,7 +64,7 @@ class TripEvalDeviceTest {
             val firstAt = SystemClock.elapsedRealtime()
             engine.interpret(TripInterpretationRequest("서울에서 부산", TripEvalSet.REFERENCE))
             val firstMs = SystemClock.elapsedRealtime() - firstAt
-            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty warmUp=$warmUp promptChars=${prompt.length}")
+            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty warmUp=$warmUp activation=${activation ?: "default"} promptChars=${prompt.length}")
             Log.i(tag, "[$label] COLD ready=${readyMs}ms first=${firstMs}ms")
             val scores = cases.map { case ->
                 val request = TripInterpretationRequest(case.text, TripEvalSet.REFERENCE, case.previous, case.answeringField)
