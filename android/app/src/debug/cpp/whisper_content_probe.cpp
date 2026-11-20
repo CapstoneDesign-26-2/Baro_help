@@ -8,8 +8,9 @@
 // 명시 실행 평가 전용. 제품 transcribe·모델 설정과 앱 세션을 변경하지 않는다.
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_barohelp_app_speech_SttContentProbe_decode(
-        JNIEnv * env, jobject, jstring path, jfloatArray input, jboolean beam) {
+        JNIEnv * env, jobject, jstring path, jfloatArray input, jboolean beam, jstring prompt) {
     try {
+        if (beam && prompt) return nullptr; // 한 번에 하나의 비교 변수만 허용한다.
         const int count = env->GetArrayLength(input);
         if (count <= 0 || count > WHISPER_SAMPLE_RATE * 15) return nullptr;
         std::vector<float> samples(count);
@@ -19,6 +20,13 @@ Java_com_barohelp_app_speech_SttContentProbe_decode(
         if (!filename) return nullptr;
         const std::string model(filename);
         env->ReleaseStringUTFChars(path, filename);
+        std::string initial_prompt;
+        if (prompt) {
+            const char * hint = env->GetStringUTFChars(prompt, nullptr);
+            if (!hint) return nullptr;
+            initial_prompt = hint;
+            env->ReleaseStringUTFChars(prompt, hint);
+        }
         auto config = whisper_context_default_params();
         config.use_gpu = false;
         std::unique_ptr<whisper_context, decltype(&whisper_free)> context(
@@ -37,6 +45,8 @@ Java_com_barohelp_app_speech_SttContentProbe_decode(
             params.strategy = WHISPER_SAMPLING_BEAM_SEARCH;
             params.beam_search.beam_size = 5;
         }
+        // 이 문자열은 whisper_full이 끝날 때까지 유지한다. B0/beam은 nullptr 그대로다.
+        if (prompt) params.initial_prompt = initial_prompt.c_str();
         if (whisper_full(context.get(), params, samples.data(), count) != 0) return nullptr;
         std::string text;
         for (int i = 0; i < whisper_full_n_segments(context.get()); ++i) {

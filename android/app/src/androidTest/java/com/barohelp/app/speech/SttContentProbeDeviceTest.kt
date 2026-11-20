@@ -42,7 +42,17 @@ class SttContentProbeDeviceTest {
         require(buildRef.matches(Regex("[a-f0-9]{7,40}(\\+dirty)?")))
         val acceptedJson = spec.getJSONArray("accepted")
         val accepted = List(acceptedJson.length()) { acceptedJson.getString(it) }
-        require(accepted.isNotEmpty() && accepted.none { it.isBlank() })
+        val inputKind = spec.optString("inputKind", "speech")
+        SttContentProbe.validateInput(inputKind, accepted)
+        val silence = inputKind == "silence"
+        val comparison = spec.optString("comparison", "beam5")
+        val order = SttContentProbe.comparisonModes(comparison,
+            spec.optBoolean("candidateFirst", spec.optBoolean("beamFirst", false)))
+        val prompt = SttContentProbe.promptFor(comparison)
+        val promptHash = prompt?.let {
+            MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }
         val checkSpec = spec.optJSONObject("checks") ?: JSONObject()
         val checks = checkSpec.keys().asSequence().toList().associateWith { name ->
             require(name.matches(Regex("[a-zA-Z0-9_.-]{1,64}")))
@@ -85,19 +95,19 @@ class SttContentProbeDeviceTest {
             Thread.sleep(3000)
             val samples = record(recordMs) {
                 instrumentation.runOnMainSync {
-                    cue.setMessage("지금 말하세요\n\n안내받은 문장을 한 번 말하고 기다려 주세요.")
+                    cue.setMessage(if (silence) "지금은 말하지 마세요\n\n녹음이 끝날 때까지 조용히 기다려 주세요."
+                        else "지금 말하세요\n\n안내받은 문장을 한 번 말하고 기다려 주세요.")
                 }
                 instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "RECORDING") })
             }
             instrumentation.runOnMainSync { cue.setMessage("녹음이 끝났습니다. 두 방식으로 비교 중입니다.") }
             val original = samples.copyOf()
-            val order = if (spec.optBoolean("beamFirst", false)) listOf(true, false) else listOf(false, true)
             val results = JSONObject()
-            for (beam in order) {
-                val mode = if (beam) "beam5" else "greedy"
+            for (mode in order) {
                 instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "DECODING_$mode") })
                 val began = SystemClock.elapsedRealtime()
-                val bytes = SttContentProbe.decode(model.absolutePath, samples, beam)
+                val bytes = SttContentProbe.decode(model.absolutePath, samples,
+                    mode == "beam5", SttContentProbe.promptFor(mode))
                 val elapsed = SystemClock.elapsedRealtime() - began
                 assertTrue("입력 PCM이 변경됐습니다", original.contentEquals(samples))
                 val text = bytes?.decodeToString()?.trim()
@@ -111,12 +121,17 @@ class SttContentProbeDeviceTest {
                     text == null -> "ERROR"
                     text.isEmpty() -> "EMPTY"
                     else -> "TEXT"
-                }).put("accepted", if (text.isNullOrEmpty()) JSONObject.NULL else SttContentProbe.matches(text, accepted))
+                }).put("accepted", if (silence || text.isNullOrEmpty()) JSONObject.NULL
+                    else SttContentProbe.matches(text, accepted))
+                    .put("unexpectedText", if (!silence || text == null) JSONObject.NULL else text.isNotEmpty())
                     .put("termPresence", termPresence).put("elapsedWithModelLoadMs", elapsed))
             }
             val result = JSONObject().put("caseId", caseId).put("buildRef", buildRef)
                 .put("modelSha256", modelHash).put("samples", samples.size).put("sampleRate", 16000)
-                .put("order", if (order.first()) "beam5-greedy" else "greedy-beam5")
+                .put("order", order.joinToString("-"))
+                .put("comparison", comparison).put("inputKind", inputKind)
+                .put("promptId", if (prompt == null) JSONObject.NULL else comparison)
+                .put("promptSha256", promptHash ?: JSONObject.NULL)
                 .put("vad", "not-applied-to-either-mode").put("samePcmUnchanged", true).put("results", results)
             instrumentation.sendStatus(0, Bundle().apply { putString("probeResult", result.toString()) })
             // 테스트 완료는 인식 정확도 성공이 아니다. accepted=false/ERROR도 결과로 남긴다.
