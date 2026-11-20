@@ -49,6 +49,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // LiteRT-LM 0.17 이상은 Kotlin 2.4 메타데이터로 배포되어 현재 컴파일러가 읽도록 검사를 건너뛴다.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 

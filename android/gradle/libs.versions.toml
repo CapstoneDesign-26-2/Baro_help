@@ -8,7 +8,7 @@ coroutines = "1.10.2"
 junit = "4.13.2"
 androidx-test-ext-junit = "1.3.0"
 androidx-test-runner = "1.7.0"
-litertlm = "0.16.1"
+litertlm = "0.18.1"
 
 [libraries]
 mlkit-text-korean = { module = "com.google.mlkit:text-recognition-korean", version = "16.0.1" }
