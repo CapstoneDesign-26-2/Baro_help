@@ -12,5 +12,6 @@ add_compile_options($<$<CONFIG:Debug>:-O2>)
 add_subdirectory("${WHISPER_CPP_DIR}" whisper-build EXCLUDE_FROM_ALL)
 
 add_library(baro_whisper SHARED whisper_jni.cpp)
+target_sources(baro_whisper PRIVATE $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/../../debug/cpp/whisper_content_probe.cpp>)
 target_link_libraries(baro_whisper PRIVATE whisper)
 target_compile_features(baro_whisper PRIVATE cxx_std_17)

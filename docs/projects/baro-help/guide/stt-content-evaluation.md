@@ -1,0 +1,61 @@
+# STT 내용 A/B 평가 (개발 전용)
+
+## 범위
+
+한 번 녹음한 PCM을 메모리에서 재사용해 main 9b31a95와 같은 greedy 기준선과 beam size 5 후보를 비교한다. 실험 코드는 Debug와 명시 실행 androidTest에만 있으며, 결과를 앱 세션·AI·화면 조작에 넘기지 않는다. 제품의 STT 정확도를 개선했다고 확정한 기능이 아니다.
+
+두 방식 모두 VAD를 적용하지 않고 동일 전체 PCM을 사용한다. PR #22의 VAD 회귀 검증과 분리한다. 각 호출은 새로운 CPU context/한국어/4스레드이며 candidate는 기준선의 strategy·beam size만 바꾼다. initial_prompt는 사용하지 않는다.
+
+## 준비
+
+- Whisper 소스 경로를 지정해 Debug 앱과 androidTest APK를 빌드한다. Release에는 평가 Kotlin/JNI가 없다.
+- 평가용 기기에 내부 files/ggml-base.bin, 사용자가 직접 허용한 마이크 권한이 필요하다. 모델이 없거나 native 없이 빌드하면 명시 실행은 준비 실패로 끝난다.
+- 앱의 도움 세션을 닫아 Idle으로 둔다. 평가 테스트는 녹음 전 MainActivity를 띄운다. 녹음은 명시 실행할 때만 시작하며 다른 앱의 소리·개인정보가 섞이지 않게 합성 문장을 사용한다.
+- 현재 사용자 기기는 PR #22 앱이므로, 평가 APK 설치 전에 기존 APK·모델 상태를 확인하고 복원 계획을 정한다. connectedDebugAndroidTest는 앱·모델을 제거할 수 있어 임의 실행하지 않는다. 이 문서는 현재 설치 승인이나 실기기 검증 완료를 의미하지 않는다.
+
+빌드(Windows, JDK/SDK 환경 설정 후):
+
+```powershell
+./android/gradlew.bat -p android '-PwhisperCppDir=<whisper.cpp 절대 경로>' :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest
+```
+
+## 명시 실행 spec
+
+caseId(영문·숫자·_.-), buildRef(실제 커밋과 필요시 +dirty), accepted(사전 고정 허용 전사형 목록), recordMs(1000~15000, 기본 6500), beamFirst를 사용한다. 한 번의 호출이 한 번 녹음과 두 번 디코딩이다. 다음 회차에는 beamFirst를 바꿔 순서 효과를 관찰한다.
+
+accepted에는 평가 결과를 보고 정답을 추가하지 않는다. 두 시/2시 등 허용할 표기만 실행 전에 명시한다. 공백·끝 문장부호만 정규화하고 숫자·오전/오후·이전/이후·부정 표현을 자동 치환하지 않는다. 합성 평가 원본과 회차별 결과는 Git 제외 artifacts/에 둔다.
+
+설치 후 아래 명령을 실행한다. 실행 전 사용자에게 3초 카운트다운 뒤 녹음 시작·지정 길이를 안내한다. Android 녹음 표시도 함께 확인한다. 앱의 일반 듣기 패널을 조작하는 테스트가 아니다.
+
+```powershell
+$spec = @{
+    caseId = 'time-am-r1'
+    buildRef = (git rev-parse --short HEAD)
+    recordMs = 10000
+    beamFirst = $false
+    checks = @{ am = @('오전'); relation = @('이후'); time = @('아홉시반', '9시반') }
+    accepted = @(
+        '내일 오전 아홉 시 반 이후 서울에서 부산 가는 기차표 찾아줘',
+        '내일 오전 9시 반 이후 서울에서 부산 가는 기차표 찾아줘'
+    )
+}
+if (git status --porcelain) { $spec.buildRef += '+dirty' }
+$encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($spec | ConvertTo-Json -Compress)))
+& C:/Android/Sdk/platform-tools/adb.exe -s <기기> shell am instrument -w -r -e sttContentProbe true -e probeSpecBase64 $encoded -e class com.barohelp.app.speech.SttContentProbeDeviceTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## 출력·판정
+
+- probePhase는 COUNTDOWN/RECORDING/DECODING_<mode>다. probeResult JSON에는 사례 ID·빌드·모델 SHA-256·샘플 수·샘플레이트·실행 순서·입력 불변 확인·각 방식 상태와 허용 전사형 일치 여부·모델 로딩 포함 경과 시간을 담는다.
+- ERROR(null), EMPTY, TEXT를 구분한다. accepted=false도 결과이며 테스트 자체를 실패시키지 않는다. 테스트 통과는 마이크·JNI 호출 완료를 뜻하고 내용 정확도 향상을 뜻하지 않는다.
+- 인식 텍스트와 PCM은 메모리에서만 사용하며 로그·파일·외부 서버에 보내지 않는다. 실패·빈 결과도 평가 분모에서 임의 제외하지 않는다.
+- 모델 로딩 포함 시간은 순수 디코딩 시간과 다르다. 새 context를 사용해도 OS 캐시·온도·순서 효과는 남으므로 순서를 교차한다. 통계가 확보되기 전 faster/better라고 결론내리지 않는다.
+- 내용 오류의 상세 원인과 의미 슬롯의 보존은 허용 전사형 일치만으로 확정하지 않는다. 시간 관계·날짜·역명 회귀를 따로 평가하고 승인 없이 원문 로깅을 켜지 않는다.
+
+## 검증 한계
+
+Unit은 정규화의 의미 훼손 방지를 확인한다. 빌드·androidTest APK 생성은 실제 녹음·동일 PCM A/B의 기기 실행 증거가 아니다. 기기 실행 전 평가 앱·원래 앱 백업/복원과 실제 발화 가능 시간을 확인한다. 공개 engine/·세션·UI 수정이 필요한 경우 앱 담당과 먼저 정한다.
+선택적 checks는 영문 키에 표현 대안 배열을 지정한다. termPresence에는 키별 단순 포함 여부만 출력하며 검사한 표현이나 전사 원문은 출력하지 않는다. 예를 들어 일부 시각 문자열은 다른 숫자 안에서도 검출될 수 있고 부정 문맥도 해석하지 않으므로 이 값을 의미 슬롯 정확도로 해석하지 않는다. 전체 허용 전사형 일치와 함께 평가한다.
+
+## 발화 시점 안내 보완
+채팅 안내 지연으로 녹음 시간을 놓친 사례가 있어 기기 테스트 자체의 안내 창을 사용한다. 휴대폰 잠금을 해제하고 준비 창을 본 뒤, 화면이 ‘지금 말하세요’로 바뀌면 지정 문장을 한 번 말한다. 일반 앱의 듣기 화면은 표시하지 않는다. 녹음 종료 후 처리 중으로 바뀌고 테스트 종료 시 창을 닫는다. 안내 창이 있는 동안만 화면 켜짐을 유지한다. 발화 시점을 놓치거나 안내 창이 보이지 않았다면 정확도 평가로 사용하지 않는다.

@@ -149,3 +149,12 @@
 - 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.
 
 - `debug/.../dev/DebugCommandReceiver.kt`의 음성 재현 명령 → `guide/diagnostics.md`, `guide/engine-handoff.md`, 이 코드맵, 엣지맵, 검증 지침. 실제 세션 명령만 호출하며 준비 중 종료는 IGNORED다.
+
+
+## STT 내용 A/B 평가
+
+- debug/.../speech/SttContentProbe.kt: decode JNI 진입점, normalized/matches의 명시적 허용 전사형 판정. debug/cpp/whisper_content_probe.cpp: 동일 파라미터 기준의 greedy/beam5, 호출별 CPU context. main transcribe는 미변경이다.
+- androidTest/.../speech/SttContentProbeDeviceTest.kt: 명시 실행·권한/세션 준비 확인·실제 1회 녹음·동일 버퍼 재사용·원문 없는 결과·로딩 포함 시간. test/.../speech/SttContentProbeTest.kt: 오전/오후·관계·숫자·부정·빈 입력의 판정 회귀.
+- 코드 → 문서 매핑: 위 평가 소스와 CMake Debug 연결 → guide/stt-content-evaluation.md, 이 코드맵, 엣지맵, 검증 지침, README, 기술 방향. 공개 제품 계약 변경은 없다.
+
+- SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
