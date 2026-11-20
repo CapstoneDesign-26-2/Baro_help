@@ -429,7 +429,8 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - Unit: `gradlew.bat :app:testDebugUnitTest` 212개 실패/오류/생략 0(새 `DropAskedUnresolvedTest` 4개 포함).
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18건.
 - 재현 근거: S25+ main 빌드에서 원문 기록을 켜고 adb `submit`으로 같은 문장을 넣어 unresolved 반복을 확인했다([AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)). 원문 기록은 확인 뒤 끄고 지웠다.
-- 미실행: 수정 빌드의 기기 재현(App E2E), 기기 `TripJsonTest`, 평가 세트 재측정, S23.
+- App(E2E, S25+, 이 브랜치 `:app:installDebug`, 원문 기록을 켜고 adb `submit`): "그 언제냐 낼모레 4시에…"는 첫 확인 뒤 unresolved 질문 두 번(모델이 넣은 `낼모레`, 이어서 답 '22일이요' 자체) 뒤 승객 질문으로 넘어갔다(수정 전에는 끝나지 않음). "22일 수원역에서 서울 가고 싶어"는 모델이 `travelDate`를 `conditions` 밖에 냈지만 첫 확인에 '11월 22일'이 나왔다. 원문 기록은 확인 뒤 끄고 지웠다.
+- 미실행: 기기 `TripJsonTest`, 평가 세트 재측정, S23.
 
 ### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
 
