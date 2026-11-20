@@ -61,10 +61,10 @@ class GemmaTripInterpreter(
      */
     private val warmUp: Boolean = true,
     /**
-     * GPU 활성값 형식. null이면 라이브러리 기본값(GPU FP16)을 쓴다. FP16에서는 입력이 2048토큰을 넘으면 앞의 값을 옮겨 적는 출력이 깨지고,
-     * FLOAT32는 깨지지 않지만 입력 처리가 느려진다(트레이드오프 문서). 평가에서 비교할 때만 지정한다.
+     * GPU 백엔드의 활성값 형식. null이면 라이브러리 기본값(GPU FP16)을 쓴다. CPU로 넘어가면 적용하지 않는다.
+     * FP16에서는 입력이 2048토큰을 넘으면 앞의 값을 옮겨 적는 출력이 깨지고, FLOAT32는 깨지지 않지만 입력 처리가 약 절반 속도다(트레이드오프 문서).
      */
-    private val activation: ActivationDataType? = null,
+    private val activation: ActivationDataType? = DEFAULT_ACTIVATION,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -127,10 +127,11 @@ class GemmaTripInterpreter(
                 "cpu" -> Backend.CPU()
                 else -> continue
             }
-            val config = if (activation == null) {
+            val gpuActivation = activation.takeIf { name == "gpu" }
+            val config = if (gpuActivation == null) {
                 EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir)
             } else {
-                EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir, activation)
+                EngineConfig(modelPath, backend, null, null, maxTokens, null, cacheDir, gpuActivation)
             }
             val candidate = Engine(config)
             try {
@@ -226,9 +227,13 @@ class GemmaTripInterpreter(
         private const val WARM_UP_REFERENCE = "2026-01-05T09:00:00+09:00"
         private const val WARM_UP_TOKENS = 4
 
+        /** GPU 활성값 기본 형식. FP16의 2048토큰 이후 깨짐을 피한다. */
+        @JvmField
+        val DEFAULT_ACTIVATION: ActivationDataType = ActivationDataType.FLOAT32
+
         /**
-         * S25+ GPU에서 입력이 2048토큰을 넘으면 예외 없이 출력이 깨졌다(트레이드오프 문서의 멀티턴 진단).
-         * 한도를 2048로 두면 넘친 입력은 실패로 끝난다. 입력과 출력을 합해 이 안에 들어가야 한다.
+         * 입력과 출력을 합한 엔진 토큰 한도. 넘친 입력은 실패로 끝난다.
+         * GPU FP16에서는 입력이 2048토큰을 넘으면 출력이 깨져 이 값을 두었다. FLOAT32에서는 깨지지 않으므로, 늘리면 메모리 증가만 재면 된다.
          */
         const val MAX_TOKENS = 2048
     }

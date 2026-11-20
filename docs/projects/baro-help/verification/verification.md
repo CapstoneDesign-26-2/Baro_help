@@ -504,6 +504,14 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 기기(S25+, `adb install -r`): `TripJsonTest` 12개 통과. 복사 검사 `-e activation fp32` 추가 실행. 요청 해석 `TripEvalDeviceTest -e set holdout|fresh -e backend gpu [-e activation fp32]`. 0.16.1 기준점은 같은 커밋(df4a3d3)을 임시 worktree에서 빌드해 같은 기기에서 쟀다. 결과와 판단은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 "0.18.1과 FLOAT32 활성값".
 - 미실행: App(E2E) 수동 흐름, 봉인 세트, S23, 반복 실행(한 번만 측정), 공개 RoPE composite 모델(C1).
 
+### 2026-11-20 GPU 활성값 기본 FLOAT32
+
+- Unit: `gradlew.bat :app:testDebugUnitTest` 212개 실패/오류/생략 0.
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18건(Kotlin 데몬 오류 뒤 데몬 밖 컴파일로 성공, 위 절과 같음).
+- 기기(S25+): 인자 없는 `TripEvalDeviceTest -e set holdout -e only H03,H31`의 `CONFIG`가 `activation=FLOAT32`였고, 두 문항 결과가 앞 절의 FP32 측정과 같았다.
+- App(E2E, S25+, 이 브랜치 debug APK, 원문 기록·화면 캡처 없음): 2026-11-14와 같은 방식(앱을 앞에 띄우고 adb `begin`·`submit`, 버튼은 `uiautomator` 위치를 `input tap`)으로 확인했다. '서울에서 부산으로 가는 12시 열차' → 해석 1.9초 → 첫 확인 '오후 12시 이후, 서울에서 부산까지 열차를 찾고 싶으신 거죠?' → '네, 맞아요' → 날짜 질문에 '내일이요' → 2.0초 뒤 승객 질문(날짜 질문 반복 없음) → 어른 1명 → 최종 확인 '서울 → 부산 / 11월 22일 일요일 · 오후 12시 이후 / 어른 1명'(기준일 11월 21일) → 닫기로 Idle. 예열은 2.0~2.7초(FP16 때 약 1.2초)다. 엔진 로그에 활성값 형식이 찍히지 않아, 앱 구성의 FLOAT32 적용은 같은 생성자 기본값과 예열·해석 시간 증가로만 확인했다. 기기 잠금을 피하려고 측정 중에만 `svc power stayon usb`를 켰고 끝난 뒤 원래 값(0)으로 되돌렸다.
+- 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), 봉인 세트, S23.
+
 ### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
 
 - 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.
