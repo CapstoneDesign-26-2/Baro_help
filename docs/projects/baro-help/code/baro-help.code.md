@@ -149,3 +149,8 @@
 - 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.
 
 - `debug/.../dev/DebugCommandReceiver.kt`의 음성 재현 명령 → `guide/diagnostics.md`, `guide/engine-handoff.md`, 이 코드맵, 엣지맵, 검증 지침. 실제 세션 명령만 호출하며 준비 중 종료는 IGNORED다.
+
+
+### Debug VAD gate (2026-11-20)
+
+main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.0.bin으로 VAD를 실행한다. gate 로그는 NO_SPEECH/VAD_FAILED/TRANSCRIBE/BYPASS_MISSING_MODEL을 구분한다. 0구간·모델 처리 실패의 nullptr는 기존 Kotlin 엔진의 Failed(FAILED)로 연결된다. 공개 JNI 서명과 Kotlin은 변경하지 않았다. CMakeLists.txt의 log 링크는 Debug 전용이다. 대응 문서는 OCR·음성 안내·기술 방향·엣지맵·검증 지침이며 모델 원본은 artifacts/에만 둔다.

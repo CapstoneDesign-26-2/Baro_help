@@ -477,3 +477,10 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
 - whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
 - 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.
+
+
+## Debug VAD gate 검증 준비 (2026-11-20)
+
+계획 docs/plan/app-edge-cases.md, 실측·오류·모델 출처는 docs/reports/2026-11-20.md에 기록했다. 초기 비교 진단에서 무발화 0구간·정상/작은 목소리 1구간씩을 확인한 뒤, Debug에서 0구간 및 모델 처리 실패를 기존 인식 실패로 끝내도록 변경했다. 모델 부재는 기존 경로다. Unit 태스크는 기존 결과 재사용(195개 통과), Whisper 포함 Debug/Release·Lint 성공(8초). 이 결과는 실제 차단 성공 증거가 아니다. 실제 무발화 3회·정상/작은 목소리 각 2회·모델 오류·취소 회귀는 후속 기록 전 미검증이다. 자동 네이티브 기능 검증 명령 미정의.
+
+후속 S23+ Android 15 실기기: 무발화 3/3에서 NO_SPEECH·임의 문장 미확정, 정상/작은 목소리 각 2/2 정상 확정, 처리 중 취소·즉시 재시작과 준비 중 종료 버튼 숨김을 확인했다. 모델 부재는 BYPASS_MISSING_MODEL 후 정상 인식, 잘못된 헤더의 테스트 파일은 LOAD_FAILED/VAD_FAILED와 기존 실패 안내, 정상 파일 복원 후 해시 일치·VAD OK·정상 인식을 확인했다. 현재 기기는 정상 모델 배치 상태다. 배경 소음·모든 저음량 음성·준비 중 취소·양 모드 전체 흐름은 미검증이다. Release와 VAD 모델 부재에서는 무음 차단이 동작하지 않는 선택적 Debug 보완이다.
