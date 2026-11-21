@@ -132,3 +132,8 @@ SessionTiming의 speechPreparationTimeoutMillis=30초는 이전 계산·TTS 정�
 SpeechEvent 단계 추가는 엔진 계약 변경이므로 앱 담당 리뷰 대상이다. fake도 Ready/Processing을 보내며 세션은 이전 구현의 Partial을 준비 완료 근거로 받아 호환한다. 최신 main의 Gemma/실제 TTS·진단을 유지하고 Whisper/Gemma 모델 변수와 파일 위치를 분리했다.
 
 검증: Unit 179개(신규 단계 회귀 8개 포함) 실패/오류/생략 0, Debug/Release/androidTest APK 및 Lint 오류 0·경고 18·힌트 2. 실제 긴 발화와 취소 직후 재시작 검증은 별도 결과로 기록한다. 자세한 기준은 [수명주기 계획](../../../plan/stt-lifecycle-feedback.md)을 따른다.
+
+
+## Debug VAD 무발화 차단 검증 (2026-11-20)
+
+Whisper와 같은 디렉터리에 ggml-silero-v6.2.0.bin이 배치된 Debug에서 VAD가 0개 발화 구간을 반환하면 추론을 생략하고 기존 Failed(FAILED)로 종료한다. 발화가 있으면 원본 전체 입력으로 기존 인식을 수행한다. 모델이 없으면 기존 인식 경로로 진행하고, 존재하지만 로딩·검출에 실패하면 실패로 종료한다. 이는 선택적 개발 검증 정책이며 제품 기본 활성화·필수 모델 조건은 미확정이다. Release에는 적용하지 않는다. 기존 공개 이벤트·취소 계약은 그대로이며 무음 전용 안내는 추가하지 않았다. 모델 출처·해시는 docs/plan/app-edge-cases.md와 검증 보고를 따른다.
