@@ -120,7 +120,7 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 
 ### 2026-11-05 조건 수집 세션·앱 규칙 전환 검증
 
-`feat/trip-condition-session`에서 새 요청 해석 계약을 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 필수 조건 질문·기본값 확인·수정과 테스트 화면 전용 앱 규칙을 연결했다. [이번 계획](../../../plan/trip-condition-session.md)의 범위이며 실제 코레일톡 데모 완료가 아니다.
+`feat/trip-condition-session`에서 새 요청 해석 계약을 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 필수 조건 질문·기본값 확인·수정과 테스트 화면 전용 앱 규칙을 연결했다. [이번 계획](../../../plan/archive/trip-condition-session.md)의 범위이며 실제 코레일톡 데모 완료가 아니다.
 
 - Unit: `:app:testDebugUnitTest` 50개 통과, 실패/오류/생략 0. 세션 24·조건 정책 8·테스트 화면 규칙 3·대체 STT 3·대체 해석/TTS 9·관찰 3이다. 이전 결합 계약 테스트를 새 세션/규칙 테스트로 교체했다. 미해결/누락/지원 밖 조건, 수정과 기존 조건 전달, null/명시 무관, 원본과 기본값 사본, 09:30 하한·오늘 현재 시각·날짜 변경, 안내 클릭 0회·정상 실행 중 AI 미호출·최신 화면·중단/실패를 확인한다. 즉시 STT 확정 뒤 중단 테스트가 실패하는 것을 확인하고 작업 참조를 시작 전에 배정하도록 보완한 후 전체 재실행했다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 10개로 기존과 같다. 의존성·SDK·권한·허용 대상 목록은 변경하지 않았다. `apkanalyzer`로 release에 개발 패키지와 기존 결합 엔진 클래스가 없고 권한이 앱 전용 signature permission 1개뿐임을 확인했다. release 설치/실행은 미검증이다.
@@ -131,7 +131,7 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 
 ### 2026-11-06 코레일톡 규칙·엔진 소비부 검증
 
-`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
+`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/archive/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
 
 - Unit: `:app:testDebugUnitTest` 76개 통과, 실패/오류/생략 0. 새 요청/재질문·안내 재판정·사용자 직접 로그인 중 양 모드 클릭 0회·일시 빈 창·원본 보존·시간 하한·OCR 프레임/창/범위·카드 실제 역/판매 상태/선택 순서·별도 OCR 배지/번호·좌석 checked/인원/선호·새 예약 흐름 완료/중복 예매 금지·TTS 취소를 검증한다. 합성 노드/OCR이므로 실제 인식 성능/모든 레이아웃 증거가 아니다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 13개. minSdk 23에서 canPerformGestures(API 24+)/canTakeScreenshot(API 30+) 속성이 쓰이지 않는다는 경고 2개와 의존성/SDK/저장 정책 경고가 남아 있다. 숨기는 설정은 추가하지 않았다. 캡처는 API 30+로 검사하고 낮은 버전은 미지원으로 처리한다.
@@ -444,7 +444,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ### 2026-11-10 요청·모델 원문 진단 기록과 adb 명령
 
-[계획](../../../plan/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
+[계획](../../../plan/archive/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
 
 - Unit: `:app:testDebugUnitTest` 142개 통과, 실패/오류/생략 0. 새 테스트 8개: 스위치 꺼짐이면 `raw.` 이벤트 없음, 켜짐이면 원문(따옴표·줄바꿈 이스케이프)과 함께 일반 이벤트의 sentinel은 계속 `REDACTED`, sink 없음이면 미기록, 세션의 요청·해석값·첫 확인/질문 문구 기록과 `departureAfterSet=false`·질문 `field`, 모델 래퍼의 백엔드·출력 길이·모델 미호출·취소 재던짐, HUD `원문 기록 중`.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, SARIF 19건이며 이번 변경 파일의 새 항목은 `DebugCommandReceiver`의 `UseKtx` 1건(기존 `BaroHelpApplication`과 같은 `edit().apply()` 사용).
@@ -454,7 +454,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ### 2026-11-10 첫 확인에 해석된 날짜·시간 표시
 
-[계획](../../../plan/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
+[계획](../../../plan/archive/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
 
 - Unit: `:app:testDebugUnitTest` 143개 통과, 실패/오류/생략 0. 날짜·시간 모두/시간 무관/날짜만/시간만/둘 다 없음/형식이 틀린 값(`2026-13-40`, `12:00:00`) 미표시, 강조 단어, 세션의 첫 확인 원문 기록 문구를 검사했다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·SARIF 19건으로 이전과 같다.
@@ -464,7 +464,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ## Android TTS 엔진 (2026-11-09)
 
-- 계획: docs/plan/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
+- 계획: docs/plan/archive/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
 - AndroidSpeechOutputEngineTest는 ttsProbe 명시 실행 전용 3개이며 기본 실행에서는 생략된다. 생략은 지원/발화 성공이 아니다. 지원/설치 미충족은 명시 실행 시 실패한다.
 - Unit·Integration(사용자 Windows 빌드): Unit 133개 실패/오류/생략 0, Lint 오류 0/경고 14/힌트 2, Debug/Release/androidTest APK 생성.
 - 기기: S23+ SM-S916N/API 34, 기본 Samsung TTS에서 지정 테스트 3개 통과(13.166초). 입력 검사·초기화 전/중 취소 후 재요청·한국어 onDone·시간 기반 긴 요청 취소·대기 요청 취소 격리·새 안내 완료를 확인했다.
@@ -535,7 +535,7 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 ## STT 내용 A/B 평가
 
-계획은 docs/plan/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.
+계획은 docs/plan/archive/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.
 
 검증 결과: Unit 203개 실패·오류·생략 0(신규 8개), Whisper 포함 Debug/Release·Lint·androidTest APK 생성 성공. 후속 기기 테스트 소스 변경 후 androidTest APK·Lint 재검증 성공. Debug APK에만 평가 JNI와 Kotlin 클래스가 있고 Release에는 없음을 확인했다. 이 문장은 기기 실행 전 준비 결과이며, 이후 실제 A/B 수치와 PR #22 앱 복구 확인은 아래 후속 기록에 남겼다. 제품 인식 개선 완료와는 구분한다.
 
@@ -580,7 +580,7 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 ## STT 어휘 힌트 평가 경로 (2026-11-20)
 
-계획: docs/plan/stt-prompt-evaluation.md. 기존 명시 SttContentProbeDeviceTest에서 comparison=rail-vocab-v1이면 Greedy/고정 힌트 Greedy를 비교한다. comparison 생략 시 기존 beam5, candidateFirst 생략 시 beamFirst 의미를 유지한다. inputKind=silence는 빈 accepted 목록만 허용하고 accepted=null/별도 unexpectedText로 TEXT·EMPTY·ERROR를 구분한다. 입력 설정 오류는 녹음 전에 거부한다. 실제 실행 spec은 평가 guide를 따른다.
+계획: docs/plan/archive/stt-prompt-evaluation.md. 기존 명시 SttContentProbeDeviceTest에서 comparison=rail-vocab-v1이면 Greedy/고정 힌트 Greedy를 비교한다. comparison 생략 시 기존 beam5, candidateFirst 생략 시 beamFirst 의미를 유지한다. inputKind=silence는 빈 accepted 목록만 허용하고 accepted=null/별도 unexpectedText로 TEXT·EMPTY·ERROR를 구분한다. 입력 설정 오류는 녹음 전에 거부한다. 실제 실행 spec은 평가 guide를 따른다.
 
 - Unit: :app:testDebugUnitTest 211개 실패·오류·생략 0. 신규 모드 선택·순서·무힌트 baseline/Beam 보존·고정 힌트·알 수 없는 설정 거부·발화/무발화 정답 분리 8개 포함.
 - Integration: Whisper 포함 :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest 성공(전체 명령은 계획에 기록). APK 내부 평가 JNI/Kotlin은 Debug에만 있으며 Release에 없음을 확인했다.

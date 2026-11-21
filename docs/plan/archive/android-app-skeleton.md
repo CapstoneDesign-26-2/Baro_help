@@ -15,7 +15,7 @@
 - 빌드 JVM은 로컬 Android Studio의 JBR 25를 사용하고 Java/Kotlin 바이트코드는 17로 맞춘다. 전역 Java 설정을 수정하지 않고 실행 시 JAVA_HOME을 지정한다.
 - 검증 기준: Unit은 동작 로직이 없어 테스트 미정의/미수행으로 남긴다. Integration은 APK 빌드·Lint·manifest 확인, App(E2E)은 API 36 에뮬레이터 설치·시작·화면 확인을 수행한다. 이번 결과를 전체 계획 완료로 처리하지 않는다. 실제 명령은 검증 지침에 추가한다.
 
-현재 결과: 프로젝트 생성·APK 빌드·Lint·API 36 설치/시작 화면 확인을 완료했다. Unit은 NO-SOURCE이며 실제 테스트는 없다. Lint의 남은 경고 8개와 미검증 범위는 [검증 기록](../projects/baro-help/verification/verification.md)에 남겼다. 요청 입력·세션·핵심 기능 연결은 아직 미구현이다.
+현재 결과: 프로젝트 생성·APK 빌드·Lint·API 36 설치/시작 화면 확인을 완료했다. Unit은 NO-SOURCE이며 실제 테스트는 없다. Lint의 남은 경고 8개와 미검증 범위는 [검증 기록](../../projects/baro-help/verification/verification.md)에 남겼다. 요청 입력·세션·핵심 기능 연결은 아직 미구현이다.
 
 ### 2026-11-02 착수 범위: 최소 도움 흐름
 
@@ -45,7 +45,7 @@
 
 ## 건드리는 대상 (edges에서 인용)
 
-기준: [엣지맵](../projects/baro-help/code/baro-help.edges.md)의 A/B/C표.
+기준: [엣지맵](../../projects/baro-help/code/baro-help.edges.md)의 A/B/C표.
 
 | 대상 | 소유권(A표) | 연관해서 볼 것(B표) | 충돌 주의(C표) |
 |---|---|---|---|
@@ -77,7 +77,7 @@
 
 ## 수용기준 (verification에서 지목)
 
-기준: [검증 지침](../projects/baro-help/verification/verification.md). 아래는 후속 구현의 기준이며 아직 통과한 결과가 아니다.
+기준: [검증 지침](../../projects/baro-help/verification/verification.md). 아래는 후속 구현의 기준이며 아직 통과한 결과가 아니다.
 
 - [x] Unit: `:app:testDebugUnitTest` 40개 통과. 전이·취소·늦은 결과 폐기·중복 진행 방지·오래된 화면·무진척을 포함한다.
 - [x] Integration: 두 변형 빌드·Lint 오류 0, `HelpFlowTest` 5개 통과. 대체 구현의 성공/실패/지연은 Unit, 서비스/오버레이 수명은 수동 E2E로 확인했다.

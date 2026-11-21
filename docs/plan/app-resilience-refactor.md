@@ -33,7 +33,7 @@
 
 ## 2. 읽을 문서와 소유권
 
-원본: [코드맵](../projects/baro-help/code/baro-help.code.md), [edges](../projects/baro-help/code/baro-help.edges.md), [verification](../projects/baro-help/verification/verification.md), [AI 계약](../projects/baro-help/guide/ai-integration.md), [OCR·음성 계약](../projects/baro-help/guide/ocr-speech-integration.md), [엔진 인계](../projects/baro-help/guide/engine-handoff.md), [라이브 데모](korail-live-demo.md), [실기기 관찰](../projects/baro-help/reference/korail-flow-observation.md).
+원본: [코드맵](../projects/baro-help/code/baro-help.code.md), [edges](../projects/baro-help/code/baro-help.edges.md), [verification](../projects/baro-help/verification/verification.md), [AI 계약](../projects/baro-help/guide/ai-integration.md), [OCR·음성 계약](../projects/baro-help/guide/ocr-speech-integration.md), [엔진 인계](../projects/baro-help/guide/engine-handoff.md), [라이브 데모](archive/korail-live-demo.md), [실기기 관찰](../projects/baro-help/reference/korail-flow-observation.md).
 
 ### edges에서 인용한 기준선
 

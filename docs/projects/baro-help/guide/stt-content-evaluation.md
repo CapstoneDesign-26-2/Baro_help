@@ -62,7 +62,7 @@ Unit은 정규화의 의미 훼손 방지를 확인한다. 빌드·androidTest A
 
 ## 고정 어휘 힌트 비교
 
-[실험 계획](../../../plan/stt-prompt-evaluation.md)의 후속 후보다. comparison을 생략하면 기존 beam5 비교가 유지된다. comparison='rail-vocab-v1'이면 Greedy와 고정 힌트를 넣은 Greedy만 비교한다. 임의 프롬프트를 spec에서 받지 않으며, 정답 문장을 힌트로 주입하지 않는다. candidateFirst로 실행 순서를 바꾸고, 이전 beamFirst는 호환을 위해 유지한다(candidateFirst가 우선).
+[실험 계획](../../../plan/archive/stt-prompt-evaluation.md)의 후속 후보다. comparison을 생략하면 기존 beam5 비교가 유지된다. comparison='rail-vocab-v1'이면 Greedy와 고정 힌트를 넣은 Greedy만 비교한다. 임의 프롬프트를 spec에서 받지 않으며, 정답 문장을 힌트로 주입하지 않는다. candidateFirst로 실행 순서를 바꾸고, 이전 beamFirst는 호환을 위해 유지한다(candidateFirst가 우선).
 
 rail-vocab-v1의 UTF-8 SHA-256은 `139fc8861bf6495a589da6c965097032a21e171974a3c3b56b64e706726d5fec`다. 고정 문자열은 SttContentProbe.RAIL_PROMPT와 계획에 기록했다. 힌트 내용/순서가 바뀌면 새 후보로 구분한다. native는 호출 동안 문자열 수명을 유지하며, Beam과 힌트를 동시에 쓰는 요청은 거부한다. 제품 transcribe에는 적용하지 않는다.
 

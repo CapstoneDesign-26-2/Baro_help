@@ -38,7 +38,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 브랜치·PR·리뷰·역할 등 협업 방식 | `docs/collaboration.md` |
 | AI 담당: 요청 해석 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ai-integration.md` |
 | OCR·음성 담당: OCR·STT·TTS 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ocr-speech-integration.md` |
-| 11월 10일 데모 목표·남은 작업 | `docs/plan/korail-live-demo.md` |
+| 지금 진행 중인 일·다음 할 일·계획서 목록 | `docs/plan/README.md` |
 | 프로젝트 개요·목적 | `docs/projects/baro-help/guide/overview.md` |
 | 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
 | 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
