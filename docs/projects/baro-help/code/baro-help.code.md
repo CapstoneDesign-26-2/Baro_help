@@ -66,7 +66,9 @@
 | 기능 | 경로·심볼 |
 |---|---|
 | 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
-| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs` |
+| AI 실행(PC) | `tools/screen-reasoning/run-ai.mjs`: `parseArgs`, `defaultRunId`, `instrumentCommand`, `instrumentPassed`, `inputFiles`(정답 파일 제외), `litertVersion`, `main`(입력 파일만 기기로 보내 실행 → 결과 JSONL·`run.json` 받아 오기 → 기기 사본 삭제) |
+| AI 실행(기기, androidTest) | `ai/ScreenReasoningDeviceTest.kt`: `run`(사례 → 결과 JSONL·`run.json`, 웜 60초/콜드 120초 제한, `TIMEOUT`·`ENGINE_ERROR`, 입력 토큰 수, 생각 채널을 `raw`와 분리); `ai/ScreenReasoningPrompt.kt`: `systemInstruction`(sr-v1·sr-v2·sr-v3), `userMessage`(요소 한 줄 목록, 입력 A/B); `ai/ScreenReasoningFacts.kt`: `elementTags`·`screenFacts`(sr-v3의 사실 표시, 다음 행동은 정하지 않음) |
+| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs`, `tools/screen-reasoning/run-ai.test.mjs`, `androidTest/.../ai/ScreenReasoningPromptTest.kt` |
 
 ## 참고용 웹 프로토타입
 
@@ -131,6 +133,7 @@
 |---|---|
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
 | test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, androidTest/.../ai/TripJsonTest.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
+| androidTest/.../ai/ScreenReasoningDeviceTest.kt, ScreenReasoningPrompt.kt, ScreenReasoningFacts.kt, ScreenReasoningPromptTest.kt | 실험 도구 안내, 이 코드맵, 엣지맵, 검증 지침, AI 엔진 트레이드오프(화면 추론 결과) |
 
 ## Android 한국어 TTS
 
