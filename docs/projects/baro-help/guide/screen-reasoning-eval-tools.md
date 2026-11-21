@@ -69,6 +69,8 @@ node tools/screen-reasoning/eval.mjs score --cases <사례 폴더> --results <�
 - 입력 A는 모든 사례, 입력 B는 `history`가 있는 사례만 돌린다(`--inputs`로 줄일 수 있다). 순서는 반복 회차 → 사례(파일 이름순) → 입력이다.
 - 비교 실험 인자: `--prompt sr-v1|sr-v3`(sr-v3는 앱이 확인한 사실 표시를 넣는 형식 제안용), `--backend cpu`, `--max-tokens`, `--thinking <생각 토큰 예산>`, `--model <files/ 안의 .litertlm>`, `--warm-timeout-ms`·`--cold-timeout-ms`. 바꾼 값은 `run.json`에 남는다. 생각 내용은 `raw`가 아니라 결과 줄의 `thought`에 따로 남는다.
 - 실패하면 기기 로그를 본다: `adb logcat -d -s BaroScreenEval:I`.
+- 실행하는 동안 기기 화면을 켜 둔다. SM-X520에서 화면이 꺼진 동안에는 GPU 출력이 `<pad>`만 나오고 호출이 5~83초로 흔들렸다. 다시 켜자 같은 입력의 답이 정상으로 돌아왔다([2026-11-21 보고](../../../reports/2026-11-21.md)). 이렇게 깨진 출력도 `raw`로 기록되어 형식 오류로 채점되므로, 결과에 `<pad>`가 있으면 그 실행은 버린다.
+- 테스트 실행(`am instrument`)은 앱 프로세스를 강제 종료하고, 그 뒤 Baro Help 접근성 서비스가 동작하지 않는다(SM-X520, 2026-11-21). 설정에서 빠지거나, 켜진 채 `dumpsys accessibility`의 "Crashed services"에 남아 연결되지 않는다. 실행 뒤 앱을 쓰려면 설정 → 접근성에서 Baro Help를 껐다 켠다.
 - 결과 원문은 Git에 올리지 않는다. AI 담당은 Git 제외 `artifacts/screen-reasoning/results/`에 둔다.
 
 ## 5. 채점
