@@ -4,7 +4,7 @@
 
 한 번 녹음한 PCM을 메모리에서 재사용해 main 9b31a95와 같은 greedy 기준선과 beam size 5 후보를 비교한다. 실험 코드는 Debug와 명시 실행 androidTest에만 있으며, 결과를 앱 세션·AI·화면 조작에 넘기지 않는다. 제품의 STT 정확도를 개선했다고 확정한 기능이 아니다.
 
-두 방식 모두 VAD를 적용하지 않고 동일 전체 PCM을 사용한다. PR #22의 VAD 회귀 검증과 분리한다. 각 호출은 새로운 CPU context/한국어/4스레드이며 candidate는 기준선의 strategy·beam size만 바꾼다. initial_prompt는 사용하지 않는다.
+두 방식 모두 VAD를 적용하지 않고 동일 전체 PCM을 사용한다. PR #22의 VAD 회귀 검증과 분리한다. 각 호출은 새로운 CPU context/한국어/4스레드다. 기본 beam 비교는 strategy·beam size만 바꾸며 initial_prompt를 사용하지 않는다. 별도 어휘 힌트 비교에서는 두 모드 모두 Greedy를 유지하고 initial_prompt만 바꾼다.
 
 ## 준비
 
@@ -59,3 +59,23 @@ Unit은 정규화의 의미 훼손 방지를 확인한다. 빌드·androidTest A
 
 ## 발화 시점 안내 보완
 채팅 안내 지연으로 녹음 시간을 놓친 사례가 있어 기기 테스트 자체의 안내 창을 사용한다. 휴대폰 잠금을 해제하고 준비 창을 본 뒤, 화면이 ‘지금 말하세요’로 바뀌면 지정 문장을 한 번 말한다. 일반 앱의 듣기 화면은 표시하지 않는다. 녹음 종료 후 처리 중으로 바뀌고 테스트 종료 시 창을 닫는다. 안내 창이 있는 동안만 화면 켜짐을 유지한다. 발화 시점을 놓치거나 안내 창이 보이지 않았다면 정확도 평가로 사용하지 않는다.
+
+## 고정 어휘 힌트 비교
+
+[실험 계획](../../../plan/stt-prompt-evaluation.md)의 후속 후보다. comparison을 생략하면 기존 beam5 비교가 유지된다. comparison='rail-vocab-v1'이면 Greedy와 고정 힌트를 넣은 Greedy만 비교한다. 임의 프롬프트를 spec에서 받지 않으며, 정답 문장을 힌트로 주입하지 않는다. candidateFirst로 실행 순서를 바꾸고, 이전 beamFirst는 호환을 위해 유지한다(candidateFirst가 우선).
+
+rail-vocab-v1의 UTF-8 SHA-256은 `139fc8861bf6495a589da6c965097032a21e171974a3c3b56b64e706726d5fec`다. 고정 문자열은 SttContentProbe.RAIL_PROMPT와 계획에 기록했다. 힌트 내용/순서가 바뀌면 새 후보로 구분한다. native는 호출 동안 문자열 수명을 유지하며, Beam과 힌트를 동시에 쓰는 요청은 거부한다. 제품 transcribe에는 적용하지 않는다.
+
+기존 발화 spec에 다음 필드를 추가한다. accepted의 명시적 숫자 대안과 판정은 기존과 같다.
+
+```powershell
+$spec.comparison = 'rail-vocab-v1'
+$spec.candidateFirst = $false  # 다음 회차는 $true
+$spec.inputKind = 'speech'
+```
+
+무발화는 별도 spec으로 실행한다. 사용자에게 5초 동안 말하지 않도록 안내하고 inputKind='silence', recordMs=5000, accepted=@(), checks=@{}로 지정한다. 기기 안내는 ‘지금은 말하지 마세요’로 바뀐다. inputKind 생략 시 speech이며, speech는 비어 있지 않은 정답, silence는 빈 정답 목록만 허용한다. 알 수 없는 모드/입력 종류는 녹음 전에 거부한다.
+
+결과의 comparison/inputKind/promptId/promptSha256으로 설정을 식별한다. results의 키는 greedy와 rail-vocab-v1이다. 무발화 accepted는 null이며 unexpectedText는 TEXT이면 true, EMPTY면 false, ERROR면 null이다. ERROR를 무발화 차단 성공으로 세지 않는다. 발화의 unexpectedText는 null이다. 초기 준비 실패나 예외로 결과가 없는 실행도 별도로 보고한다.
+
+실제 음성·전사 원문은 출력하지 않는다. 짧은 답변의 확장·정상 시간/역명 회귀와 무발화 임의 출력을 함께 확인해야 한다. 빌드 통과나 단일 smoke 통과는 개선 효과의 증거가 아니다.
