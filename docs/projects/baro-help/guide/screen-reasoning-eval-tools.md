@@ -65,7 +65,7 @@ node tools/screen-reasoning/eval.mjs score --cases <사례 폴더> --results <�
 
 - 결과 폴더에 `<runId>.jsonl`(형식 문서 5절)과 `<runId>.run.json`(커밋·모델 SHA-256·런타임·백엔드·프롬프트 버전·생성 설정·시간 제한·반복 순서·기기 상태·PSS·사례별 입력 토큰)이 생긴다. 같은 `runId`가 있으면 덮어쓰지 않고 멈춘다.
 - 사례 폴더의 `<caseId>.input.json`만 기기로 보낸다. 정답 파일은 보내지 않는다. 실행이 끝나면 기기에 보낸 사례와 결과를 지운다.
-- 기본값(GPU, 토큰 한도 2048, 프롬프트 sr-v2, 생각 끔, 웜 60초/콜드 120초, 예열 없음)이 팀 형식의 실행 방법이다. 첫 호출은 `cold: true`이고 `modelMs`에 모델 로딩이 들어간다.
+- 기본값(GPU, 토큰 한도 2048, 프롬프트 sr-v2, 생각 끔, 웜 60초/콜드 120초, 예열 없음)이 팀 형식의 실행 방법이다. 첫 호출은 `cold: true`이고 `modelMs`에 모델 로딩이 들어간다. 모델 로딩이 실패(`ENGINE_ERROR`)하거나 콜드 시간 제한을 넘으면(`TIMEOUT`) 그 시도를 기록하고 실행을 멈춘다. 남은 시도는 결과가 없는 사례로 채점된다.
 - 입력 A는 모든 사례, 입력 B는 `history`가 있는 사례만 돌린다(`--inputs`로 줄일 수 있다). 순서는 반복 회차 → 사례(파일 이름순) → 입력이다.
 - 비교 실험 인자: `--prompt sr-v1|sr-v3`(sr-v3는 앱이 확인한 사실 표시를 넣는 형식 제안용), `--backend cpu`, `--max-tokens`, `--thinking <생각 토큰 예산>`, `--model <files/ 안의 .litertlm>`, `--warm-timeout-ms`·`--cold-timeout-ms`. 바꾼 값은 `run.json`에 남는다. 생각 내용은 `raw`가 아니라 결과 줄의 `thought`에 따로 남는다.
 - 실패하면 기기 로그를 본다: `adb logcat -d -s BaroScreenEval:I`.

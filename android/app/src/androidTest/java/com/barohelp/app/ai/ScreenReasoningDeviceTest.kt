@@ -179,6 +179,8 @@ class ScreenReasoningDeviceTest {
                     inputTokens.put("${a.caseId}:${a.input}", result.inputTokens)
                 } catch (e: TimeoutCancellationException) {
                     write(a, null, "TIMEOUT", SystemClock.elapsedRealtime() - startedAt, cold, null)
+                    // 로딩 중에 시간이 끝났으면 로딩 스레드가 아직 돌고 있다. 다음 시도가 모델을 한 번 더 올리지 않게 멈춘다.
+                    if (engine == null) break
                 } catch (e: Exception) {
                     Log.w(tag, "[$runId] ${a.caseId} 엔진 오류: ${e.javaClass.simpleName}: ${e.message}")
                     write(a, null, "ENGINE_ERROR", SystemClock.elapsedRealtime() - startedAt, cold, null)

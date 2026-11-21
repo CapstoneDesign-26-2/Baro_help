@@ -7,7 +7,7 @@ import org.json.JSONObject
  * 화면 추론 실험의 사례 입력 JSON(docs/plan/screen-reasoning-io.md 2절)을 Gemma 프롬프트로 바꾼다.
  *
  * 사례 JSON을 그대로 넣으면 좌석 화면 하나가 2,523토큰으로 GPU 한도 2048을 넘는다.
- * 같은 정보를 요소 한 줄 형식으로 옮기면 1,040토큰이다(docs/plan/screen-reasoning-ai.md 1단계 결과).
+ * 같은 정보를 요소 한 줄 형식으로 옮기면 1,040토큰이다(docs/projects/baro-help/reference/ai-engine-tradeoffs.md "화면 추론 실험").
  */
 object ScreenReasoningPrompt {
     const val VERSION = "sr-v1"
