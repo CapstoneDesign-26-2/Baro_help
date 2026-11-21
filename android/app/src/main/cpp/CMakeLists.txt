@@ -13,4 +13,5 @@ add_subdirectory("${WHISPER_CPP_DIR}" whisper-build EXCLUDE_FROM_ALL)
 
 add_library(baro_whisper SHARED whisper_jni.cpp)
 target_link_libraries(baro_whisper PRIVATE whisper)
+target_link_libraries(baro_whisper PRIVATE $<$<CONFIG:Debug>:log>)
 target_compile_features(baro_whisper PRIVATE cxx_std_17)
