@@ -1,5 +1,67 @@
 # 검증 지침
 
+## 2026-11-19 말하지 않은 날짜·시간의 코레일톡 달력 고르기
+
+- Unit `:app:testDebugUnitTest` 218개 실패·오류·생략 0(기존 208 + 정책 2·세션 3·코레일톡 규칙 4·테스트 화면 1, 시간 질문을 전제한 기존 4개는 새 동작으로 수정). 질문 생략·최종 확인 문구, 빠진 필드만 채우기와 지난 날짜·형식 오류 거부, 같은 실행에서 새 조건 사용과 해석 사본 갱신·진단 값 미기록, 채울 필드가 없을 때 온 값 거부(반복 판단 없음), 달력 열기→사용자 대기(날짜만 있으면 날짜를 맞춘 뒤 시간만 대기), 열기 전과 비교해 바뀐 `N시 이후` 표시만 바로 반영, 그대로인 표시·이전 표시 모름은 두 번 더 읽은 뒤 확인 카드, 고르지 않고 닫으면 다시 확인 뒤 달력 안내, reset 뒤 미반영을 확인했다. 자체 리뷰 지적(이전 표시 오인·반복 판단·자동 재열기·안내 재확인)을 반영한 결과다.
+- Integration/빌드: `whisperCppDir` 지정 `assembleDebug`·`assembleRelease`·`lintDebug` 성공, Lint 오류 0·경고 19. 이 Mac은 `~/.gradle/gradle.properties`에 `whisperCppDir`를 두어 모든 빌드에 Whisper를 포함한다(개인 설정, 커밋 제외).
+- Integration/화면-세션: `ANDROID_SERIAL=emulator-5554`(Capstone_Play_API36, arm64)에서 `connectedDebugAndroidTest` 29개 중 24개 통과·실패 0·생략 5(기기·모델 전용 프로브). 리뷰 반영 뒤 재실행 결과도 같다. `HelpFlowTest`는 시간 질문 없이 승객 질문으로 넘어가도록 고쳤다. 갤탭에서는 실행하지 않았다(앱·모델 삭제 위험).
+- SM-X520: 리뷰 반영 debug APK `install -r` 성공(11:55), 새 프로세스 진단에서 `OCR_AI_TTS_REAL_STT_REAL`·원문 ON, Whisper 모델·접근성 연결 유지. 앱 시작만 확인했고 요청·달력 고르기·조회는 실행하지 않았다. `검증 명령 미정의(App(E2E) 코레일톡 자동)`. 사용자 수동 확인 필요: 날짜·시간 없이 요청 → 최종 확인 ‘코레일톡 달력에서 직접 고르기’ → 안내/자동 모드에서 달력 도착 시 고르기 안내 → 고른 뒤 ‘선택 완료’ → 같은 날짜·시각으로 조회까지. 달력을 고르지 않고 닫기·시간을 건드리지 않고 선택 완료도 확인한다. 근거는 진단 `schedule.chosen`·`state`·`rule.evaluated`.
+
+## 2026-11-17 실제 Gemma 해석 제한 40초 시험 설정
+
+- 사용자 요청으로 debug 모델 연결 구성의 `assistantTimeoutMillis`만 20초에서 40초로 변경했다. STT 단계별 제한·대체/release의 기본 8초·엔진 내부는 그대로다.
+- Unit 208개 실패·오류·생략 0. Whisper 소스 지정 debug/release·Lint·androidTest APK 생성 성공, Lint 오류 0. 시간 설정 한 곳의 변경으로 새 Unit은 추가하지 않았다.
+- SM-X520에 기존 키 서명본 `install -r` 성공, 설치 APK 해시 일치·실제 Gemma/Whisper 선택·두 모델 크기·접근성 연결·원문 ON·Idle 확인. 설치 확인에서는 마이크·합성 요청을 실행하지 않았다. 기기 instrumentation 및 코레일톡 전체 회귀 미실행. [보고서](../../../reports/2026-11-17.md)를 따른다.
+- 후속 직접 모델 시험: 같은 프로세스에서 합성 요청 4개를 debug submit으로 전달해 모두 SUCCESS·JSON 완료, 6.060/5.932/5.819/6.185초. 두 역 요청은 두 역만, 단일 역 요청은 출발역만 반환했으며 날짜는 모두 null이다. 단일 역을 출발로 해석한 의미의 적절성은 별도 판단이다. 모두 기존 20초 안에 끝났으므로 제한 확대가 문제를 해결했다는 증거가 아니다. STT는 호출하지 않았고 음성→해석 경로의 원인 대조는 미완료다.
+- 11:56 사용자 음성 재시험의 메타데이터 확인: 같은 processRunId 36f15193의 세션 -5에서 STT 처리 4.123초 후 FINAL, Gemma 해석 5.712초 후 SUCCESS·모델 출력 62자. logcat 첫 출력 4.693초·완료 5.708초·13조각. 이 정상 음성 실행은 STT를 거치면 항상 실패한다는 가설과 맞지 않으며, 이전 실패의 원인과 재시작 효과는 미확정이다. 실제 발화 원문은 기록하지 않는다.
+
+## 2026-11-17 머지 리뷰 복구 보완
+
+- 수정 전 합성 Unit에서 복귀 전환 공백 뒤 SCREEN_UNKNOWN 전환, 공백 지속 시 WaitingForTarget 전환, 새 열차에서도 이전 좌석 때문에 SEAT_MISMATCH가 발생함을 확인했다. 수정 후 기존 203개에 5개를 추가한 Unit 208개 실패·오류·생략 0.
+- 추가 회귀: 공백→취소 확인창의 복구 목적·전용 닫기 유지와 홈 도달, 공백 지속의 제한/재전송 금지, 전환 중 중단, 새 열차의 올바른 좌석 안내, 버린 열차 선택 제안의 이전 맥락 보존. 기존 예매 실행 후 재조작 차단도 전체 Unit에서 통과했다.
+- `-PwhisperCppDir` 지정 debug/release·Lint·androidTest APK 생성 성공. Lint 오류 0·경고 19·힌트 2, debug APK의 arm64-v8a/libbaro_whisper.so 포함 확인.
+- 실기기 미조작·미설치, 스크린샷/OCR 미사용. 전체 기기 instrumentation 및 수정본 요청→예약 완료 회귀 미실행. 코레일톡 자동 E2E 검증 명령 미정의. [계획](../../../plan/korail-recovery-merge-fixes.md)·[보고서](../../../reports/2026-11-17.md)를 따른다.
+
+## 2026-11-17 갤탭 실제 STT 배포 준비
+
+- 통합 커밋 da433f9 이후 앱 코드는 변경하지 않았다. 앞선 Unit 203개 결과를 재사용하며 native 실행 성공과 구분한다.
+- 지정 whisper.cpp 리비전·NDK 25.2.9519653·CMake 3.22.1로 -PwhisperCppDir를 지정해 debug/release·Lint·androidTest APK 빌드 성공. debug APK의 arm64-v8a/libbaro_whisper.so 포함 확인.
+- 다국어 base 모델 147,951,465바이트의 로컬/기기 해시 일치, install -r 성공. SM-X520 진단 process.start에서 OCR_AI_TTS_REAL_STT_REAL 확인. Idle·원문 ON·접근성 활성 유지. 마이크 권한 미허용 상태를 확인하고 녹음은 시작하지 않았다.
+- 실제 발화 인식·긴 발화·취소/재시작은 사용자 시험 전 미검증이다. 기기 instrumentation 미실행. 상세 근거는 [11월 17일 보고서](../../../reports/2026-11-17.md)를 따른다.
+
+## 2026-11-17 main 통합
+
+- origin/main b613a82(PR #12·#8 포함)를 이탈 복구 브랜치에 통합 준비했다. Unit 203개 실패/오류/생략 0, debug/release·Lint·androidTest APK 빌드 성공. Lint 오류 0·경고 19·힌트 2.
+- SM-X520 실제 Gemma GPU, 글 주입: 날짜 없는 합성 요청 2개에서 모델 원문·앱 결과 날짜 없음, 첫 확인에 날짜 없음. 구간 요청의 첫 확인 승인 뒤 날짜 질문, '내일' 답변 뒤 2026-11-18과 기존 구간 보존·시각 질문 확인. 초기 첫 요청은 로딩/예열이 20초 제한을 넘어 시간 초과했으며 예열 후 새 요청 성공과 구분한다.
+- Whisper 코드는 main과 동일하지만 이번 APK는 선택형 네이티브 빌드 구성이 없어 실제 STT 미검증이다. 전체 기기 instrumentation·조회부터 예약 완료까지 회귀 미실행. 상세 로그는 [통합 보고서](../../../reports/2026-11-17.md)를 따른다. 기기 원문 ON 유지.
+
+## 2026-11-15 오버레이 가림 후속
+
+- Unit 169개 실패/오류/생략 0. 카드 배치 4개 추가(넓은 화면 탭 공간·사용자 위치/대상 회피·경계 제한/회전·좁은 화면). debug/release·Lint·androidTest APK 생성 성공. 기기 instrumentation 미실행.
+- SM-X520 수정 APK: 완료 안내 중 상단 탭 접근, 카드 끌기 후 두 탭 왕복에서 위치 유지·완료 안내 유지, 세로 회전 후 화면 내 카드 표시와 가로 복원 확인. 결과는 초기 관찰 갱신으로 OCR 2회 후 약 31초간 추가 OCR/재판단 없이 안내 유지. 무한 반복은 이번에 재현되지 않아 안전 검사 정책은 바꾸지 않았다.
+- 원문 OFF·Idle, 회전 설정 원복, 임시 캡처 삭제. 예약·결제 미수행. 세부 근거·검증 범위는 [보고서](../../../reports/2026-11-15.md)를 따른다.
+
+## 2026-11-15 조회 옵션 재방문
+
+- Unit 165개 실패/오류/생략 0, debug/release·Lint·androidTest APK 생성 성공. 현재 선택 요약 기반 완료 판단, 재방문·실제 선택 변경·부분/중복 요약·reset·미확정 판단·충돌 검증.
+- SM-X520 수정본: 두 앞 탭 재방문에서 완료한 직통을 다시 요구하지 않고 남은 조회옵션 안내, KTX로 바꾸면 요청 열차 종류 복원 안내, 포함 옵션을 끄면 완료 안내·버튼 강조, 적용 후 결과 OCR·안내 재개 확인. 전부 완료한 상태의 모든 탭 재방문은 Unit 기준이며 실기기의 상단 탭 가림 한계는 남아 있다.
+- 사용자 확인: 복구 안내·날짜·수정·앱 이탈은 일단 정상이라는 피드백. 에이전트의 전체 시나리오 재검증과 구분한다. 예약·결제·기기 instrumentation 미실행. 스크린샷 이유와 로그·한계는 [11월 15일 보고서](../../../reports/2026-11-15.md)를 따른다.
+
+## 2026-11-13 코레일톡 날짜·이탈 처리 작업본
+
+- 복구 오버레이 추가 보완 최종: Unit 159개 실패/오류/생략 0, debug/release·Lint·androidTest APK 생성 성공(오류 0·경고 17·힌트 2). SM-X520에서 미분류 화면의 실제 복귀 버튼→홈 안내 재개, 날짜 없는 수정 폼의 복귀 버튼 3회(CLOSE/CLOSE/SYSTEM)→홈 안내 재개를 확인했다. 각 명시적 누름만 실행하며 변경 없는 관찰·대상 밖·결과 미확인 조작에서는 반복하지 않는다. 개발 규칙 래퍼를 통과한 복귀 대상 전달도 Unit으로 검증했다. 다른 열차/좌석 등의 최신 버튼 회귀와 예약 완료는 남아 있다. 상세 로그/가림 관찰/스크린샷 이유는 보고서를 따른다.
+
+- 11:33 서명키 인계 후: 제공 키의 인증서가 기존 설치본과 같음을 확인하고 재서명 APK의 `install -r` 성공. 모델·접근성 설정 유지. SM-X520에서 날짜 확인/수정/재승인, 날짜 없는 수정 폼의 `FORM_DATE_MISSING` 조회 차단과 홈 복귀 재개, 다른 열차 선택의 `TRAIN_MISMATCH` 복구와 올바른 열차 재개를 확인했다. 조회·옵션·실제 OCR·열차/객실/좌석 선택 후 예매 안내까지 진행했고 승인 전 예매는 누르지 않았다. 안내 중단·Idle과 원문 OFF 확인. 예약 완료·나머지 이탈 시나리오 및 예매 안내 강조 위치 후보는 후속 검증이다. 아래 최초 서명 불일치 설치 제한은 해소됐고 전체 실기기 완료를 뜻하지 않는다.
+
+- 2026-11-15 정정: 중복 날짜 확인을 제거하고 최종 확인 직후 모드를 선택한다. 일반 도움은 코레일톡을 실행하고 해당 패키지를 기다린다. Unit 159개 실패/오류/생략 0, debug/release·Lint·androidTest APK 생성 성공. 갤탭의 실제 GPU 합성 요청(역방향 구간·12월 3일)으로 ConfirmPlan → ChooseMode → 코레일톡 실행 → form.guide를 확인했다. 조회·예약은 하지 않았다. 기존 11월 13일 검증은 앱 시작 화면에서의 잘못된 개발용 모형 진입을 검증하지 못했다. 상세 로그와 한계는 2026-11-15 보고서를 따른다.
+
+- 계획: [korail-off-path-recovery](../../../plan/korail-off-path-recovery.md), 근거·예외 표·AI 담당 전달 초안: [조사 보고서](../../../reports/2026-11-13.md).
+- Unit: Windows/JBR 25에서 `gradlew.bat :app:testDebugUnitTest`, 151개 실패/오류/생략 0. 날짜 없는 폼에서 이전 날짜 조회 차단, 로그인 대기 예산의 앱 왕복 보존, 미분류/조건 불일치 복구 대기, 예매 실행 후 폼·모르는 화면의 재조작 차단을 확인했다.
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 17·힌트 2. `git diff --check` 통과. 화면-세션 기기 테스트는 미실행이다.
+- App(E2E)/기존 설치본 SM-X520: 실제 Gemma GPU의 합성 날짜 5종을 해석·첫 확인까지 관찰했다. 절대 날짜 11월 20일은 홈→달력→결과까지 유지됐다. 내일(14일)은 날짜 없는 수정 폼에서 이전 날짜 20일로 재조회돼 앱 결함을 재현했다. 날짜 미언급 시 모델이 오늘을 채우는 동작도 별도로 확인했다.
+- 수정본의 `install -r`는 서명 불일치(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`)로 실패했다. 앱 제거 없이 기존 APK 백업·모델·접근성 설정을 유지했고 기존 서명키를 사용자에게 요청했다. 수정본 실기기·예약 완료·예외 시나리오 회귀는 미검증이다. `connectedDebugAndroidTest`는 갤탭 앱/모델 제거 위험 때문에 실행하지 않았다. `검증 명령 미정의(App(E2E) 코레일톡 자동)`.
+- 활성 세션의 `uiautomator dump`가 UiAutomation flags=0x0 등록으로 접근성 서비스를 억제해 SERVICE_LOST를 일으켰다. 이후 진단에 없는 조작 위치·날짜 확인에만 스크린샷을 사용했다. 별도 OCR은 미사용이며 원문 스위치를 껐고 임시 화면 파일을 제거했다. 예약 생성·결제는 실행하지 않았다.
+
 ## 개발 하네스
 
 | 계층 | 명령 | 성공 기준 |
@@ -77,7 +139,7 @@ adb -s emulator-5554 shell settings put secure enabled_accessibility_services co
 adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 ```
 
-1. 앱의 ‘테스트 화면 열기’ → B·초록 점·말풍선 확인 → B → 투명 패널 뒤로 테스트 화면이 보임 → 눌러서 말하기(대체 음성) → 네, 맞아요 → 질문 2개 답변 → 조건 확인 → 네, 맞아요.
+1. 앱의 ‘테스트 화면 열기’ → B·초록 점·말풍선 확인 → B → 투명 패널 뒤로 테스트 화면이 보임 → 눌러서 말하기(대체 음성) → 네, 맞아요 → 승객 질문 답변(말하지 않은 시간은 묻지 않음) → 조건 확인 → 네, 맞아요. 테스트 화면에서는 시간 고르기 안내가 나오면 시간 버튼을 직접 누른다.
 2. 대신 해주세요: 강조·손가락 표시가 버튼과 일치하고 체크리스트가 한 단계씩 진행해 조회 결과와 완료 카드에 도달한다. 확인 후 B가 돌아온다.
 3. 알려주세요: 어두운 막 아래의 강조된 곳을 직접 누르면 다음 단계로 넘어가고 단계 표시가 바뀐다.
 4. B를 끌어 옮기면 가까운 가장자리에 붙고, 옮긴 위치에서 눌러도 패널이 열린다.
@@ -667,4 +729,25 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 
 - Unit: `:app:testDebugUnitTest` 229개 통과(`CheckTravelDateTest` 10개: 숫자 날짜 계산, 연말, 기간·다음 달·없는 날짜·다른 날짜 표현은 모델 값 유지, 코드가 확정한 날짜의 unresolved 제거, 섞인 항목·모델이 정한 날짜의 항목 유지).
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18(기준선과 같음).
-- 미실행: SM-X520 앱 흐름('22일 수원역에서 서울 가고싶어' 첫 확인의 날짜, '내일 서울에서 부산 3시 전에' 미해결 질문에 '3시 전'만 남는지; 이 빌드를 설치해 두었고 머지 뒤 팀장이 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
+- App(E2E, 머지 뒤): SM-X520, #28과 같은 debug 빌드(실제 Gemma GPU·Whisper). "22일 수원역에서 서울 가고싶어" → 모델은 여전히 날짜를 내지 않았지만(`{"conditions":{"departureStation":"수원","arrivalStation":"서울"}}`) 해석 결과 `travelDate` 2026-11-22, 첫 확인 "11월 22일, 수원에서 서울까지 열차를 찾고 싶으신 거죠?"(진단 로그, 팀장 확인).
+- 미실행: "내일 서울에서 부산 3시 전에"의 미해결 질문에 "3시 전"만 남는지(Unit으로만 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
+
+## 화면 추론 2차 1단계: 행동 목록 번호 형식 (2026-11-22)
+
+계획 [screen-reasoning-general.md](../../../plan/screen-reasoning-general.md) 1단계. 기준선 main `712214f`.
+
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs tools/screen-reasoning/run-ai.test.mjs` 20개 통과(새 사례: 행동 목록 생성, 번호 판정·무효 코드 `NO_ACTION`, `format` 집계, 고를 수 없는 정답 알림, 보낼 사본의 `actions`). `:app:testDebugUnitTest` 통과(제품 코드 변경 없음).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0.
+- Integration(기기): SM-X520에서 `ScreenReasoningPromptTest` 7개 통과(`am instrument -e class`; `connectedDebugAndroidTest`는 모델 삭제 때문에 쓰지 않음).
+- 사례 검사: `eval.mjs check`로 연습 9·봉인 6·봉인 30 모두 오류 0, 형식 2로 고를 수 없는 정답 0.
+- App(E2E): SM-X520에서 `run-ai.mjs --prompt sr-v4` → `score` 4회 실행(화면 켜 둠). 첫 판은 좌석 화면 토큰 초과(2,083)로 엔진 오류 3회라 버리고 꺼진 요소를 입력에서 뺐다. 연습 9×3, 봉인 6×3, 봉인 30×1에서 형식 무효 0, 시간 초과 0, 토큰 초과로 답을 못 받은 시도 2. 실행 뒤 기기 실행 폴더 삭제, 접근성 서비스 재활성화, 화면 설정 복구를 확인했다.
+- 정답률은 성공 기준이 아니라 결과로 [2026-11-22 보고](../../../reports/2026-11-22.md)에 적었다.
+
+## PR #29 최신 main 반영 검증 (2026-11-22)
+
+- 기존 평가 브랜치 `7e315e3`와 main `1612871`을 커밋 없이 로컬 병합했다. 충돌은 같은 날짜 보고서의 add/add 1개였다. AI 보고 133줄과 STT 보고 97줄을 본문 변경 없이 보존하고 제목 계층만 맞췄다. main의 앱·AI 코드와 문서는 그대로 반영했다.
+- 기존 보고의 Whisper 포함 전체 명령(`:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`) 재실행: BUILD SUCCESSFUL 1분 39초, 133태스크 중 32실행·101재사용. Unit 265개 실패·오류·생략 0, Lint 오류 0·경고 18·힌트 2.
+- SDK dexdump의 정의된 SttContentProbe 클래스는 Debug 1개·Release 0개다. readelf로 확인한 평가 JNI 동적 export도 각각 1개·0개이며 양쪽 APK에 Whisper native 라이브러리가 포함됐다. DEX 안의 이름 문자열 출현 수는 클래스 정의 수로 세지 않았다.
+- 기존 평가 Kotlin/JNI·Unit 4개는 병합 전과 동일하다. main 대비 Android 차이도 원래 PR #29의 평가 소스 4개뿐이다. 제품 decoder·정규화·고정 정답·기기 실행 절차를 추가 수정하지 않았다.
+- 문서 10개의 상대 링크 180개·제목 링크 3개, 보고서 양쪽 본문 보존, 충돌 표식·공백 검사를 통과했다. 보조 스크립트·보고서 원본 사본·빌드 로그는 Git 제외 artifacts/stt-main-sync/에 보관했다.
+- App(E2E)·실제 JNI 호출·발화 재평가는 이번에 미실행이다. 기기 설치·모델 변경·원문 기록을 하지 않았다. 이전 4/7과 CUE 결과는 기존 APK의 기록이며 최신 main의 실제 동작 통과로 해석하지 않는다. 로컬 병합 커밋과 원격 PR 갱신은 사용자 승인 후 진행한다.

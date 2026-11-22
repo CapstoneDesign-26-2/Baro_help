@@ -47,6 +47,7 @@ class BaroAccessibilityService : AccessibilityService() {
             onStopTapped = session::stop,
             onResultConfirmed = session::reset,
             onResumeTapped = session::resumeRecovery,
+            onRecoveryBackTapped = session::goBackForRecovery,
         )
         overlay = controller
         container.screenGateway.bind(this, controller::setCaptureHidden, controller::ownWindowBounds)

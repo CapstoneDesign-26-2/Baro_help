@@ -138,7 +138,11 @@ class AccessibilityScreenGateway(
         _gap.value = ScreenGap.NONE
         recordedUnavailable = null
         diagnostics?.event("observation.changed", "observationVersion" to version, "windowId" to root.windowId,
-            "nodeCount" to nodes.size, "truncated" to lastTruncated, "durationMs" to SystemClock.uptimeMillis() - startedAt)
+            "nodeCount" to nodes.size, "truncated" to lastTruncated, "durationMs" to SystemClock.uptimeMillis() - startedAt,
+            "nodeCountChanged" to (current != null && current.nodes.size != nodes.size),
+            "labelsChanged" to (current != null && current.nodes.map { it.text to it.description } != nodes.map { it.text to it.description }),
+            "geometryChanged" to (current != null && current.nodes.map { it.bounds } != nodes.map { it.bounds }),
+            "interactionChanged" to (current != null && current.nodes.map { listOf(it.checked, it.clickable, it.enabled) } != nodes.map { listOf(it.checked, it.clickable, it.enabled) }))
     }
 
     /** 같은 사유가 500ms마다 반복돼도 바뀔 때만 남긴다. 대상 밖 앱의 이름·내용은 기록하지 않는다. */
@@ -156,6 +160,14 @@ class AccessibilityScreenGateway(
 
     override fun tap(target: TargetRef, observationVersion: Long): TapResult =
         if (target.ocrFrameId == null) performDirect(ScreenAction.Click, target, observationVersion) else TapResult.FAILED
+
+    override fun goBack(observationVersion: Long): TapResult {
+        refresh()
+        val base = _observation.value?.takeIf { it.version == observationVersion } ?: return TapResult.SCREEN_CHANGED
+        val root = activeTargetRoot() ?: return TapResult.SCREEN_CHANGED
+        if (root.windowId != base.windowId || root.packageName?.toString() != base.packageName) return TapResult.SCREEN_CHANGED
+        return if (service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) == true) TapResult.SENT else TapResult.FAILED
+    }
 
     override suspend fun perform(action: ScreenAction, target: TargetRef, observationVersion: Long): TapResult {
         val base = _observation.value?.takeIf { it.version == observationVersion } ?: return actionGateway("STALE_BEFORE_ACTION", TapResult.SCREEN_CHANGED)

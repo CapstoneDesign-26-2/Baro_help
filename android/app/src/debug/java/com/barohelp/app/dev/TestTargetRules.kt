@@ -21,16 +21,24 @@ object TestTargetRules : HelpFlowRules {
         val passengers = conditions.passengers
         val wanted = (passengers?.adult ?: 0) + (passengers?.senior ?: 0)
         if (conditions.departureStation != "서울" || destination !in listOf("부산", "대전") ||
-            departure !in TestTargetLabels.DEPARTURES || wanted !in 1..4 ||
+            (departure != null && departure !in TestTargetLabels.DEPARTURES) || wanted !in 1..4 ||
             conditions.trainType != TrainType.ALL || conditions.cabinClass != CabinClass.STANDARD ||
             conditions.trainNumber != null || conditions.seatPosition != SeatPosition.ANY ||
             conditions.seatDirection != SeatDirection.ANY
         ) return RuleDecision.Unsupported("개발용 화면은 서울→부산/대전, 정해진 시간, 일반실 1~4명만 재현해요.")
+        if (conditions.travelDate == null) return RuleDecision.Unsupported("개발용 화면은 날짜 고르기를 재현하지 않아요.")
 
         val count = (1..4).firstOrNull { observation.hasText(TestTargetLabels.passengers(it)) }
             ?: return RuleDecision.Unsupported("개발용 테스트 화면을 확인할 수 없어요.")
         val destinationText = TestTargetLabels.destination(destination)
-        val departureText = TestTargetLabels.departure(departure!!)
+        // 말하지 않은 시간은 사용자가 테스트 화면에서 고른다. 코레일톡 달력 고르기의 세션 경로만 재현한다.
+        val shown = TestTargetLabels.DEPARTURES.firstOrNull { observation.hasText(TestTargetLabels.departure(it)) }
+        if (departure == null && observation.hasText(destinationText)) {
+            return if (shown != null) RuleDecision.ScheduleChosen(null, shown)
+            else RuleDecision.UserAction("원하는 출발 시간을 골라 주세요", "테스트 화면에서 시간을 눌러 주세요.",
+                ExpectedChange("출발 시간 선택") { n -> TestTargetLabels.DEPARTURES.any { n.hasText(TestTargetLabels.departure(it)) } })
+        }
+        val departureText = TestTargetLabels.departure(departure)
         if (observation.hasText(TestTargetLabels.RESULT)) {
             return if (count == wanted && observation.hasText(destinationText) && observation.hasText(departureText)) {
                 RuleDecision.Finished("개발용 테스트 화면의 조회 결과까지 왔어요.")
@@ -42,7 +50,7 @@ object TestTargetRules : HelpFlowRules {
                 ExpectedChange(expected), StepPlan(labels, index)),
         )
         if (!observation.hasText(destinationText)) return step(destination!!, destinationText, 0)
-        if (!observation.hasText(departureText)) return step(departure, departureText, 1)
+        if (!observation.hasText(departureText)) return step(departure!!, departureText, 1)
         if (count != wanted) {
             val adding = count < wanted
             return step(

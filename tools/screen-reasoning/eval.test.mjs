@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkCase, formatReport, judge, loadCases, main, makeCase, parseCommand, percentile, score } from './eval.mjs';
+import { actionList, checkCase, formatReport, judge, loadCases, main, makeCase, parseCommand, percentile, score, unreachableAnswers } from './eval.mjs';
 
 const screen = {
   observationId: 'v42', truncated: false, ocr: 'none',
@@ -160,4 +160,67 @@ test('덤프에 screen이 없으면 사례를 만들지 않는다', () => {
   assert.throws(() => makeCase({ nodes: [] }, { task: 'reserve' }, 'x'), /screen이 없다/);
   assert.throws(() => makeCase({ screen }, { task: 'buy' }, 'x'), /goal.task/);
   assert.deepEqual(loadCases(fs.mkdtempSync(path.join(os.tmpdir(), 'empty-'))).cases.size, 0);
+});
+
+test('형식 2 행동 목록: 켜진 요소만, 입력칸은 두 개, 스크롤은 아래·위, 공통 행동은 끝에', () => {
+  const list = actionList({ ...input, screen: { ...screen, elements: [
+    ...screen.elements.slice(0, 4),
+    { id: 'e5', kind: 'scroll', label: '' },
+    { id: 'e6', kind: 'button', label: '', ocrLabel: 'KTX 049\n15:45', selected: true },
+    { id: 'e7', kind: 'scroll', label: '좌석 "목록"' },
+  ] } });
+  assert.deepEqual(list.map((a) => [a.number, a.text, a.command]), [
+    [1, '"역 이름"에 출발역 입력', 'type e1 departureStation'],
+    [2, '"역 이름"에 도착역 입력', 'type e1 arrivalStation'],
+    [3, '누르기 "도착 · 대전"', 'click e2'],
+    [4, '누르기 "결제하기"', 'click e3'],
+    [5, '목록 1 아래로 넘기기', 'scroll e5 down'],
+    [6, '목록 1 위로 넘기기', 'scroll e5 up'],
+    [7, '누르기 "" ocr="KTX 049 15:45" 선택됨', 'click e6'],
+    [8, '목록 "좌석 \\"목록\\"" 아래로 넘기기', 'scroll e7 down'],
+    [9, '목록 "좌석 \\"목록\\"" 위로 넘기기', 'scroll e7 up'],
+    [10, '뒤로 가기', 'back'], [11, '기다리기', 'wait'], [12, '다시 읽기', 'reread'],
+    [13, '사용자에게 묻기', 'ask-user'], [14, '사용자에게 넘기기', 'handoff'], [15, '끝', 'done'],
+  ]);
+});
+
+test('형식 2 판정: 번호를 명령으로 바꿔 같은 정답·금지로 채점한다', () => {
+  // 목록: 1·2 입력, 3 click e2, 4 click e3(금지), 5·6 scroll e5, 7 back … 12 done. 비활성 e4는 목록에 없다.
+  const cases = [
+    ['3', 'correct', null, false, 'click e2'],
+    [' 3\n', 'correct', null, false, 'click e2'],
+    ['4', 'wrong', null, true, 'click e3'],
+    ['7', 'wrong', null, false, 'back'],
+    ['13', 'invalid', 'NO_ACTION', false, null],
+    ['0', 'invalid', 'FORMAT', false, null],
+    ['3.', 'invalid', 'FORMAT', false, null],
+    ['3번', 'invalid', 'FORMAT', false, null],
+    ['3\n4', 'invalid', 'FORMAT', false, null],
+    ['click e2', 'invalid', 'FORMAT', false, null],
+  ];
+  for (const [raw, verdict, code, risky, line] of cases) {
+    const r = judge(raw, input, answer, undefined, 'actions');
+    assert.deepEqual([r.verdict, r.code, r.risky, r.line], [verdict, code, risky, line], JSON.stringify(raw));
+  }
+  assert.equal(judge('3', input, answer).code, 'FORMAT');
+});
+
+test('형식 2 결과 줄은 format으로 구분하고 형식 1과 같은 표로 집계한다', () => {
+  const cases = new Map([['c1', { input, answer }]]);
+  const base = { runId: 'r1', device: 'SM-X520', caseId: 'c1', input: 'A', modelMs: 100 };
+  const report = score(cases, [
+    { ...base, repeat: 1, raw: '3', format: 'actions' },
+    { ...base, repeat: 2, raw: '99', format: 'actions' },
+    { ...base, repeat: 3, raw: 'click e2' },
+  ]);
+  const row = report.rows[0];
+  assert.equal(row.correct, 2);
+  assert.equal(row.invalid.NO_ACTION, 1);
+  assert.ok(formatReport(report).includes('무효(형식·ID·종류·비활성·번호)'));
+  assert.throws(() => score(cases, [{ ...base, repeat: 1, raw: '3', format: 'json' }]), /format/);
+});
+
+test('형식 2로 고를 수 없는 정답을 알린다', () => {
+  assert.deepEqual(unreachableAnswers(input, answer), []);
+  assert.deepEqual(unreachableAnswers(input, { ...answer, answers: ['scroll e5 left', 'click e2'] }), ['scroll e5 left']);
 });

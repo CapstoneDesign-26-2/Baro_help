@@ -48,8 +48,7 @@ class HelpFlowTest {
 
         waitFor(string(R.string.confirm_yes))
         click(string(R.string.confirm_yes))
-        waitFor("09:00 이후")
-        click("09:00 이후")
+        // 말하지 않은 시간은 묻지 않고 대상 앱 화면에서 고른다.
         selectPassengers()
         waitFor(string(R.string.plan_title))
         click(string(R.string.confirm_yes))
@@ -121,7 +120,6 @@ class HelpFlowTest {
         typeRequest("부산 표")
         click(string(R.string.send_request))
         waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
-        waitFor("시간은 상관없어요"); click("시간은 상관없어요")
         selectPassengers()
         waitFor(string(R.string.plan_title))
         rule.onAllNodes(hasText("일반실 (기본)")).assertCountEquals(0)
@@ -131,14 +129,13 @@ class HelpFlowTest {
         click(string(R.string.send_request))
         waitFor(string(R.string.plan_title))
         rule.onNodeWithText("서울 → 대전").performScrollTo().assertIsDisplayed()
-        rule.onNode(hasText("시간 무관", substring = true)).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText("시간은 코레일톡에서 고르기", substring = true)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun 승객_직접_입력은_합계_제한을_지키고_확인에는_추가_버튼이_없다() {
         click(string(R.string.start_help)); typeRequest("부산 표"); click(string(R.string.send_request))
         waitFor(string(R.string.confirm_yes)); click(string(R.string.confirm_yes))
-        waitFor("09:00 이후"); click("09:00 이후")
         waitFor("승객 수를 선택해 주세요")
         rule.onNodeWithText(string(R.string.passenger_confirm)).assertIsNotEnabled()
         repeat(8) { changePassenger("어른", true) }

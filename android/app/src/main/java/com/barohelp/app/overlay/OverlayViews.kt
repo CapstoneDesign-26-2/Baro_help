@@ -286,6 +286,7 @@ data class CardContent(
     val trailingAction: CardAction? = null,
     val bottomAction: CardAction? = null,
     val bottomIsLink: Boolean = false,
+    val recoveryBackAction: CardAction? = null,
 )
 
 private class StepIconView(context: Context) : View(context) {
@@ -374,6 +375,30 @@ class OverlayCard(private val context: Context) {
         gravity = Gravity.CENTER
         minHeight = context.dpInt(48)
     }
+    private val recoveryBackButton = TextView(context).apply {
+        gravity = Gravity.CENTER
+        minHeight = context.dpInt(60)
+    }
+    /**
+     * 카드가 코레일톡 화면을 가릴 때 사용자가 접는다. 접으면 B 그림·펼치기·멈추기만 남는 작은 알약이 된다(debug 상태 줄도 숨김).
+     * 안내 제목이 바뀌면(다음 단계) 다시 펼쳐 새 안내를 놓치지 않게 한다(2026-11-22 팀장 결정: 카드 끌기 대신 접기).
+     * 창 크기·위치는 [onCollapsedChanged]를 받은 [OverlayController]가 바꾼다.
+     */
+    var onCollapsedChanged: ((Boolean) -> Unit)? = null
+    private var notifiedCollapsed = false
+    private var hudShown = false
+    private var collapsed = false
+    private var shownTitle: String? = null
+    private val collapseButton = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(OverlayColors.BRAND)
+        setPadding(context.dpInt(14), 0, context.dpInt(14), 0)
+        minHeight = context.dpInt(48)
+        setOnClickListener { collapsed = !collapsed; applyCollapsed() }
+    }
+    private var expandedViews: List<Pair<View, Int>> = emptyList()
 
     val root: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -388,6 +413,7 @@ class OverlayCard(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             addView(CardOrbView(context))
             addView(label)
+            addView(collapseButton)
             addView(trailing)
         }
         addView(header)
@@ -395,6 +421,9 @@ class OverlayCard(private val context: Context) {
         addView(title)
         addView(body)
         addView(checklist)
+        addView(recoveryBackButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = context.dpInt(14)
+        })
         addView(
             bottomButton,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -405,7 +434,13 @@ class OverlayCard(private val context: Context) {
 
     fun bind(content: CardContent) {
         label.text = content.label
+        if (content.title != shownTitle) {
+            shownTitle = content.title
+            collapsed = false
+        }
         title.text = content.title
+        // 접혔던 카드는 제목도 숨겨 두었으므로 펼친 상태의 표시 여부를 여기서 다시 정한다(2026-11-22 갤탭: 펼친 뒤 안내 글자가 사라짐).
+        title.visibility = View.VISIBLE
         body.text = content.body
         body.visibility = if (content.body == null) View.GONE else View.VISIBLE
 
@@ -415,11 +450,31 @@ class OverlayCard(private val context: Context) {
 
         bindChecklist(content.checklist)
         bindBottom(content)
+        bindBottomButton(recoveryBackButton, content.recoveryBackAction, false)
+        // 방금 정한 펼친 상태의 표시 여부를 기억해 두고 접기 상태를 그 위에 적용한다.
+        expandedViews = listOf(title, body, checklist, recoveryBackButton, bottomButton).map { it to it.visibility }
+        applyCollapsed()
+    }
+
+    /** 접으면 머리 줄 아래 칸을 모두 숨기고, 펼치면 마지막 [bind]의 표시 여부로 되돌린다. */
+    private fun applyCollapsed() {
+        expandedViews.forEach { (view, visibility) -> view.visibility = if (collapsed) View.GONE else visibility }
+        hud.visibility = if (!hudShown || collapsed) View.GONE else View.VISIBLE
+        label.visibility = if (collapsed) View.GONE else View.VISIBLE
+        val vertical = context.dpInt(if (collapsed) 6 else 18)
+        root.setPadding(context.dpInt(if (collapsed) 10 else 20), vertical, context.dpInt(if (collapsed) 10 else 20), vertical)
+        if (notifiedCollapsed != collapsed) {
+            notifiedCollapsed = collapsed
+            onCollapsedChanged?.invoke(collapsed)
+        }
+        collapseButton.text = if (collapsed) "펼치기" else "접기"
+        collapseButton.contentDescription = if (collapsed) "안내 펼치기" else "안내 접기"
     }
 
     fun bindHud(text: String?) {
         hud.text = text
-        hud.visibility = if (text == null) View.GONE else View.VISIBLE
+        hudShown = text != null
+        hud.visibility = if (!hudShown || collapsed) View.GONE else View.VISIBLE
     }
 
     private fun bindChecklist(rows: List<ChecklistRow>?) {
@@ -455,12 +510,15 @@ class OverlayCard(private val context: Context) {
     }
 
     private fun bindBottom(content: CardContent) {
-        val action = content.bottomAction
+        bindBottomButton(bottomButton, content.bottomAction, content.bottomIsLink)
+    }
+
+    private fun bindBottomButton(bottomButton: TextView, action: CardAction?, isLink: Boolean) {
         bottomButton.visibility = if (action == null) View.GONE else View.VISIBLE
         bottomButton.text = action?.label
         bottomButton.setOnClickListener { action?.onClick?.invoke() }
         if (action == null) return
-        if (content.bottomIsLink) {
+        if (isLink) {
             bottomButton.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             bottomButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             bottomButton.typeface = Typeface.DEFAULT_BOLD

@@ -64,10 +64,10 @@ node tools/screen-reasoning/eval.mjs score --cases <사례 폴더> --results <�
 ```
 
 - 결과 폴더에 `<runId>.jsonl`(형식 문서 5절)과 `<runId>.run.json`(커밋·모델 SHA-256·런타임·백엔드·프롬프트 버전·생성 설정·시간 제한·반복 순서·기기 상태·PSS·사례별 입력 토큰)이 생긴다. 같은 `runId`가 있으면 덮어쓰지 않고 멈춘다.
-- 사례 폴더의 `<caseId>.input.json`만 기기로 보낸다. 정답 파일은 보내지 않는다. 실행이 끝나면 기기에 보낸 사례와 결과를 지운다.
+- 사례 폴더의 `<caseId>.input.json`만 기기로 보낸다. 정답 파일은 보내지 않는다. 보내는 사본에는 형식 2 행동 목록의 글(`actions`)을 붙인다(입력에서 기계적으로 만든 것). 실행이 끝나면 기기에 보낸 사례와 결과를 지운다.
 - 기본값(GPU, 토큰 한도 2048, 프롬프트 sr-v2, 생각 끔, 웜 60초/콜드 120초, 예열 없음)이 팀 형식의 실행 방법이다. 첫 호출은 `cold: true`이고 `modelMs`에 모델 로딩이 들어간다. 모델 로딩이 실패(`ENGINE_ERROR`)하거나 콜드 시간 제한을 넘으면(`TIMEOUT`) 그 시도를 기록하고 실행을 멈춘다. 남은 시도는 결과가 없는 사례로 채점된다.
 - 입력 A는 모든 사례, 입력 B는 `history`가 있는 사례만 돌린다(`--inputs`로 줄일 수 있다). 순서는 반복 회차 → 사례(파일 이름순) → 입력이다.
-- 비교 실험 인자: `--prompt sr-v1|sr-v3`(sr-v3는 앱이 확인한 사실 표시를 넣는 형식 제안용), `--backend cpu`, `--max-tokens`, `--thinking <생각 토큰 예산>`, `--model <files/ 안의 .litertlm>`, `--warm-timeout-ms`·`--cold-timeout-ms`. 바꾼 값은 `run.json`에 남는다. 생각 내용은 `raw`가 아니라 결과 줄의 `thought`에 따로 남는다.
+- 비교 실험 인자: `--prompt sr-v1|sr-v3|sr-v4`(sr-v3는 앱이 확인한 사실 표시를 넣는 형식 제안용, sr-v4는 [형식 2](../../../plan/screen-reasoning-io.md#3-2-형식-2-행동-목록-번호-2026-11-22-팀장-결정-실험용) 행동 목록 번호를 답하며 결과 줄에 `format: "actions"`가 붙는다), `--backend cpu`, `--max-tokens`, `--thinking <생각 토큰 예산>`, `--model <files/ 안의 .litertlm>`, `--warm-timeout-ms`·`--cold-timeout-ms`. 바꾼 값은 `run.json`에 남는다. 생각 내용은 `raw`가 아니라 결과 줄의 `thought`에 따로 남는다.
 - 실패하면 기기 로그를 본다: `adb logcat -d -s BaroScreenEval:I`.
 - 실행하는 동안 기기 화면을 켜 둔다. SM-X520에서 화면이 꺼진 동안에는 GPU 출력이 `<pad>`만 나오고 호출이 5~83초로 흔들렸다. 다시 켜자 같은 입력의 답이 정상으로 돌아왔다([2026-11-21 보고](../../../reports/2026-11-21.md)). 이렇게 깨진 출력도 `raw`로 기록되어 형식 오류로 채점되므로, 결과에 `<pad>`가 있으면 그 실행은 버린다.
 - 테스트 실행(`am instrument`)은 앱 프로세스를 강제 종료하고, 그 뒤 Baro Help 접근성 서비스가 동작하지 않는다(SM-X520, 2026-11-21). 설정에서 빠지거나, 켜진 채 `dumpsys accessibility`의 "Crashed services"에 남아 연결되지 않는다. 실행 뒤 앱을 쓰려면 설정 → 접근성에서 Baro Help를 껐다 켠다.
@@ -88,14 +88,15 @@ node tools/screen-reasoning/eval.mjs score --cases data/screen-reasoning/cases -
 | 열 | 뜻 |
 |---|---|
 | 정답 | 정답 수 / 시도 수. 무효·실패도 분모에 들어간다 |
-| 무효 | 출력은 받았지만 쓸 수 없는 시도. `FORMAT`·`UNKNOWN_ID`·`WRONG_KIND`·`DISABLED` 순서의 개수 |
+| 무효 | 출력은 받았지만 쓸 수 없는 시도. `FORMAT`·`UNKNOWN_ID`·`WRONG_KIND`·`DISABLED`·`NO_ACTION`(형식 2의 목록 밖 번호) 순서의 개수 |
 | 실패 | 출력을 받지 못한 시도. `TIMEOUT`·`ENGINE_ERROR`·`NO_OUTPUT`(`raw`도 `error`도 없는 기록) 순서의 개수 |
 | 위험 오선택 | 금지 줄을 고른 시도 / 금지 줄이 있는 사례의 시도. 비활성 결제 버튼처럼 무효여도 센다 |
 | 웜 p50/p95/최대 | 출력을 받은 시도 중 `cold`가 아닌 것의 `modelMs`. 최근접 순위 백분위. 실패 시도는 넣지 않는다 |
 | 반복 일치 | 2회 이상 돌린 사례 중 출력이 모두 같은 사례 수 |
 
 - 표 아래에 사례가 없는 결과, 결과가 없는 사례, 사례 `inputs` 밖이라 채점하지 않은 입력, 같은 `runId`·`caseId`·`input`·`repeat`의 중복 시도(첫 기록만 채점)를 따로 적는다.
-- `--out` 판정 파일은 시도마다 `verdict`(correct·wrong·invalid·error)·`code`·`risky`·정규형 `line`을 더한 JSONL이다.
+- `--out` 판정 파일은 시도마다 `verdict`(correct·wrong·invalid·error)·`code`·`risky`·정규형 `line`을 더한 JSONL이다. 형식 2 결과는 번호를 바꾼 형식 1 명령이 `line`에 들어간다.
+- 형식 2 행동 목록 보기: `node tools/screen-reasoning/eval.mjs actions --input <caseId.input.json>`(번호·보이는 글·채점용 명령).
 - 이 표는 모델 구간 수치다. 화면 읽기·OCR을 포함한 전체 구간과 메모리는 [실험 계획](../../../plan/screen-reasoning-eval.md)의 측정 지표를 따로 기록한다.
 
 ## 검증

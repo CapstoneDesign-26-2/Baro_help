@@ -19,6 +19,9 @@ interface ScreenGateway {
     /** 실행 직전에 화면 버전과 대상을 다시 확인하고 한 번 누른다. */
     fun tap(target: TargetRef, observationVersion: Long): TapResult
 
+    /** 복구 카드에서 사용자가 직접 요청한 한 번의 뒤로 가기. 최신 허용 창을 확인한 구현만 실행한다. */
+    fun goBack(observationVersion: Long): TapResult = TapResult.FAILED
+
     suspend fun perform(action: ScreenAction, target: TargetRef, observationVersion: Long): TapResult =
         if (action == ScreenAction.Click) tap(target, observationVersion) else TapResult.FAILED
 
