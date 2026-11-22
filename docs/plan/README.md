@@ -7,22 +7,24 @@
 | 일 | 담당 | 상태 | 볼 곳 |
 |---|---|---|---|
 | 코레일톡 흐름 이탈 복구·말하지 않은 날짜/시간을 달력에서 고르기 | 앱(팀장) | 브랜치 `feat/korail-off-path-recovery(seojin)`에 7커밋(마지막 2026-11-19). PR 없음. main 반영 시 충돌 정리 필요. 계약 문서(`ai-integration.md`) 변경 포함 | 해당 브랜치의 `docs/plan/korail-off-path-recovery.md` 등 |
-| AI 요청 해석 보강(PR #25: 날짜 누락·반복 질문 수정, 평가 세트 추가) | AI | 앱–엔진 계약과 맞지 않는 부분(이미 물은 미해결 항목 삭제)의 결정 대기. main과 충돌 | [PR #25](https://github.com/CapstoneDesign-26-2/Baro_help/pull/25), [AI 연결 안내](../projects/baro-help/guide/ai-integration.md) 22·57행 |
+| AI 요청 해석 보강(PR #25: 날짜 누락·반복 질문 수정, 평가 세트 추가) | AI | 2026-11-22 팀장 결정: 반복 질문 처리 커밋만 되돌리고 나머지 머지(팀장 직접 처리). main과 충돌 | [PR #25](https://github.com/CapstoneDesign-26-2/Baro_help/pull/25), [pr25-time-range.md](pr25-time-range.md) |
 | 실기기 예외 행동 테스트와 OCR·STT·TTS 견고화(이슈 #20) | OCR·음성 | PR #22~#24 머지. 남은 항목은 계획서 체크리스트 | [app-edge-cases.md](app-edge-cases.md), [2026-11-20 보고](../reports/2026-11-20.md) |
 | 코레일톡 화면 추론(AI가 다음 행동 고르기) 실험 | 앱(팀장)·AI | 1차 결과 정리 완료(처음 보는 문제 v3 31%). 2차 실험(코레일톡 여러 기능을 기능별 규칙 없이 처리) 계획 전 | [2026-11-21 보고](../reports/2026-11-21.md), [실험 계획](screen-reasoning-eval.md) |
 | 앱 관찰·복구 리팩터링 5·6단계(같은 앱 이탈·로그인 대기, 입력 복구·접근성) | 앱(팀장) | 0~4·7단계 완료(2026-11-08). 5·6단계와 위 복구 브랜치의 관계는 확인 필요 | [app-resilience-refactor.md](app-resilience-refactor.md) |
 
 ## 다음 할 일 (제안 순서, 팀 결정 아님)
 
-1. **PR #25 결정:** 반복 질문을 엔진에서 막을지(계약 개정) 앱에서 막을지 정해 AI 담당에게 전달한다.
+1. **PR #25 마무리와 출발 시각 범위 계약:** 2026-11-22 팀장 결정과 작업 순서는 [pr25-time-range.md](pr25-time-range.md)에 있다.
 2. **복구 브랜치 main 반영과 PR:** 2026-11-20 보고의 앱 결함 APP-02(코레일톡 큰글씨모드 첫 화면을 인식하지 못해 멈춤)와 APP-01(시스템 글자 2배에서 입력 안내 잘림)도 함께 확인한다.
-3. **화면 추론 2차 실험 계획:** 코레일톡 안의 예매가 아닌 기능 5~8개를, 기능별 규칙 없이 공통 지식(메뉴 지도·용어집·공통 화면 규칙·안전 규칙)과 화면에서 기계적으로 만든 행동 목록으로 처리할 수 있는지 시험한다. 요청 해석에 "무슨 기능인지"를 내는 항목이 필요한지도 정한다.
+3. **화면 추론 2차 실험:** 코레일톡 안의 예매가 아닌 기능을 기능별 규칙 없이 처리할 수 있는지 시험한다. 계획은 [screen-reasoning-general.md](screen-reasoning-general.md)에 있다.
 4. **봉인 문제 정답 확인:** 2026-11-21에 AI가 만든 봉인 문제 30개의 정답(팀장 PC 상세 문서)을 확인한다.
 
 ## 진행 중 계획서
 
 | 계획서 | 무엇 | 상태 |
 |---|---|---|
+| [pr25-time-range.md](pr25-time-range.md) | PR #25 마무리, 미해결 항목 출구, 출발 시각 범위 계약 개정, 오전/오후 규칙 | 착수 전(2026-11-22 팀장 결정 기록) |
+| [screen-reasoning-general.md](screen-reasoning-general.md) | 화면 추론 2차: 코레일톡 여러 기능을 기능별 규칙 없이 처리할 수 있는지 | 착수 전 |
 | [screen-reasoning-eval.md](screen-reasoning-eval.md) | 화면 추론 실험의 질문·지표·판단 기준·역할 | 1차 실험 기준 문서. 2차 실험 때 갱신 |
 | [screen-reasoning-io.md](screen-reasoning-io.md) | 실험의 입력·출력·결과 기록 형식 | 2026-11-15 팀장 확정. 실행기·채점기가 따른다 |
 | [screen-reasoning-answer-criteria.md](screen-reasoning-answer-criteria.md) | 실험 문제의 정답·금지·인계 기준 | 초안(팀장 확인 전) |
