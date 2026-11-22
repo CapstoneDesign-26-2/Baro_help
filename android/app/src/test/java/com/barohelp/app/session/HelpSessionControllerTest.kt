@@ -951,6 +951,27 @@ class HelpSessionControllerTest {
         assertTrue(screen.commands.isEmpty())
     }
 
+    @Test fun `다른 직접 처리로 바뀌면 이전 대기 시간을 이어 쓰지 않는다`() = runTest {
+        val screen = FakeScreen(observation("달력"))
+        val rules = HelpFlowRules { _, o ->
+            when {
+                o.hasText("완료") -> RuleDecision.Finished("예약 완료")
+                o.hasText("로그인") -> RuleDecision.UserAction("직접 로그인", "직접 처리", ExpectedChange("완료"))
+                else -> RuleDecision.UserAction("날짜 고르기", "직접 처리", ExpectedChange("폼"))
+            }
+        }
+        val session = ready(screen = screen, rules = rules, readTiming = timing.copy(userActionWaitMillis = 900))
+        session.chooseMode(HelpMode.GUIDE); runCurrent()
+        advanceTimeBy(800)
+        screen.gap.value = ScreenGap.OTHER_APP; screen.show(null); runCurrent()
+        screen.gap.value = ScreenGap.NONE; screen.show(observation("로그인")); runCurrent()
+        advanceTimeBy(300); runCurrent()
+        assertEquals("직접 로그인", (session.state.value as HelpSessionState.WaitingForUser).title)
+        advanceTimeBy(601); runCurrent()
+        assertEquals(HelpSessionState.Recovering(HelpMode.GUIDE, RecoveryReason.USER_WAIT_TIMEOUT), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
     @Test fun `미분류 화면은 전환 안내 대신 화면 확인 실패 안내로 대기한다`() = runTest {
         val screen = FakeScreen(observation("팝업"))
         val session = ready(screen = screen, rules = HelpFlowRules { _, _ -> RuleDecision.Unrecognized("미분류", "SCREEN_UNKNOWN") })

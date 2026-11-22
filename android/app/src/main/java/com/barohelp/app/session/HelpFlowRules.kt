@@ -20,7 +20,6 @@ fun interface HelpFlowRules {
     /** 화면이 바뀌어 버리지 않은 마지막 판단(실행 단계 제외)의 진행 변경을 확정한다. */
     fun commit() = Unit
 
-
     /** 진단용 화면 종류 코드. 상태를 바꾸지 않으며 화면 원문을 담지 않는다. */
     fun screenKind(observation: ScreenObservation): String = "unknown"
 }

@@ -81,7 +81,7 @@ class KorailFlowRules(
         val notice = observation.hasText("조회 조건 수정을 취소하시겠습니까? 수정을 취소하면 수정 중이던 내용은 반영되지 않습니다.")
         val yes = observation.nodes.filter { it.label() == "네" }
         diagnostic("recoveryCancel title=$title notice=$notice yes=${yes.size} clickable=${yes.count { it.clickable }} enabled=${yes.count { it.enabled }}")
-        if (observation.packageName != PACKAGE || !title || !notice) return null
+        if (!title || !notice) return null
         return node(observation) { it.label() == "네" }?.let { TargetRef(it.label(), it.bounds, it.resourceId) }
     }
 
@@ -511,7 +511,7 @@ class KorailFlowRules(
     private fun pickSchedule(title: String, body: String): RuleDecision {
         p.schedulePickAsked = true
         p.scheduleSettleReads = 0
-        return RuleDecision.UserAction(title, "$body 안내는 B를 누르면 다시 볼 수 있어요.", ExpectedChange("달력을 닫은 조회 화면") { n ->
+        return RuleDecision.UserAction(title, body, ExpectedChange("달력을 닫은 조회 화면") { n ->
             !n.hasText("가는날 선택") && labels(n).any { it.startsWith("가는날,") }
         })
     }

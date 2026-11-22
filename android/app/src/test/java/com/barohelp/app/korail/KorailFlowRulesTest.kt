@@ -49,7 +49,7 @@ class KorailFlowRulesTest {
         assertTrue(first.step.expected.isMetBy(screen("가는날 선택")))
         val wait = rules.step(open, CALENDAR) as RuleDecision.UserAction
         assertEquals("원하는 날짜와 시간을 골라 주세요", wait.title)
-        assertTrue(wait.body.endsWith("안내는 B를 누르면 다시 볼 수 있어요."))
+        assertFalse(wait.body.contains("B를 누르면"))
         assertFalse(wait.expected.isMetBy(CALENDAR))
         assertTrue(wait.expected.isMetBy(scheduleForm("2026년 11월 20일 (금) 14시 이후")))
         assertEquals(RuleDecision.ScheduleChosen("2026-11-20", "14:00"), rules.step(open, scheduleForm("2026년 11월 20일 (금) 14시 이후")))

@@ -79,11 +79,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.AppContainer
 import com.barohelp.app.R
 import com.barohelp.app.diagnostics.DiagnosticSnapshot
 import com.barohelp.app.diagnostics.SessionDiagnostics
+import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.PlanRow
 import com.barohelp.app.session.ConfirmedPlan
 import com.barohelp.app.session.ConditionQuestion

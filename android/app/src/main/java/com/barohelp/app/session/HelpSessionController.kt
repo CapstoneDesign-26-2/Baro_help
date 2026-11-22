@@ -434,6 +434,8 @@ class HelpSessionController(
         /** 안내했지만 아직 기대 화면을 보지 못한 단계. 사용자의 조작이 관찰되면 그때 규칙의 진행을 확정한다. */
         var pendingGuided: HelpStep? = null
         var userWaitStartedAt: Long? = null
+        /** 대기 시간을 재는 직접 처리. 같은 처리는 앱 이탈·복귀에도 남은 시간만 쓰고, 다른 처리(달력 → 로그인)는 새로 잰다. */
+        var userWaitTitle: String? = null
         val readLimit = timing.screenReadRetryCount.coerceAtLeast(0)
 
         /** 일시 실패를 같은 종류·같은 화면 단위(episode)로 묶어 횟수와 시간을 따로 제한한다. 다 쓰면 복구 대기로 간다. */
@@ -570,6 +572,7 @@ class HelpSessionController(
                     move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
+                    if (userWaitTitle != decision.title) { userWaitTitle = decision.title; userWaitStartedAt = null }
                     val started = userWaitStartedAt ?: monotonicMillis().also { userWaitStartedAt = it }
                     val remaining = timing.userActionWaitMillis - (monotonicMillis() - started)
                     val resumed = if (remaining <= 0) null else withTimeoutOrNull(remaining) {

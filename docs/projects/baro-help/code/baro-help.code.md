@@ -36,7 +36,7 @@
 | 세션의 화면 경계·관찰값 | `main/.../accessibility/ScreenGateway.kt`: `ScreenGateway`(`refresh`: 재시도 시 재관찰, `gap`: 관찰 없음 이유), `ScreenGap`, `TapResult`; `accessibility/ScreenObservation.kt`: `ocrFailure`(소비부 오류 구분), `findUnique`, `TargetRef`, `isTransitionPlaceholder`(설명 전용 비조작 단일 노드 제외) |
 | 접근성 읽기·탭·대상 필터 | `main/.../accessibility/AccessibilityScreenGateway.kt`: `refresh`, `tap`, `activeTargetRoot`, `truncated`(마지막 읽기의 500노드 상한 잘림, 읽기 전용) |
 | 서비스 수명·이벤트·주기 읽기 | `main/.../accessibility/BaroAccessibilityService.kt` |
-| B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`(`Recovering` 카드·다시 확인 `onResumeTapped`), `renderHud`(debug 상태 줄만 갱신), `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
+| B 버튼·강조·안내 카드·토스트 창 | `main/.../overlay/OverlayController.kt`: `render`(`Recovering` 카드·다시 확인 `onResumeTapped`, `WaitingForUser`도 카드로 표시하고 화면 위에 배치), `renderHud`(debug 상태 줄만 갱신), `removeAll`; `overlay/OverlayViews.kt`: `HelpButtonView`, `SpotlightView`, `OverlayCard` |
 | 개발 빌드 구성·대체 엔진 | `debug/.../AppComponentsFactory.kt`(OCR은 `ocr/MlKitOcrEngine`, 요청 해석은 기기에 모델 파일이 있으면 `ai/GemmaTripInterpreter`를 `TracingTripInterpreter`로 감싸고·없으면 대체, TTS는 `speech/AndroidSpeechOutputEngine`, 원문 기록 스위치는 SharedPreferences `debug_tools`, 진단 엔진 구분 `OCR_AI_TTS_REAL`/`OCR_TTS_REAL`): `createAppComponents(context)`; `debug/.../dev/FakeEngines.kt`: `FakeSpeechRecognitionEngine`; `dev/TestTripReplies.kt`: 개발용 고정 해석 응답(`NO_DATE` 표식으로 날짜 미정 재현, 날짜 답변 내일/모레); `dev/TestTargetRules.kt`: `TestTargetRules`(말하지 않은 시간은 사용자가 테스트 화면에서 고르도록 대기, 날짜 고르기는 재현하지 않음), `TestTargetLabels` |
 | 개발용 테스트 화면 | `debug/.../dev/TestTargetActivity.kt`, `debug/AndroidManifest.xml` |
 | release 미연결 구성 | `release/.../AppComponentsFactory.kt` |
@@ -51,7 +51,7 @@
 
 - 2026-11-17 머지 리뷰 보완: `HelpSessionController.recover`는 뒤로 가기 후 `null` 전환 공백을 완료로 보지 않고 기존 `progressTimeoutMillis` 안에 다음 실제 관찰을 기다린다. 그동안 `backExpected`·`backTarget`을 보존하고 공백 지속은 ACTION_UNCERTAIN으로 멈춘다. `KorailFlowRules.results`의 열차 선택 판단은 좌석·호차 탐색을 비운 사본을 만들고 실행 확정 때만 반영한다. 버린 제안은 기존 좌석 맥락을 유지한다. 두 테스트 파일에 공백/만료/중단·새 열차 선택/제안 폐기 회귀를 추가했다.
 
-- `overlay/OverlayCardPlacement.kt.cardPlacement`와 `OverlayController.positionCard/bindCardMove`: 카드 폭을 최대 560dp로 제한하고 시스템 영역·현재 대상과의 겹침을 고려해 배치한다. `OverlayCard.moveHandle`의 제목 줄을 끌어 옮기며 카드 재판단 시 사용자 위치를 유지한다. 화면 회전/내용 높이 변경 시 재배치하고 대상과 겹치면 자동 위치를 사용한다. 위치는 메모리만 사용하고 카드 제거 시 초기화한다. `test/.../overlay/OverlayCardPlacementTest.kt`는 탭 공간·사용자 위치·경계·회전을 검증한다.
+- `OverlayController.showCard`: 카드는 전체 폭으로 대상의 반대편(위/아래)에, 직접 할 차례에는 위에 둔다. `OverlayCard`의 접기/펼치기(`applyCollapsed`, 제목이 바뀌면 다시 펼침, 접으면 debug 상태 줄도 숨김)와 `OverlayController.cardParams`(접으면 창을 내용 폭 알약으로 줄여 오른쪽 끝에 둠). 11/15의 폭 제한·구석 배치(`OverlayCardPlacement.kt`)·끌기는 2026-11-22 팀장 결정으로 되돌렸다.
 
 - `KorailFlowRules.selectedOptions`/`options`: 모든 탭에 남는 '선택된 옵션'과 적용 버튼 사이 요약을 읽어 현재 네 조건을 대조한다. 전부 맞으면 탭 재방문에도 '선택 완료'를 안내하고, 다르면 해당 항목만 수정한다. 요약 미확인은 기존 항목 검사, 토글과 충돌은 재관찰로 처리하며 과거 방문 맥락은 추가하지 않는다.
 
@@ -61,7 +61,7 @@
 
 - `KorailFlowRules.offPathDecision`: 예매 전 열차/좌석/인원/정렬의 알려진 불일치를 `RuleDecision.Recover(OFF_PATH)`로 모은다. 사용자가 뒤로 가기로 조회 화면에 돌아와 다시 확인한다. 미지의 화면은 추측해 자동 조작하지 않는다. 예매 실행 후 완료/로그인/기존 확인 안내 이외 화면은 `BOOKING_RESULT_UNKNOWN`으로 멈춘다. 새 조회는 `Progress`를 새로 만들어 이전 열차·좌석 탐색 맥락을 버린다.
 - `HelpSessionController.assist`(2026-11-19): `ScheduleChosen`을 받으면 `withChosenSchedule`로 실행 조건·`confirmedConditions`·해석 사본의 빠진 날짜·시간만 채우고 같은 화면을 다시 판단한다. 받을 수 없는 값이나 채울 필드가 없을 때 온 값은 `SCHEDULE_INVALID`로 멈춘다. 진단 `schedule.chosen`은 채운 여부만 남긴다.
-- `HelpSessionController.assist`: `Recover`에서 미확정 안내를 폐기하고 사용자 선택을 기다린다. `SessionTiming.userActionWaitMillis`(기본 120초)는 직접 로그인 대기를 제한하며 앱 왕복으로 초기화하지 않는다. 사용자 처리 완료는 고정 대상 패키지에서만 인정한다.
+- `HelpSessionController.assist`: `Recover`에서 미확정 안내를 폐기하고 사용자 선택을 기다린다. `SessionTiming.userActionWaitMillis`(기본 120초)는 직접 처리(로그인·달력 고르기) 대기를 제한하며 같은 처리는 앱 왕복으로 초기화하지 않고, 처리 제목이 바뀌면 새로 잰다. 사용자 처리 완료는 고정 대상 패키지에서만 인정한다.
 - `RecoveryReason.SCREEN_UNKNOWN`·`OFF_PATH`·`USER_WAIT_TIMEOUT`: 기존 공용 제목/본문 함수로 패널·오버레이·음성을 함께 표시한다. 미분류 화면 재읽기 15초와 화면 변화 대기는 유지하되 만료 안내를 구분한다. 검증 범위는 [조사 보고서](../../../reports/2026-11-13.md)를 따른다.
 - `KorailFlowRules.form`: 날짜 항목이 없는 조회 조건 수정 폼은 `DATE_UNVERIFIED`/`FORM_DATE_MISSING`으로 조회를 막고 날짜가 보이는 홈으로 직접 복귀하도록 안내한다. 실제 이전 날짜 재조회 관찰에 근거한다.
 
