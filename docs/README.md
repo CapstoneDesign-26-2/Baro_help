@@ -51,6 +51,7 @@
 | 화면 추론 2차 1단계 결과(행동 목록 번호 형식) | [2026-11-22 보고](reports/2026-11-22.md) |
 | 실기기 예외 행동 테스트·OCR/STT/TTS 견고화(이슈 #20) | [예외 테스트 계획](plan/app-edge-cases.md) |
 | STT Greedy/Beam·어휘 힌트 같은 녹음 비교 방법 | [STT 내용 평가](projects/baro-help/guide/stt-content-evaluation.md) |
+| STT 고정 8회 정답 대안·구간 좌표(후속 평가 준비, 코드 미연결) | [고정 정답 구간 정의](projects/baro-help/guide/stt-fixed-reference-spans.md) |
 
 ## 근거·참고 자료
 

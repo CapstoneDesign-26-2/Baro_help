@@ -32,6 +32,7 @@
 | [korail-schedule-pick.md](korail-schedule-pick.md) | 말하지 않은 날짜·시간을 코레일톡 달력에서 고르기 | 머지(2026-11-22). 갤탭에서 달력 고르기 → 결과까지 확인 |
 | [korail-recovery-merge-fixes.md](korail-recovery-merge-fixes.md) | 복귀 중 전환 공백·이전 좌석 맥락 결함 수정 | 머지(2026-11-22). 실제 복귀 두 경로 갤탭 확인 남음 |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
+| [stt-reference-spans.md](stt-reference-spans.md) | 고정 8회 허용 정답·숫자 대안별 UTF-16 구간 정의 | 문서 정의·보조 위치 검증 완료(정답 8·구간 24). PR #29·#30 미머지, 코드·기기 미연결 |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
 
 ## 보관한 계획서 (끝난 작업 기록)
