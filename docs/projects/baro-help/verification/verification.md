@@ -541,7 +541,9 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 최초 실제 입력 10회 중 사용자 정정에 따라 3회를 제외했다. 시작 버튼 보완 뒤 오전 첫 회차를 보충해 총 11회 실행 중 고정 유효 표본 8회(발화 7·무발화 1)를 확보했다. 발화는 양쪽 4/7 일치이며 무발화는 양쪽 임의 TEXT다. 동일 PCM 불변과 기존 앱·테스트 APK·모델의 해시 보존·최종 복구를 확인했다. 제품 적용 보류이며 기존 과거 평가와 합산하지 않는다.
 
-후속 안내 창·합성 테스트 변경 후 Whisper 포함 Debug/Release/Lint/androidTest APK 재검증 성공(8초, Unit 대상 불변으로 기존 230개 결과 재사용). nf-am-1에서 사용자 시작 버튼 대기 14264ms 뒤 COUNTDOWN→RECORDING, 양쪽 accepted=true·사용자 실제 발화 확인을 마쳤다. 별도 sttLegacyProbe의 legacyModesDecodeSyntheticPcm은 마이크 없이 Greedy·Beam·힌트 기본 JNI 호출·PCM 불변·복합 설정 3개 거부를 확인해 1개 50.117초 통과했다. 합성 TEXT는 정확도 표본에 포함하지 않는다. 준비 버튼 120초 미입력·녹음 중 화면 이탈 분기는 이번 기기 검증에서 미실행이다.
+후속 안내 창·합성 테스트 변경 후 Whisper 포함 Debug/Release/Lint/androidTest APK 재검증 성공(8초, Unit 대상 불변으로 기존 230개 결과 재사용). nf-am-1에서 사용자 시작 버튼 대기 14264ms 뒤 COUNTDOWN→RECORDING, 양쪽 accepted=true·사용자 실제 발화 확인을 마쳤다. 별도 sttLegacyProbe의 legacyModesDecodeSyntheticPcm은 마이크 없이 Greedy·Beam·힌트 기본 JNI 호출·PCM 불변·복합 설정 3개 거부를 확인해 1개 50.117초 통과했다. 합성 TEXT는 정확도 표본에 포함하지 않는다.
+
+PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE-01은 미입력 120초 준비 실패·녹음/추론/결과 없음·창 정리를 확인했다(JUnit 121.175초, 예상 AssertionError로 1 failure). 버튼을 눌렀던 첫 시도는 조건 미충족으로 제외했다. CUE-02는 ADB로 준비 버튼·녹음 중 HOME·약 2초 뒤 복귀를 조작해 PCM 불변·평가 완료·마이크 사용 종료, 사용자 실제 화면 확인을 마쳤다(명시 테스트 1개 105.009초 통과). 둘 다 고정 품질 표본·제품 세션 이탈 검증에는 합산하지 않는다. 배경 실제 음성 보존·모든 화면 이탈 경로는 미검증이다. 상세는 일일 보고의 CUE-01/02를 따른다.
 
 ### 기존 Beam·힌트 평가 기록
 
