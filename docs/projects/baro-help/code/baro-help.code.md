@@ -66,7 +66,9 @@
 | 기능 | 경로·심볼 |
 |---|---|
 | 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
-| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs` |
+| AI 실행(PC) | `tools/screen-reasoning/run-ai.mjs`: `parseArgs`, `defaultRunId`, `instrumentCommand`, `instrumentPassed`, `inputFiles`(정답 파일 제외), `litertVersion`, `main`(입력 파일만 기기로 보내 실행 → 결과 JSONL·`run.json` 받아 오기 → 기기 사본 삭제) |
+| AI 실행(기기, androidTest) | `ai/ScreenReasoningDeviceTest.kt`: `run`(사례 → 결과 JSONL·`run.json`, 웜 60초/콜드 120초 제한, `TIMEOUT`·`ENGINE_ERROR`, 입력 토큰 수, 생각 채널을 `raw`와 분리); `ai/ScreenReasoningPrompt.kt`: `systemInstruction`(sr-v1·sr-v2·sr-v3), `userMessage`(요소 한 줄 목록, 입력 A/B); `ai/ScreenReasoningFacts.kt`: `elementTags`·`screenFacts`(sr-v3의 사실 표시, 다음 행동은 정하지 않음) |
+| 회귀 검사 | `tools/screen-reasoning/eval.test.mjs`, `tools/screen-reasoning/run-ai.test.mjs`, `androidTest/.../ai/ScreenReasoningPromptTest.kt` |
 
 ## 참고용 웹 프로토타입
 
@@ -140,6 +142,7 @@
 | ai/GemmaTripInterpreter.kt, ai/TripJson.kt | AI 엔진 트레이드오프, 이 코드맵, 검증 지침 |
 | ai/StationCheck.kt, ai/KorailStations.kt, main/resources/.../ai/korail-stations.txt, tools/korail-stations.mjs | AI 엔진 트레이드오프, 이 코드맵, 엣지맵, 검증 지침 |
 | test/.../ai/KeepMentionedTimeTest.kt, MergeFollowUpTest.kt, CheckTravelDateTest.kt, CheckDepartureTimeTest.kt, CheckDontCareTest.kt, CheckPassengersTest.kt, CheckStationsTest.kt, androidTest/.../ai/TripJsonTest.kt, TripHoldoutSet.kt, TripFreshSet.kt, TripSealedSet.kt, TripEvalSet.kt, TripEvalDeviceTest.kt | 이 코드맵, 검증 지침, AI 엔진 트레이드오프(평가 결과) |
+| androidTest/.../ai/ScreenReasoningDeviceTest.kt, ScreenReasoningPrompt.kt, ScreenReasoningFacts.kt, ScreenReasoningPromptTest.kt | 실험 도구 안내, 이 코드맵, 엣지맵, 검증 지침, AI 엔진 트레이드오프(화면 추론 결과) |
 
 ## Android 한국어 TTS
 
@@ -158,3 +161,18 @@
 - 코드 → 문서: `speech/`, `src/main/cpp/` → OCR·음성 연결 안내, 기술 방향, 이 코드맵, 엣지맵, 검증 지침.
 
 - `debug/.../dev/DebugCommandReceiver.kt`의 음성 재현 명령 → `guide/diagnostics.md`, `guide/engine-handoff.md`, 이 코드맵, 엣지맵, 검증 지침. 실제 세션 명령만 호출하며 준비 중 종료는 IGNORED다.
+
+
+### Debug VAD gate (2026-11-20)
+
+main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.0.bin으로 VAD를 실행한다. gate 로그는 NO_SPEECH/VAD_FAILED/TRANSCRIBE/BYPASS_MISSING_MODEL을 구분한다. 0구간·모델 처리 실패의 nullptr는 기존 Kotlin 엔진의 Failed(FAILED)로 연결된다. 공개 JNI 서명과 Kotlin은 변경하지 않았다. CMakeLists.txt의 log 링크는 Debug 전용이다. 대응 문서는 OCR·음성 안내·기술 방향·엣지맵·검증 지침이며 모델 원본은 artifacts/에만 둔다.
+
+## STT 내용 A/B 평가
+
+- debug/.../speech/SttContentProbe.kt: decode JNI 진입점, normalized/matches의 명시적 허용 전사형 판정. debug/cpp/whisper_content_probe.cpp: 동일 파라미터 기준의 greedy/beam5, 호출별 CPU context. main transcribe는 미변경이다.
+- androidTest/.../speech/SttContentProbeDeviceTest.kt: 명시 실행·권한/세션 준비 확인·실제 1회 녹음·동일 버퍼 재사용·원문 없는 결과·로딩 포함 시간. test/.../speech/SttContentProbeTest.kt: 오전/오후·관계·숫자·부정·빈 입력의 판정 회귀.
+- 코드 → 문서 매핑: 위 평가 소스와 CMake Debug 연결 → guide/stt-content-evaluation.md, 이 코드맵, 엣지맵, 검증 지침, README, 기술 방향. 공개 제품 계약 변경은 없다.
+
+- SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
+
+- 어휘 힌트 후보는 SttContentProbe.RAIL_PROMPT_ID/RAIL_PROMPT, comparisonModes/promptFor/validateInput이 고정 설정과 입력 종류를 검증한다. decode의 nullable prompt는 Debug JNI에서 호출 동안 보존하고 initial_prompt에만 연결한다. comparison 생략 시 기존 beam5 비교를 유지한다. SttContentProbeDeviceTest는 설정 ID/힌트 해시와 무발화 unexpectedText를 별도 출력한다. 세부 spec은 기존 평가 guide를 따른다. 위 역방향 매핑을 그대로 적용하며 CMake·제품 경로는 변경하지 않는다.

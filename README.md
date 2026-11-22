@@ -56,3 +56,10 @@ OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/p
 
 `android/`에서 `gradlew.bat :app:assembleDebug "-PwhisperCppDir=<whisper.cpp 절대 경로>"`를 실행한다.
 소스·모델 준비 및 앱 배치는 [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md#whisper-음성-인식-개발-빌드)를 따른다.
+
+
+### STT 내용 비교 실험
+
+명시 실행하는 Debug/androidTest의 메모리 greedy/beam 비교 경로는 [STT A/B 평가 안내](docs/projects/baro-help/guide/stt-content-evaluation.md)를 따른다. 제품 기본 인식 설정을 바꾸지 않고 Release에는 포함하지 않는다.
+
+후속 어휘 힌트 후보는 같은 도구의 rail-vocab-v1 비교로 분리하며, 무발화·짧은 답변 회귀도 별도 집계한다. 계획과 실제 검증 범위는 평가 안내를 따른다.
