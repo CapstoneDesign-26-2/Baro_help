@@ -101,8 +101,7 @@ class GemmaTripInterpreter(
                 val cared = checkDontCare(request.userText, previous?.conditions, dated, request.answeringField)
                 val counted = checkPassengers(request.userText, previous?.conditions?.passengers, cared)
                 val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, counted)
-                val kept = keepMentionedTime(request.userText, timed)
-                EngineResult.Success(dropAskedUnresolved(previous, request.answeringField, kept))
+                EngineResult.Success(keepMentionedTime(request.userText, timed))
             } ?: run {
                 Log.w(TAG, "JSON 파싱 실패(출력 ${output.length}자)")
                 EngineResult.Failure(EngineError.FAILED)
