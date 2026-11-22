@@ -20,6 +20,12 @@ class SttContentProbeTest {
     @Test(expected = IllegalArgumentException::class) fun rejectsUnknownComparison() {
         SttContentProbe.comparisonModes("typo", false)
     }
+    @Test fun noFallbackComparisonKeepsBaselineAndPromptIsolation() {
+        val id = SttContentProbe.NO_FALLBACK_ID
+        assertEquals(listOf("greedy", id), SttContentProbe.comparisonModes(id, false))
+        assertEquals(listOf(id, "greedy"), SttContentProbe.comparisonModes(id, true))
+        assertNull(SttContentProbe.promptFor(id))
+    }
     @Test(expected = IllegalArgumentException::class) fun rejectsUnknownPromptMode() {
         SttContentProbe.promptFor("typo")
     }

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.view.WindowManager
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -12,6 +13,7 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Base64
+import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.barohelp.app.BaroHelpApplication
@@ -19,6 +21,8 @@ import com.barohelp.app.MainActivity
 import com.barohelp.app.session.HelpSessionState
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -82,21 +86,40 @@ class SttContentProbeDeviceTest {
         val modelHash = digest.digest().joinToString("") { "%02x".format(it) }
         val activity = instrumentation.startActivitySync(
             Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val ready = CountDownLatch(1)
+        val instruction = if (silence) "녹음 중에는 말하지 말고 주변 말소리·음악도 멈춰 주세요."
+            else accepted.first()
         lateinit var cue: AlertDialog
         instrumentation.runOnMainSync {
             cue = AlertDialog.Builder(activity).setTitle("STT 비교 평가")
-                .setMessage("준비 중입니다. 잠시 후 ‘지금 말하세요’가 보이면 안내받은 문장을 한 번 말해 주세요.")
+                .setMessage("아직 녹음하지 않습니다. 아래 내용을 확인하고 준비되면 버튼을 눌러 주세요.\n\n$instruction")
+                .setPositiveButton("준비됐어요", null)
                 .setCancelable(false).create()
             cue.show()
+            cue.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                it.isEnabled = false
+                it.visibility = View.GONE
+                ready.countDown()
+            }
             cue.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         try {
+            val waitBegan = SystemClock.elapsedRealtime()
+            instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "WAITING_FOR_USER") })
+            assertTrue("준비 버튼 대기시간 초과 — 녹음을 시작하지 않았습니다",
+                ready.await(120, TimeUnit.SECONDS))
+            val startWaitMs = SystemClock.elapsedRealtime() - waitBegan
             instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "COUNTDOWN") })
-            Thread.sleep(3000)
+            for (seconds in 3 downTo 1) {
+                instrumentation.runOnMainSync {
+                    cue.setMessage("$seconds 초 후 녹음을 시작합니다. 아직 말하지 마세요.\n\n$instruction")
+                }
+                Thread.sleep(1000)
+            }
             val samples = record(recordMs) {
                 instrumentation.runOnMainSync {
                     cue.setMessage(if (silence) "지금은 말하지 마세요\n\n녹음이 끝날 때까지 조용히 기다려 주세요."
-                        else "지금 말하세요\n\n안내받은 문장을 한 번 말하고 기다려 주세요.")
+                        else "지금 말하세요\n\n$instruction\n\n한 번 말하고 기다려 주세요.")
                 }
                 instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "RECORDING") })
             }
@@ -107,7 +130,8 @@ class SttContentProbeDeviceTest {
                 instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "DECODING_$mode") })
                 val began = SystemClock.elapsedRealtime()
                 val bytes = SttContentProbe.decode(model.absolutePath, samples,
-                    mode == "beam5", SttContentProbe.promptFor(mode))
+                    mode == "beam5", SttContentProbe.promptFor(mode),
+                    noFallback = mode == SttContentProbe.NO_FALLBACK_ID)
                 val elapsed = SystemClock.elapsedRealtime() - began
                 assertTrue("입력 PCM이 변경됐습니다", original.contentEquals(samples))
                 val text = bytes?.decodeToString()?.trim()
@@ -132,12 +156,46 @@ class SttContentProbeDeviceTest {
                 .put("comparison", comparison).put("inputKind", inputKind)
                 .put("promptId", if (prompt == null) JSONObject.NULL else comparison)
                 .put("promptSha256", promptHash ?: JSONObject.NULL)
+                .put("startTrigger", "user-button").put("startWaitMs", startWaitMs)
                 .put("vad", "not-applied-to-either-mode").put("samePcmUnchanged", true).put("results", results)
             instrumentation.sendStatus(0, Bundle().apply { putString("probeResult", result.toString()) })
             // 테스트 완료는 인식 정확도 성공이 아니다. accepted=false/ERROR도 결과로 남긴다.
         } finally {
             instrumentation.runOnMainSync { cue.dismiss() }
         }
+    }
+
+    /** 마이크 없이 기존 JNI 호출 형태만 확인한다. 인식 정확도 평가가 아니다. */
+    @Test fun legacyModesDecodeSyntheticPcm() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("sttLegacyProbe") == "true")
+        val target = instrumentation.targetContext
+        assertTrue("Whisper 포함 Debug 빌드가 필요합니다", WhisperNative.available)
+        val session = (target.applicationContext as BaroHelpApplication).container.session
+        assertTrue("도움 세션을 닫고 시작하세요", session.state.value is HelpSessionState.Idle)
+        val model = File(target.filesDir, "ggml-base.bin")
+        assertTrue("로컬 모델 준비 필요", model.isFile && model.canRead())
+        val samples = FloatArray(16000)
+        val original = samples.copyOf()
+        val results = JSONObject()
+        for (mode in listOf("greedy", "beam5", SttContentProbe.RAIL_PROMPT_ID)) {
+            val bytes = SttContentProbe.decode(model.absolutePath, samples,
+                mode == "beam5", SttContentProbe.promptFor(mode))
+            assertNotNull("기존 JNI 호출 실패: $mode", bytes)
+            assertTrue("합성 PCM이 변경됐습니다", original.contentEquals(samples))
+            results.put(mode, if (bytes!!.isEmpty()) "EMPTY" else "TEXT")
+        }
+        assertNull("Beam과 힌트 동시 적용을 거부해야 합니다",
+            SttContentProbe.decode(model.absolutePath, samples, true, SttContentProbe.RAIL_PROMPT))
+        assertNull("재시도 후보와 Beam 동시 적용을 거부해야 합니다",
+            SttContentProbe.decode(model.absolutePath, samples, true, noFallback = true))
+        assertNull("재시도 후보와 힌트 동시 적용을 거부해야 합니다",
+            SttContentProbe.decode(model.absolutePath, samples, false, SttContentProbe.RAIL_PROMPT, true))
+        instrumentation.sendStatus(0, Bundle().apply {
+            putString("probeCompatibility", JSONObject().put("inputKind", "synthetic-zero")
+                .put("samples", samples.size).put("samePcmUnchanged", true)
+                .put("invalidCombinationsRejected", true).put("results", results).toString())
+        })
     }
 
     @SuppressLint("MissingPermission")

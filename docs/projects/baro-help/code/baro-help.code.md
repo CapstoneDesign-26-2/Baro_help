@@ -175,4 +175,8 @@ main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.
 
 - SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
 
+- compareSameRecording은 준비 창에서 합성 정답을 표시하고 CountDownLatch로 사용자 시작 버튼을 기다린다(120초). 버튼은 한 번 누르면 숨기고 COUNTDOWN을 거쳐 AudioRecord 시작 후 RECORDING을 보낸다. 결과의 startTrigger/startWaitMs는 준비 시점만 설명하며 decoder 시간에 합산하지 않는다. legacyModesDecodeSyntheticPcm은 별도 명시 sttLegacyProbe 실행으로 마이크 없는 기존 JNI 호출·버퍼 불변·복합 설정 거부를 확인한다. 두 테스트는 메서드 이름으로 선택 실행한다.
+
 - 어휘 힌트 후보는 SttContentProbe.RAIL_PROMPT_ID/RAIL_PROMPT, comparisonModes/promptFor/validateInput이 고정 설정과 입력 종류를 검증한다. decode의 nullable prompt는 Debug JNI에서 호출 동안 보존하고 initial_prompt에만 연결한다. comparison 생략 시 기존 beam5 비교를 유지한다. SttContentProbeDeviceTest는 설정 ID/힌트 해시와 무발화 unexpectedText를 별도 출력한다. 세부 spec은 기존 평가 guide를 따른다. 위 역방향 매핑을 그대로 적용하며 CMake·제품 경로는 변경하지 않는다.
+
+- 재시도 비교 후보는 SttContentProbe.NO_FALLBACK_ID(`greedy-no-fallback-v1`)다. 기기 테스트가 해당 모드에서만 decode의 noFallback을 켜고 Debug JNI가 temperature_inc=0을 지정한다. 기본 호출은 false로 기존 설정을 유지한다. native는 이 후보와 Beam/힌트의 동시 적용을 거부한다. 동일 평가 소스의 역방향 매핑을 적용하며 제품 transcribe는 바꾸지 않는다.

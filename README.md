@@ -63,3 +63,7 @@ OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/p
 명시 실행하는 Debug/androidTest의 메모리 greedy/beam 비교 경로는 [STT A/B 평가 안내](docs/projects/baro-help/guide/stt-content-evaluation.md)를 따른다. 제품 기본 인식 설정을 바꾸지 않고 Release에는 포함하지 않는다.
 
 후속 어휘 힌트 후보는 같은 도구의 rail-vocab-v1 비교로 분리하며, 무발화·짧은 답변 회귀도 별도 집계한다. 계획과 실제 검증 범위는 평가 안내를 따른다.
+
+온도 재시도 미적용 후보 greedy-no-fallback-v1도 같은 도구에서 기본 Greedy와 비교한다. 제품 적용과 과거 오인식 원인 확정은 별개이며 [평가 계획](docs/plan/stt-fallback-evaluation.md)을 따른다.
+
+명시 발화 평가는 기기에서 준비 버튼을 누른 뒤 시작한다. 마이크 없는 기존 JNI 호환 확인은 별도 명시 테스트로 실행하며 정확도 표본과 분리한다.

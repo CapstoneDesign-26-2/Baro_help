@@ -535,6 +535,16 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 ## STT 내용 A/B 평가
 
+### 온도 재시도 후보 평가 (2026-11-22)
+
+계획은 [stt-fallback-evaluation.md](../../../plan/stt-fallback-evaluation.md), 상세 실행 근거는 [2026-11-22 보고](../../../reports/2026-11-22.md)를 따른다. 최신 main `712214f` 기준 Debug 평가에만 greedy-no-fallback-v1 후보를 추가했다. Unit 230개 실패·오류·생략 0, Whisper 포함 Debug/Release/Lint/androidTest APK 생성 성공(3분 2초), Lint 오류 0·경고 18·힌트 2다. APK DEX/JNI 평가 코드의 Debug 포함·Release 제외도 확인했다. 기기 평가·정확도 개선·제품 적용과는 구분한다. 기기 실행·복구 여부는 일일 보고의 진행 상태를 따른다.
+
+최초 실제 입력 10회 중 사용자 정정에 따라 3회를 제외했다. 시작 버튼 보완 뒤 오전 첫 회차를 보충해 총 11회 실행 중 고정 유효 표본 8회(발화 7·무발화 1)를 확보했다. 발화는 양쪽 4/7 일치이며 무발화는 양쪽 임의 TEXT다. 동일 PCM 불변과 기존 앱·테스트 APK·모델의 해시 보존·최종 복구를 확인했다. 제품 적용 보류이며 기존 과거 평가와 합산하지 않는다.
+
+후속 안내 창·합성 테스트 변경 후 Whisper 포함 Debug/Release/Lint/androidTest APK 재검증 성공(8초, Unit 대상 불변으로 기존 230개 결과 재사용). nf-am-1에서 사용자 시작 버튼 대기 14264ms 뒤 COUNTDOWN→RECORDING, 양쪽 accepted=true·사용자 실제 발화 확인을 마쳤다. 별도 sttLegacyProbe의 legacyModesDecodeSyntheticPcm은 마이크 없이 Greedy·Beam·힌트 기본 JNI 호출·PCM 불변·복합 설정 3개 거부를 확인해 1개 50.117초 통과했다. 합성 TEXT는 정확도 표본에 포함하지 않는다. 준비 버튼 120초 미입력·녹음 중 화면 이탈 분기는 이번 기기 검증에서 미실행이다.
+
+### 기존 Beam·힌트 평가 기록
+
 계획은 docs/plan/archive/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.
 
 검증 결과: Unit 203개 실패·오류·생략 0(신규 8개), Whisper 포함 Debug/Release·Lint·androidTest APK 생성 성공. 후속 기기 테스트 소스 변경 후 androidTest APK·Lint 재검증 성공. Debug APK에만 평가 JNI와 Kotlin 클래스가 있고 Release에는 없음을 확인했다. 이 문장은 기기 실행 전 준비 결과이며, 이후 실제 A/B 수치와 PR #22 앱 복구 확인은 아래 후속 기록에 남겼다. 제품 인식 개선 완료와는 구분한다.

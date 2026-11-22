@@ -29,6 +29,7 @@
 | [screen-reasoning-io.md](screen-reasoning-io.md) | 실험의 입력·출력·결과 기록 형식 | 2026-11-15 팀장 확정. 실행기·채점기가 따른다 |
 | [screen-reasoning-answer-criteria.md](screen-reasoning-answer-criteria.md) | 실험 문제의 정답·금지·인계 기준 | 초안(팀장 확인 전) |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
+| [stt-fallback-evaluation.md](stt-fallback-evaluation.md) | STT 기본 Greedy와 온도 재시도 미적용 후보의 동일 녹음 비교 | 시작 버튼·누락 보충·합성 JNI 호환 검증 완료. 고정 발화 7회 양쪽 4/7, 무발화 양쪽 임의 TEXT. 제품 적용 보류·미커밋 |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
 
 ## 보관한 계획서 (끝난 작업 기록)
