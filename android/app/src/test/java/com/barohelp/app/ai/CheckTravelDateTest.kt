@@ -57,6 +57,50 @@ class CheckTravelDateTest {
     }
 
     @Test
+    fun numberedDateIsComputedEvenWhenModelOmitsIt() {
+        assertEquals("2026-11-22", check("22일 수원역에서 서울 가고싶어", null))
+        assertEquals("2026-11-10", check("10일 출발", null))
+        assertEquals("2026-12-05", check("5일에 가요", null))
+        assertEquals("2026-12-03", check("12월 3일 부산에서 서울", null))
+        assertEquals("2027-01-05", check("1월 5일", null))
+        assertEquals("2026-11-15", check("11월 15일", "2026-11-16"))
+        assertEquals("2026-11-22", check("22일이요", "2026-11-12", previous = "2026-11-12"))
+    }
+
+    @Test
+    fun numberedDateCrossesYearEnd() {
+        val result = checkTravelDate("3일이요", "2026-12-20T09:00:00+09:00", null, dated(null))
+        assertEquals("2027-01-03", result.conditions.travelDate)
+    }
+
+    @Test
+    fun durationsRelativeMonthsAndImpossibleDatesKeepModelValue() {
+        assertNull(check("3일 뒤에 가요", null))
+        assertEquals("2026-11-13", check("3일 후 출발", "2026-11-13"))
+        assertEquals("2026-12-25", check("다음 달 25일", "2026-12-25"))
+        assertNull(check("31일 출발", null))
+        assertNull(check("13월 2일", null))
+        assertEquals("2026-11-22", check("내일 말고 22일", "2026-11-22"))
+        assertEquals("2026-11-22", check("22일 일요일", "2026-11-22"))
+    }
+
+    @Test
+    fun settledDateRemovesDateOnlyUnresolvedItems() {
+        val result = checkTravelDate(
+            "내일 서울에서 부산 3시 전에", reference, null,
+            TripInterpretation(TripConditions("서울", "부산"), listOf("내일", "3시 전")),
+        )
+        assertEquals("2026-11-11", result.conditions.travelDate)
+        assertEquals(listOf("3시 전"), result.unresolved)
+        val mixed = TripInterpretation(TripConditions("서울", "부산", travelDate = "2026-11-12"), listOf("내일 말고 모레"))
+        assertSame(mixed, checkTravelDate("내일 말고 모레", reference, null, mixed))
+        val unsettled = TripInterpretation(TripConditions("서울", "부산"), listOf("다음 달 아무 때나"))
+        assertSame(unsettled, checkTravelDate("다음 달 아무 때나", reference, null, unsettled))
+        val modelDated = TripInterpretation(TripConditions("서울", "부산", travelDate = "2026-11-16"), listOf("다음 주"))
+        assertSame(modelDated, checkTravelDate("다음 주에 가요", reference, null, modelDated))
+    }
+
+    @Test
     fun unchangedInterpretationIsReturnedAsIs() {
         val interpretation = dated("2026-11-15")
         assertSame(interpretation, checkTravelDate("11월 15일", reference, null, interpretation))
