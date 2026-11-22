@@ -533,6 +533,21 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 후속 S23+ Android 15 실기기: 무발화 3/3에서 NO_SPEECH·임의 문장 미확정, 정상/작은 목소리 각 2/2 정상 확정, 처리 중 취소·즉시 재시작과 준비 중 종료 버튼 숨김을 확인했다. 모델 부재는 BYPASS_MISSING_MODEL 후 정상 인식, 잘못된 헤더의 테스트 파일은 LOAD_FAILED/VAD_FAILED와 기존 실패 안내, 정상 파일 복원 후 해시 일치·VAD OK·정상 인식을 확인했다. 현재 기기는 정상 모델 배치 상태다. 배경 소음·모든 저음량 음성·준비 중 취소·양 모드 전체 흐름은 미검증이다. Release와 VAD 모델 부재에서는 무음 차단이 동작하지 않는 선택적 Debug 보완이다.
 
+## STT 기준 구간 오류 분류 (2026-11-22)
+
+계획은 [stt-error-classifier.md](../../../plan/stt-error-classifier.md), 입력·출력은 [기준 구간 오류 분류 안내](../guide/stt-error-classification.md)를 따른다. 기준 main 712214f에서 Debug 순수 함수와 합성 Unit만 독립 구현했다. SttContentProbe.normalized를 재사용하고 기존 matches/spec/JNI/제품은 변경하지 않았다.
+
+```powershell
+$env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
+$env:ANDROID_HOME='C:/Android/Sdk'
+./android/gradlew.bat -p android '-Pandroid.overridePathCheck=true' :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug --console=plain
+```
+
+- 최초 Unit 254개·Debug/Release·Lint 성공(1분 32초). review에서 정상 접미부 이후 모호함 전파·동시 두 구간 변경·5전/2요 분류의 3개 사례를 추가해 :app:testDebugUnitTest를 재실행했다(4초). 최종 257개, 신규 분류 28개 모두 실패·오류·생략 0이다. 테스트 소스 변경 후 :app:lintDebug 재실행도 성공(8초), 오류 0·기존 경고 18·힌트 2다.
+- whisperCppDir 없는 빌드로 순수 함수의 native 독립성을 확인했다. APK DEX의 SttErrorClassifier descriptor는 Debug 1개·Release 0개다. 기존 SttContentProbeTest도 포함한 전체 Unit 결과이며 제품 실제 인식·Whisper 연동 검증이 아니다.
+- review: 두 행 DP의 최소 비용·집계 동률·경계 모호함, 정규화 위치, 입력 불변, enum/숫자만 가진 Result와 고정 예외 메시지, 제품·기존 판정 미변경을 확인했다. 검증 보강 외 런타임 함수 수정은 없었다.
+- App(E2E): 이번 함수의 평가기 연결·마이크·기기 입력·실제 오류 분류·정확도 개선은 미실행이다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 자동 검증). 기기에 APK를 설치하거나 기존 모델을 변경하지 않았다.
+
 ## STT 내용 A/B 평가
 
 계획은 docs/plan/archive/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.

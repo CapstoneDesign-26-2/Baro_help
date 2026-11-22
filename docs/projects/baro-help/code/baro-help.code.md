@@ -176,3 +176,10 @@ main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.
 - SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
 
 - 어휘 힌트 후보는 SttContentProbe.RAIL_PROMPT_ID/RAIL_PROMPT, comparisonModes/promptFor/validateInput이 고정 설정과 입력 종류를 검증한다. decode의 nullable prompt는 Debug JNI에서 호출 동안 보존하고 initial_prompt에만 연결한다. comparison 생략 시 기존 beam5 비교를 유지한다. SttContentProbeDeviceTest는 설정 ID/힌트 해시와 무발화 unexpectedText를 별도 출력한다. 세부 spec은 기존 평가 guide를 따른다. 위 역방향 매핑을 그대로 적용하며 CMake·제품 경로는 변경하지 않는다.
+
+## STT 기준 구간 오류 분류
+
+- debug/.../speech/SttErrorClassifier.kt의 classify는 고정 Reference/Span과 nullable 전사를 받아 상태·최소 비용·고정 Field별 EditCounts만 반환한다. prepare는 기존 SttContentProbe.normalized를 재사용하고 정답 개수·길이·정규화 위치·겹침을 검증한다. 입력 문자열을 Result에 보관하지 않는다.
+- align/mergeCounts는 UTF-16 문자 비용과 구간별 편집 집계를 두 행으로 유지한다. 최적 경로의 집계가 다르거나 삽입 경계의 구간이 다르면 모호함을 전파하며 결과 집계를 비운다. 여러 명시 정답 중 최소 비용만 비교한다. 시간·역·인원을 의미 해석하지 않는다.
+- test/.../speech/SttErrorClassifierTest.kt는 고정 합성 사례로 명시 숫자 대안·오인식 표기·구간별 편집·모호함 전파·상한·원문 미보관을 검증한다. 실제 평가기·JNI·제품 호출은 없다.
+- 코드 → 문서 역방향 매핑: 위 Debug 함수와 Unit → guide/stt-error-classification.md, 이 코드맵, 엣지맵, verification/verification.md, 루트 README, guide/technical-direction.md. 문서 진입점은 docs/README.md·AGENTS.md에 둔다.

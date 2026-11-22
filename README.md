@@ -63,3 +63,5 @@ OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/p
 명시 실행하는 Debug/androidTest의 메모리 greedy/beam 비교 경로는 [STT A/B 평가 안내](docs/projects/baro-help/guide/stt-content-evaluation.md)를 따른다. 제품 기본 인식 설정을 바꾸지 않고 Release에는 포함하지 않는다.
 
 후속 어휘 힌트 후보는 같은 도구의 rail-vocab-v1 비교로 분리하며, 무발화·짧은 답변 회귀도 별도 집계한다. 계획과 실제 검증 범위는 평가 안내를 따른다.
+
+고정 정답 구간의 삽입·삭제·치환과 모호함을 집계하는 Debug 독립 함수는 [STT 기준 구간 오류 분류](docs/projects/baro-help/guide/stt-error-classification.md)를 따른다. 현재 Unit에서만 호출하며 전사 교정·제품 인식 개선으로 기록하지 않는다.

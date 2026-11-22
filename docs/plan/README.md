@@ -30,6 +30,7 @@
 | [screen-reasoning-answer-criteria.md](screen-reasoning-answer-criteria.md) | 실험 문제의 정답·금지·인계 기준 | 초안(팀장 확인 전) |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
+| [stt-error-classifier.md](stt-error-classifier.md) | STT 고정 정답 구간의 편집·모호함 분류 함수와 Unit | Debug 독립 구현·Unit 257개(신규 28)·빌드/Lint·APK 분리 확인 완료. 평가기·제품 미연결 |
 
 ## 보관한 계획서 (끝난 작업 기록)
 
