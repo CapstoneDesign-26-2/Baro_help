@@ -648,3 +648,11 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공(두 기준 모두). Lint 오류 0.
 - App(E2E): SM-X520(Android 16), PR #25 정리본과 합친 debug 빌드(실제 Gemma GPU·Whisper, `engineKind` `OCR_AI_TTS_REAL_STT_REAL`). "내일 서울에서 부산 3시 전에" → 미해결 질문("내일 · 3시 전")에서 출구를 누르자 진단 로그에 `request.unresolvedDropped`(count 2)가 남고, 같은 질문 없이 출발 시각 질문으로 넘어갔다. 엔진 추가 호출은 없었다. 원문 기록 스위치가 켜진 기기였으며 합성 문장만 넣었다.
 - 함께 본 엔진 동작(이번 변경 밖): 날짜를 코드가 계산해 첫 확인에 "11월 23일"이 나왔는데도 모델이 넣은 "내일"이 `unresolved`에 남아 미해결 질문이 생겼다.
+
+## AI 해석 숫자 날짜 계산과 날짜 unresolved 정리 (2026-11-22)
+
+계획: [pr25-time-range.md](../../../plan/pr25-time-range.md)의 갤탭 확인에서 나온 후속(팀장 결정, AI 코드 작은 변경). 기준선 main `1e03559`.
+
+- Unit: `:app:testDebugUnitTest` 229개 통과(`CheckTravelDateTest` 10개: 숫자 날짜 계산, 연말, 기간·다음 달·없는 날짜·다른 날짜 표현은 모델 값 유지, 코드가 확정한 날짜의 unresolved 제거, 섞인 항목·모델이 정한 날짜의 항목 유지).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18(기준선과 같음).
+- 미실행: SM-X520 앱 흐름('22일 수원역에서 서울 가고싶어' 첫 확인의 날짜, '내일 서울에서 부산 3시 전에' 미해결 질문에 '3시 전'만 남는지; 이 빌드를 설치해 두었고 머지 뒤 팀장이 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).

@@ -261,11 +261,19 @@ internal val DATE_MENTION = Regex(
 /** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. */
 private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "글피" to 3)
 
+/** 숫자로 말한 날짜('22일', '12월 3일'). '3일 뒤'·'2일간'처럼 기간이면 날짜로 보지 않는다. */
+private val NUMBERED_DATE = Regex("""(?<!\d)(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일(?!\s*(?:뒤|후|간|동안|전|째))""")
+
+/** 달을 상대로 말한 표현('다음 달 5일'). 있으면 숫자 날짜를 계산하지 않고 모델 값을 따른다. */
+private val RELATIVE_MONTH = Regex("""(?:다음|담|이번|지난|저번)\s*달|이달""")
+
 /**
  * 해석의 날짜를 발화 근거로 확인한다.
  * 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다. 말하지 않은 날짜를 오늘로 채우는 경우를 막는다.
- * 상대 날짜 단어가 하나뿐이고 다른 날짜 표현이 없으면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * 날짜 표현이 상대 날짜 단어 하나뿐이면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * 날짜 표현이 숫자 날짜 하나뿐이면('22일', '12월 3일') 기준 날짜 이후의 가장 가까운 그 날짜로 확정한다. 모델이 날짜를 빠뜨려도 채운다(2026-11-22 SM-X520에서 '22일'을 빠뜨림).
  * '내일모레', '오늘 말고 내일'처럼 여러 개면 모델 값을 따른다.
+ * 코드가 날짜를 계산해 확정하면 unresolved에서 날짜 표현만으로 된 항목('내일')을 지워 같은 조건을 다시 묻지 않게 한다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
 internal fun checkTravelDate(
@@ -276,18 +284,45 @@ internal fun checkTravelDate(
 ): TripInterpretation {
     val mentions = DATE_MENTION.findAll(userText).map { it.value }.toList()
     val current = interpretation.conditions.travelDate
+    val computed = if (mentions.isEmpty()) null
+    else relativeDate(mentions, referenceDateTime) ?: numberedDate(userText, mentions, referenceDateTime)
     val date = when {
         mentions.isEmpty() -> if (current != previousDate) previousDate else current
-        mentions.size == 1 -> RELATIVE_DAYS.firstOrNull { it.first == mentions[0] }?.let { (_, days) ->
-            referenceCalendar(referenceDateTime)?.let { cal ->
-                cal.add(Calendar.DAY_OF_MONTH, days)
-                "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-            }
-        } ?: current
-        else -> current
+        else -> computed ?: current
     }
-    if (date == current) return interpretation
-    return interpretation.copy(conditions = interpretation.conditions.copy(travelDate = date))
+    // 코드가 날짜 표현 하나로 날짜를 정했으면 그 표현만으로 된 항목은 해소된 것이다. 모델이 정한 날짜에서는 남긴다('다음 주'의 애매함 표시).
+    val unresolved = if (computed == null) interpretation.unresolved
+    else interpretation.unresolved.filterNot { DATE_MENTION.replace(it, "").isBlank() }
+    if (date == current && unresolved == interpretation.unresolved) return interpretation
+    return TripInterpretation(interpretation.conditions.copy(travelDate = date), unresolved)
+}
+
+private fun relativeDate(mentions: List<String>, referenceDateTime: String): String? {
+    val days = mentions.singleOrNull()?.let { m -> RELATIVE_DAYS.firstOrNull { it.first == m }?.second } ?: return null
+    val cal = referenceCalendar(referenceDateTime) ?: return null
+    cal.add(Calendar.DAY_OF_MONTH, days)
+    return "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+}
+
+/** 숫자 날짜 하나만 말했을 때 기준 날짜 이후의 가장 가까운 그 날짜. 달을 말하지 않았으면 이번 달(지났으면 다음 달), 달을 말했으면 올해(지났으면 내년). 없는 날짜면 null. */
+private fun numberedDate(userText: String, mentions: List<String>, referenceDateTime: String): String? {
+    if (RELATIVE_MONTH.containsMatchIn(userText)) return null
+    val m = NUMBERED_DATE.findAll(userText).singleOrNull() ?: return null
+    val month = m.groupValues[1].toIntOrNull()
+    // 다른 날짜 표현('내일 말고 22일', '토요일 22일')이 함께 있으면 모델 값을 따른다.
+    if (mentions.size != if (month == null) 1 else 2) return null
+    val day = m.groupValues[2].toInt()
+    val ref = referenceCalendar(referenceDateTime) ?: return null
+    val (y, mo, d) = Triple(ref.get(Calendar.YEAR), ref.get(Calendar.MONTH) + 1, ref.get(Calendar.DAY_OF_MONTH))
+    val (year, targetMonth) = when {
+        month == null -> if (day >= d) y to mo else if (mo == 12) (y + 1) to 1 else y to (mo + 1)
+        month !in 1..12 -> return null
+        month > mo || (month == mo && day >= d) -> y to month
+        else -> (y + 1) to month
+    }
+    val target = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(year, targetMonth - 1, 1) }
+    if (day !in 1..target.getActualMaximum(Calendar.DAY_OF_MONTH)) return null
+    return "%04d-%02d-%02d".format(year, targetMonth, day)
 }
 
 /** 상관없다는 뜻의 표현. '괜찮'만으로는 보지 않는다('환승해도 괜찮아'). */
