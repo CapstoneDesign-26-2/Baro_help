@@ -400,6 +400,41 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 관찰: 앱이 화면에 없을 때(홈 화면) `begin`은 `OK Input`을 돌려줬지만 패널이 뜨지 않았고 다음 명령 때 세션이 Idle이었다. 백그라운드 화면 시작 제한과 앱 프로세스 동결(`freezing com.barohelp.app`)이 함께 보였다. 앱을 먼저 앞에 띄우면 정상이다. 디버그 도구 동작이며 엔진과 무관하다.
 - 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), S23, `connectedDebugAndroidTest`.
 
+### 2026-11-14 일반화 확인 세트(51개)
+
+- `TripHoldoutSet`과 실행기 `-e set holdout`을 추가했다. debug·androidTest 빌드 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set holdout com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` 결과 정답 36/51(70.6%), 실패 0, 틀린 확정값 8, 빠진 값 8, p50 1.5초·최대 2.2초. 원인은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, `connectedDebugAndroidTest`.
+
+### 2026-11-14 승객·무관 값 근거 확인 보강과 세 번째 세트
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 178개 실패/오류/생략 0(새 `CheckPassengersTest`, `CheckDontCareTest` 필드별 사례 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 12개 통과(conditions 밖 키 사례 추가). 평가: 기존 54개 46/54, 두 번째 51개 41/51, 세 번째(`-e set fresh`) 47개 32/47(68.1%, 틀린 확정값 8). 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, `connectedDebugAndroidTest`.
+
+### 2026-11-14 역 이름 확인과 역 목록 데이터 분리
+
+- 데이터: `node tools/korail-stations.mjs <15127532 CSV> <15153841 CSV>`로 만든 리소스가 이전에 코드에 넣었던 목록과 같은 669개임을 집합 비교로 확인했다(입력은 2026-11-14 공공데이터포털에서 받은 파일, 두 데이터셋 수정일 2026-11-13).
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest` 6개, 리소스 읽기 사례 포함).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건. debug·release APK 모두 `com/barohelp/app/ai/korail-stations.txt`를 포함한다(`unzip -l`).
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 세 세트 평가가 역 목록을 코드에 넣었던 실행과 문항별로 같았다(기존 48/54·틀린 확정값 1, 두 번째 42/51·1, 세 번째 34/47·5). 로딩 뒤 첫 요청은 1.03~1.52초로 이전 1.01~1.30초와 범위가 겹친다. 첫 연속 실행에서 기존 세트 M06~M08이 5.1~7.6초·PSS 3.8GB로 튀었으나 같은 세트 재실행은 최대 3.3초·PSS 2.16GB였다(기기 열 상태 1, 원인 미확정).
+- 미실행: S23, 기기 `TripJsonTest`(파서 변경 없음), `connectedDebugAndroidTest`. 역 확인 규칙은 세 번째 세트 실패를 보고 만들었으므로 처음 보는 새 세트로는 확인하지 않았다.
+
+### 2026-11-14 봉인 평가 세트(300개) 첫 측정
+
+- 세트: `TripSealedSet` 300개. 정답은 계약만 보고 정했고, 문항 수·ID 중복·요일 표현과 날짜 일치를 스크립트로 확인했다.
+- 빌드: `:app:assembleDebug :app:assembleDebugAndroidTest` 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, 반복 실행(한 번만 측정).
+
+### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
+
+- 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest`의 목록 기대값을 344개·새 대표 역으로, 목록에 없는 이름 사례를 '지제'로 바꿈).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 봉인 221/300·틀린 값 문항 20, 기존 48/54, 두 번째 42/51, 세 번째 34/47로 네 세트 모두 바꾸기 전과 문항별로 같았다.
+- 미실행: S23.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.

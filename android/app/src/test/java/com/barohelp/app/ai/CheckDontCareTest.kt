@@ -52,6 +52,23 @@ class CheckDontCareTest {
     }
 
     @Test
+    fun dontCareAppliesOnlyToTheFieldItNames() {
+        val r = checkDontCare(
+            "창측 내측 아무거나 괜찮아요, 부산에서 서울", null,
+            interp(TripConditions("부산", "서울", cabinClass = CabinClass.ANY, seatPosition = SeatPosition.ANY)),
+        )
+        assertNull(r.conditions.cabinClass)
+        assertEquals(SeatPosition.ANY, r.conditions.seatPosition)
+    }
+
+    @Test
+    fun answeredFieldNeedsNoFieldWord() {
+        val interpretation = interp(TripConditions(seatPosition = SeatPosition.ANY))
+        assertSame(interpretation, checkDontCare("상관없어요", null, interpretation, answeringField = "seatPosition"))
+        assertNull(checkDontCare("상관없어요", null, interpretation, answeringField = "cabinClass").conditions.seatPosition)
+    }
+
+    @Test
     fun specificValuesAreUntouched() {
         val interpretation = interp(TripConditions(trainType = TrainType.KTX, cabinClass = CabinClass.STANDARD))
         assertSame(interpretation, checkDontCare("KTX 일반실로", null, interpretation))
