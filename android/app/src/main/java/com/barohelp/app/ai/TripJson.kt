@@ -48,7 +48,7 @@ internal object TripJson {
         - departureStation(출발역), arrivalStation(도착역): 'X에서', 'X서', 'X 출발'의 X는 출발역. 'X 가는', 'X로', 'X까지', 'X 가요'의 X는 도착역. 역 이름에서 띄어쓰기와 '역', '서', '에서'를 뗀다('서울 역'→서울, '부 산'→부산, '부산서'→부산).
         - travelDate(YYYY-MM-DD): 날짜를 말했을 때만 쓴다. 오늘·내일·모레·요일은 입력의 날짜표에서 그대로 고른다.
         - departureAfter(HH:mm): 출발 시각 하한. 'N시 이후', '12시 열차'처럼 시각을 말하면 쓴다. 오후 2시→14:00, 3시→15:00, 9시 반→09:30. '시간 상관없어', '아무 때나'만 00:00. '오후쯤', 'N시 전에', 'N시쯤'은 쓰지 않고 그 표현을 unresolved에 넣는다.
-        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
+        - passengers: 유형이 분명할 때만 말한 유형의 인원을 쓴다. 어른·성인→adult, 경로·노인·어르신·할머니·할아버지·만 65세 이상→senior, 어린이·아이→child, 유아→infant, 중증 장애→severeDisability, 경증 장애→mildDisability. '두 명', '둘이요', '혼자'처럼 유형을 모르면 passengers를 쓰지 않고 그 표현을 unresolved에 넣는다.
         - trainType: KTX, SAEMAEUL_ITX(새마을·ITX-마음), MUGUNGHWA(무궁화), ITX_CHEONGCHUN(ITX-청춘). '기차 종류 아무거나'처럼 열차 종류가 상관없다고 말했을 때만 ALL.
         - trainNumber: 'N번 열차'처럼 열차 번호를 말했을 때만 문자열로 쓴다. 호차 번호는 열차 번호가 아니다.
         - cabinClass: STANDARD(일반실), SPECIAL(특실), SUPERIOR(우등실), ANY(객실 상관없음).
@@ -154,8 +154,10 @@ internal object TripJson {
         val root = runCatching { JSONObject(body) }.getOrNull()
             ?: runCatching { JSONObject(repair(body)) }.getOrNull()
             ?: return null
-        // 스키마 강제 없이 조건을 최상위에 낸 경우도 받아들인다.
-        val c = root.optJSONObject("conditions") ?: root
+        // 스키마 강제 없이 조건을 최상위에 낸 경우도 받아들인다. conditions가 있어도 그 밖에 쓴 조건 키를 함께 받는다.
+        val c = root.optJSONObject("conditions")?.also { inner ->
+            CONDITION_KEYS.filter { root.has(it) && !inner.has(it) }.forEach { inner.put(it, root.get(it)) }
+        } ?: root
         val unresolved = when (val u = root.opt("unresolved")) {
             is JSONArray -> (0 until u.length()).mapNotNull { u.optString(it).trim().takeIf(String::isNotEmpty) }
             is String -> listOfNotNull(u.trim().takeIf { it.isNotEmpty() && it != "null" })
@@ -252,18 +254,26 @@ internal fun referenceCalendar(referenceDateTime: String): Calendar? {
  * 날짜를 말했다고 볼 표현. 숫자 없이 붙은 '일'(일반실 등)은 제외한다.
  * '낼'·'금일'·'명일'은 앞 글자가 한글이면 제외한다(보낼, 지금일 등).
  */
-private val DATE_MENTION = Regex(
+internal val DATE_MENTION = Regex(
     """오늘|(?<![가-힣])금일|내일|(?<![가-힣])낼|(?<![가-힣])명일|모레|글피|이번\s*주|다음\s*주|담주|주말|[월화수목금토일]요일|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}""",
 )
 
 /** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. */
 private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "글피" to 3)
 
+/** 숫자로 말한 날짜('22일', '12월 3일'). '3일 뒤'·'2일간'처럼 기간이면 날짜로 보지 않는다. */
+private val NUMBERED_DATE = Regex("""(?<!\d)(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일(?!\s*(?:뒤|후|간|동안|전|째))""")
+
+/** 달을 상대로 말한 표현('다음 달 5일'). 있으면 숫자 날짜를 계산하지 않고 모델 값을 따른다. */
+private val RELATIVE_MONTH = Regex("""(?:다음|담|이번|지난|저번)\s*달|이달""")
+
 /**
  * 해석의 날짜를 발화 근거로 확인한다.
  * 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다. 말하지 않은 날짜를 오늘로 채우는 경우를 막는다.
- * 상대 날짜 단어가 하나뿐이고 다른 날짜 표현이 없으면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * 날짜 표현이 상대 날짜 단어 하나뿐이면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
+ * 날짜 표현이 숫자 날짜 하나뿐이면('22일', '12월 3일') 기준 날짜 이후의 가장 가까운 그 날짜로 확정한다. 모델이 날짜를 빠뜨려도 채운다(2026-11-22 SM-X520에서 '22일'을 빠뜨림).
  * '내일모레', '오늘 말고 내일'처럼 여러 개면 모델 값을 따른다.
+ * 코드가 날짜를 계산해 확정하면 unresolved에서 날짜 표현만으로 된 항목('내일')을 지워 같은 조건을 다시 묻지 않게 한다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
 internal fun checkTravelDate(
@@ -274,40 +284,122 @@ internal fun checkTravelDate(
 ): TripInterpretation {
     val mentions = DATE_MENTION.findAll(userText).map { it.value }.toList()
     val current = interpretation.conditions.travelDate
+    val computed = if (mentions.isEmpty()) null
+    else relativeDate(mentions, referenceDateTime) ?: numberedDate(userText, mentions, referenceDateTime)
     val date = when {
         mentions.isEmpty() -> if (current != previousDate) previousDate else current
-        mentions.size == 1 -> RELATIVE_DAYS.firstOrNull { it.first == mentions[0] }?.let { (_, days) ->
-            referenceCalendar(referenceDateTime)?.let { cal ->
-                cal.add(Calendar.DAY_OF_MONTH, days)
-                "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-            }
-        } ?: current
-        else -> current
+        else -> computed ?: current
     }
-    if (date == current) return interpretation
-    return interpretation.copy(conditions = interpretation.conditions.copy(travelDate = date))
+    // 코드가 날짜 표현 하나로 날짜를 정했으면 그 표현만으로 된 항목은 해소된 것이다. 모델이 정한 날짜에서는 남긴다('다음 주'의 애매함 표시).
+    val unresolved = if (computed == null) interpretation.unresolved
+    else interpretation.unresolved.filterNot { DATE_MENTION.replace(it, "").isBlank() }
+    if (date == current && unresolved == interpretation.unresolved) return interpretation
+    return TripInterpretation(interpretation.conditions.copy(travelDate = date), unresolved)
+}
+
+private fun relativeDate(mentions: List<String>, referenceDateTime: String): String? {
+    val days = mentions.singleOrNull()?.let { m -> RELATIVE_DAYS.firstOrNull { it.first == m }?.second } ?: return null
+    val cal = referenceCalendar(referenceDateTime) ?: return null
+    cal.add(Calendar.DAY_OF_MONTH, days)
+    return "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+}
+
+/** 숫자 날짜 하나만 말했을 때 기준 날짜 이후의 가장 가까운 그 날짜. 달을 말하지 않았으면 이번 달(지났으면 다음 달), 달을 말했으면 올해(지났으면 내년). 없는 날짜면 null. */
+private fun numberedDate(userText: String, mentions: List<String>, referenceDateTime: String): String? {
+    if (RELATIVE_MONTH.containsMatchIn(userText)) return null
+    val m = NUMBERED_DATE.findAll(userText).singleOrNull() ?: return null
+    val month = m.groupValues[1].toIntOrNull()
+    // 다른 날짜 표현('내일 말고 22일', '토요일 22일')이 함께 있으면 모델 값을 따른다.
+    if (mentions.size != if (month == null) 1 else 2) return null
+    val day = m.groupValues[2].toInt()
+    val ref = referenceCalendar(referenceDateTime) ?: return null
+    val (y, mo, d) = Triple(ref.get(Calendar.YEAR), ref.get(Calendar.MONTH) + 1, ref.get(Calendar.DAY_OF_MONTH))
+    val (year, targetMonth) = when {
+        month == null -> if (day >= d) y to mo else if (mo == 12) (y + 1) to 1 else y to (mo + 1)
+        month !in 1..12 -> return null
+        month > mo || (month == mo && day >= d) -> y to month
+        else -> (y + 1) to month
+    }
+    val target = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(year, targetMonth - 1, 1) }
+    if (day !in 1..target.getActualMaximum(Calendar.DAY_OF_MONTH)) return null
+    return "%04d-%02d-%02d".format(year, targetMonth, day)
 }
 
 /** 상관없다는 뜻의 표현. '괜찮'만으로는 보지 않는다('환승해도 괜찮아'). */
 private val DONT_CARE = Regex("""상관\s*없|아무|무관|어느\s*(?:거|것|쪽)|뭐든|든지?\s*(?:괜찮|상관)|다\s*(?:괜찮|좋)""")
 
+/** 무관 값이 가리킬 수 있는 필드별 낱말. '상관없다'가 어느 필드를 말하는지 가린다. */
+private val TRAIN_WORD = Regex("""열차|기차|차종|종류|KTX|무궁화|새마을|ITX""")
+private val CABIN_WORD = Regex("""객실|일반실|특실|우등|등급""")
+private val SEAT_POSITION_WORD = Regex("""창가|창측|통로|내측|자리|좌석|위치""")
+private val SEAT_DIRECTION_WORD = Regex("""방향""")
+
 /**
  * 명시 무관 값(열차 종류 ALL, 객실·좌석 위치·좌석 방향 ANY)을 발화 근거로 확인한다.
- * 발화에 상관없다는 표현이 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
+ * 상관없다는 표현과 그 필드를 가리키는 낱말이 함께 있어야 인정한다. 앱이 그 필드를 질문했으면([answeringField]) 낱말은 없어도 된다.
+ * 근거가 없는데 이전과 다른 ALL·ANY가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다.
  * 사용자가 말하지 않은 '무관'을 확정하면 앱이 그 조건을 묻지 않으므로 막는다. 출발 시각의 00:00은 [checkDepartureTime]이 다룬다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
-internal fun checkDontCare(userText: String, previous: TripConditions?, interpretation: TripInterpretation): TripInterpretation {
-    if (DONT_CARE.containsMatchIn(userText)) return interpretation
+internal fun checkDontCare(
+    userText: String,
+    previous: TripConditions?,
+    interpretation: TripInterpretation,
+    answeringField: String? = null,
+): TripInterpretation {
+    val saidDontCare = DONT_CARE.containsMatchIn(userText)
+    fun supported(field: String, word: Regex) = saidDontCare && (answeringField == field || word.containsMatchIn(userText))
     val c = interpretation.conditions
-    fun <T> keep(value: T?, before: T?, dontCare: T): T? = if (value == dontCare && value != before) before else value
+    fun <T> keep(value: T?, before: T?, dontCare: T, ok: Boolean): T? = if (value == dontCare && value != before && !ok) before else value
     val checked = c.copy(
-        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL),
-        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY),
-        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY),
-        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY),
+        trainType = keep(c.trainType, previous?.trainType, TrainType.ALL, supported("trainType", TRAIN_WORD)),
+        cabinClass = keep(c.cabinClass, previous?.cabinClass, CabinClass.ANY, supported("cabinClass", CABIN_WORD)),
+        seatPosition = keep(c.seatPosition, previous?.seatPosition, SeatPosition.ANY, supported("seatPosition", SEAT_POSITION_WORD)),
+        seatDirection = keep(c.seatDirection, previous?.seatDirection, SeatDirection.ANY, supported("seatDirection", SEAT_DIRECTION_WORD)),
     )
     return if (checked == c) interpretation else interpretation.copy(conditions = checked)
+}
+
+/** 승객 유형별 근거 낱말. 계약의 6개 유형에 대응한다. */
+private val PASSENGER_WORDS = mapOf<String, Regex>(
+    "adult" to Regex("""어른|성인|대인|보호자|엄마|아빠|남편|아내"""),
+    "child" to Regex("""어린이|아이|아동|초등|소인|자녀"""),
+    "infant" to Regex("""유아|아기|애기|영아"""),
+    "senior" to Regex("""경로|노인|어르신|할머니|할아버지|65세|시니어"""),
+    "severeDisability" to Regex("""중증"""),
+    "mildDisability" to Regex("""경증"""),
+)
+
+/** 유형 없이 인원만 말한 표현('세 명', '두 분', '둘이'). */
+private val HEADCOUNT_PHRASE = Regex("""(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*(?:명|분|장|사람)|혼자|둘이|셋이|넷이""")
+
+/**
+ * 승객 구성을 발화 근거로 확인한다. 새로 나온 승객 구성에 근거 낱말이 없는 유형이 있으면(예: '세 명' → 어른 3)
+ * 승객을 이전 값(단일 요청이면 null)으로 되돌리고, 인원 표현을 unresolved에 남겨 앱이 묻게 한다.
+ * 유형을 모르는 인원을 어른으로 확정하지 않는다는 계약 규칙을 모델 출력에 기대지 않고 지킨다.
+ * 승객이 비어 있고 발화에 유형 낱말 없이 인원만 있으면('세 명이요', '혼자') 그 표현을 unresolved에 남긴다.
+ * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
+ */
+internal fun checkPassengers(userText: String, previous: PassengerCounts?, interpretation: TripInterpretation): TripInterpretation {
+    val p = interpretation.conditions.passengers ?: return keepHeadcount(userText, interpretation)
+    if (p == previous) return interpretation
+    val counts = mapOf(
+        "adult" to p.adult, "child" to p.child, "infant" to p.infant,
+        "senior" to p.senior, "severeDisability" to p.severeDisability, "mildDisability" to p.mildDisability,
+    )
+    val grounded = counts.all { (type, n) -> n == 0 || PASSENGER_WORDS.getValue(type).containsMatchIn(userText) }
+    if (grounded) return interpretation
+    var unresolved = interpretation.unresolved
+    val phrase = HEADCOUNT_PHRASE.find(userText)?.value
+    if (phrase != null && unresolved.none { HEADCOUNT_PHRASE.containsMatchIn(it) }) unresolved = unresolved + phrase
+    return TripInterpretation(interpretation.conditions.copy(passengers = previous), unresolved)
+}
+
+private fun keepHeadcount(userText: String, interpretation: TripInterpretation): TripInterpretation {
+    if (PASSENGER_WORDS.values.any { it.containsMatchIn(userText) }) return interpretation
+    if (interpretation.unresolved.any { HEADCOUNT_PHRASE.containsMatchIn(it) }) return interpretation
+    val phrase = HEADCOUNT_PHRASE.find(userText)?.value ?: return interpretation
+    return interpretation.copy(unresolved = interpretation.unresolved + phrase)
 }
 
 /** 파서가 알 수 없는 명시 enum에 붙이는 unresolved 문구와 해당 필드. */

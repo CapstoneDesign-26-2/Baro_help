@@ -76,6 +76,19 @@
 - 직접 JSON을 전달한 검사와 실제 Claude/Codex Stop 이벤트 전달을 구분한다. 신뢰 설정은 자동 승인하지 않는다.
 - 기존 FunctionGemma 평가·튜닝·기기 검증 명령과 결과는 커밋 `86d66c3`에서 확인한다. 해당 명령을 main에서 실행하거나 제품 검증으로 해석하지 않는다.
 
+## 화면 추론 실험 도구
+
+| 계층 | 명령 | 성공 기준 |
+|---|---|---|
+| Unit | `node --test tools/screen-reasoning/eval.test.mjs` | 실패 0. 명령 문법, 무효·위험·실패 판정, 사례 검사, 백분위, 실행별 집계·입력 대상·중복, make-case→check→score 흐름 |
+| Unit(덤프 변환) | Android `:app:testDebugUnitTest`의 `ScreenReasoningInputTest`·`ScreenDumpTest` | 실패 0. 가짜 노드 기준이다 |
+| App(E2E) | 수동: 실제 코레일톡에서 `screen-dump`(OCR 포함/미포함) → `make-case` → `check` | 요소 묶음·ID 순서·OCR 배치가 화면과 맞는지 사람이 확인한다. 미검증이면 그렇게 보고한다 |
+| Unit(AI 실행) | `node --test tools/screen-reasoning/run-ai.test.mjs` | 실패 0. 인자 검사, 실행 ID, instrument 명령, 성공 판정, 정답 파일 제외, 런타임 버전 읽기 |
+| Integration(AI 실행, 기기) | `adb shell am instrument -w -e class com.barohelp.app.ai.ScreenReasoningPromptTest com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` | 실패 0. 모델 없이 입력 A/B 변환·따옴표·명령 목록·sr-v3 사실 표시를 본다 |
+| App(E2E, AI 실행) | `node tools/screen-reasoning/run-ai.mjs --cases data/screen-reasoning/cases --out artifacts/screen-reasoning/results --run-id <id>` → `eval.mjs check` → `eval.mjs score` | 결과 JSONL 줄 수가 계획한 시도 수와 같고 `run.json`이 생기며 `score`가 표를 낸다. 기기 `files/screen-reasoning/run/`에 사본이 남지 않는다. 정답률은 성공 기준이 아니라 결과로 보고한다 |
+
+- 테스트는 임시 폴더만 쓴다. 사례 파일 위치는 [실험 도구](../guide/screen-reasoning-eval-tools.md)를 따른다(봉인셋은 Git 제외).
+
 ## 문서·프로토타입 보관
 
 - 문서의 상대 링크가 현재 파일을 가리키는지, 제외한 실험 경로를 현재 실행 안내로 남기지 않았는지 확인한다.
@@ -169,7 +182,7 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 
 ### 2026-11-05 조건 수집 세션·앱 규칙 전환 검증
 
-`feat/trip-condition-session`에서 새 요청 해석 계약을 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 필수 조건 질문·기본값 확인·수정과 테스트 화면 전용 앱 규칙을 연결했다. [이번 계획](../../../plan/trip-condition-session.md)의 범위이며 실제 코레일톡 데모 완료가 아니다.
+`feat/trip-condition-session`에서 새 요청 해석 계약을 세션에 연결하고 기존 `AssistantEngine`을 제거했다. 필수 조건 질문·기본값 확인·수정과 테스트 화면 전용 앱 규칙을 연결했다. [이번 계획](../../../plan/archive/trip-condition-session.md)의 범위이며 실제 코레일톡 데모 완료가 아니다.
 
 - Unit: `:app:testDebugUnitTest` 50개 통과, 실패/오류/생략 0. 세션 24·조건 정책 8·테스트 화면 규칙 3·대체 STT 3·대체 해석/TTS 9·관찰 3이다. 이전 결합 계약 테스트를 새 세션/규칙 테스트로 교체했다. 미해결/누락/지원 밖 조건, 수정과 기존 조건 전달, null/명시 무관, 원본과 기본값 사본, 09:30 하한·오늘 현재 시각·날짜 변경, 안내 클릭 0회·정상 실행 중 AI 미호출·최신 화면·중단/실패를 확인한다. 즉시 STT 확정 뒤 중단 테스트가 실패하는 것을 확인하고 작업 참조를 시작 전에 배정하도록 보완한 후 전체 재실행했다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 10개로 기존과 같다. 의존성·SDK·권한·허용 대상 목록은 변경하지 않았다. `apkanalyzer`로 release에 개발 패키지와 기존 결합 엔진 클래스가 없고 권한이 앱 전용 signature permission 1개뿐임을 확인했다. release 설치/실행은 미검증이다.
@@ -180,7 +193,7 @@ adb -s emulator-5554 shell settings put secure accessibility_enabled 1
 
 ### 2026-11-06 코레일톡 규칙·엔진 소비부 검증
 
-`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
+`feat/korail-engine-integration(seojin)`. [구현 계획](../../../plan/archive/korail-engine-integration.md), [담당자 연결 안내](../guide/engine-handoff.md), [수동 관찰/승인 기록](../reference/korail-flow-observation.md)을 함께 본다. 아래 계층을 합쳐 실제 네 엔진의 전체 자동 예약 성공이라고 표현하지 않는다.
 
 - Unit: `:app:testDebugUnitTest` 76개 통과, 실패/오류/생략 0. 새 요청/재질문·안내 재판정·사용자 직접 로그인 중 양 모드 클릭 0회·일시 빈 창·원본 보존·시간 하한·OCR 프레임/창/범위·카드 실제 역/판매 상태/선택 순서·별도 OCR 배지/번호·좌석 checked/인원/선호·새 예약 흐름 완료/중복 예매 금지·TTS 취소를 검증한다. 합성 노드/OCR이므로 실제 인식 성능/모든 레이아웃 증거가 아니다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 13개. minSdk 23에서 canPerformGestures(API 24+)/canTakeScreenshot(API 30+) 속성이 쓰이지 않는다는 경고 2개와 의존성/SDK/저장 정책 경고가 남아 있다. 숨기는 설정은 추가하지 않았다. 캡처는 API 30+로 검사하고 낮은 버전은 미지원으로 처리한다.
@@ -449,6 +462,41 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 - 관찰: 앱이 화면에 없을 때(홈 화면) `begin`은 `OK Input`을 돌려줬지만 패널이 뜨지 않았고 다음 명령 때 세션이 Idle이었다. 백그라운드 화면 시작 제한과 앱 프로세스 동결(`freezing com.barohelp.app`)이 함께 보였다. 앱을 먼저 앞에 띄우면 정상이다. 디버그 도구 동작이며 엔진과 무관하다.
 - 미실행: 코레일톡 화면 진행(이번 범위는 요청 해석까지), S23, `connectedDebugAndroidTest`.
 
+### 2026-11-14 일반화 확인 세트(51개)
+
+- `TripHoldoutSet`과 실행기 `-e set holdout`을 추가했다. debug·androidTest 빌드 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 11개 통과. `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set holdout com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner` 결과 정답 36/51(70.6%), 실패 0, 틀린 확정값 8, 빠진 값 8, p50 1.5초·최대 2.2초. 원인은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, `connectedDebugAndroidTest`.
+
+### 2026-11-14 승객·무관 값 근거 확인 보강과 세 번째 세트
+
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 178개 실패/오류/생략 0(새 `CheckPassengersTest`, `CheckDontCareTest` 필드별 사례 포함), Lint 오류 0·경고 19건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripJsonTest` 12개 통과(conditions 밖 키 사례 추가). 평가: 기존 54개 46/54, 두 번째 51개 41/51, 세 번째(`-e set fresh`) 47개 32/47(68.1%, 틀린 확정값 8). 상세는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, `connectedDebugAndroidTest`.
+
+### 2026-11-14 역 이름 확인과 역 목록 데이터 분리
+
+- 데이터: `node tools/korail-stations.mjs <15127532 CSV> <15153841 CSV>`로 만든 리소스가 이전에 코드에 넣었던 목록과 같은 669개임을 집합 비교로 확인했다(입력은 2026-11-14 공공데이터포털에서 받은 파일, 두 데이터셋 수정일 2026-11-13).
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest` 6개, 리소스 읽기 사례 포함).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건. debug·release APK 모두 `com/barohelp/app/ai/korail-stations.txt`를 포함한다(`unzip -l`).
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 세 세트 평가가 역 목록을 코드에 넣었던 실행과 문항별로 같았다(기존 48/54·틀린 확정값 1, 두 번째 42/51·1, 세 번째 34/47·5). 로딩 뒤 첫 요청은 1.03~1.52초로 이전 1.01~1.30초와 범위가 겹친다. 첫 연속 실행에서 기존 세트 M06~M08이 5.1~7.6초·PSS 3.8GB로 튀었으나 같은 세트 재실행은 최대 3.3초·PSS 2.16GB였다(기기 열 상태 1, 원인 미확정).
+- 미실행: S23, 기기 `TripJsonTest`(파서 변경 없음), `connectedDebugAndroidTest`. 역 확인 규칙은 세 번째 세트 실패를 보고 만들었으므로 처음 보는 새 세트로는 확인하지 않았다.
+
+### 2026-11-14 봉인 평가 세트(300개) 첫 측정
+
+- 세트: `TripSealedSet` 300개. 정답은 계약만 보고 정했고, 문항 수·ID 중복·요일 표현과 날짜 일치를 스크립트로 확인했다.
+- 빌드: `:app:assembleDebug :app:assembleDebugAndroidTest` 성공.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `adb shell am instrument -w -e class com.barohelp.app.ai.TripEvalDeviceTest -e set sealed com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner`. 정답 221/300(73.7%), 틀린 값이 나온 문항 20(6.7%), 형식 실패 4, 빠진 값 30, unresolved 오류 44, p50 1.9초·최대 5.5초, PSS 2.31GB. 결과 분석은 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md).
+- 미실행: S23, 반복 실행(한 번만 측정).
+
+### 2026-11-14 역 목록 출처를 TAGO 기차역 목록으로 교체
+
+- 데이터: `node tools/korail-stations.mjs`(인증키는 저장소 밖 키 파일)로 TAGO 시·도 16곳의 기차역 349개를 받아 흔한 낱말과 같은 이름 5개를 거르고 344개를 만들었다. 수도권 전철역(강남구청·선릉·오이도)은 없고, '여수EXPO'는 '여수엑스포'로 바뀐다.
+- Unit: `:app:testDebugUnitTest` 184개 실패/오류 0(`CheckStationsTest`의 목록 기대값을 344개·새 대표 역으로, 목록에 없는 이름 사례를 '지제'로 바꿈).
+- Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 17건.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): 봉인 221/300·틀린 값 문항 20, 기존 48/54, 두 번째 42/51, 세 번째 34/47로 네 세트 모두 바꾸기 전과 문항별로 같았다.
+- 미실행: S23.
+
 ### 2026-11-09 앱 완전 종료 버튼
 
 - Unit: `:app:testDebugUnitTest` 134개 통과, 실패/오류/생략 0. 자동 수행의 지연 조작을 종료로 취소하고 같은 프로세스에서 다시 시작해도 새 세션이 열리는지 확인했다.
@@ -458,7 +506,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ### 2026-11-10 요청·모델 원문 진단 기록과 adb 명령
 
-[계획](../../../plan/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
+[계획](../../../plan/archive/departure-time-trace.md) 1·2단계. 브랜치 `fix/departure-time-trace(seojin)`(종료 버튼 커밋 `4dad4d9` 위).
 
 - Unit: `:app:testDebugUnitTest` 142개 통과, 실패/오류/생략 0. 새 테스트 8개: 스위치 꺼짐이면 `raw.` 이벤트 없음, 켜짐이면 원문(따옴표·줄바꿈 이스케이프)과 함께 일반 이벤트의 sentinel은 계속 `REDACTED`, sink 없음이면 미기록, 세션의 요청·해석값·첫 확인/질문 문구 기록과 `departureAfterSet=false`·질문 `field`, 모델 래퍼의 백엔드·출력 길이·모델 미호출·취소 재던짐, HUD `원문 기록 중`.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0, SARIF 19건이며 이번 변경 파일의 새 항목은 `DebugCommandReceiver`의 `UseKtx` 1건(기존 `BaroHelpApplication`과 같은 `edit().apply()` 사용).
@@ -468,7 +516,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ### 2026-11-10 첫 확인에 해석된 날짜·시간 표시
 
-[계획](../../../plan/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
+[계획](../../../plan/archive/departure-time-trace.md) 4단계. `TripConditionPolicy.summary`만 바꿨고 엔진(`ai/`)·세션 전이는 바꾸지 않았다.
 
 - Unit: `:app:testDebugUnitTest` 143개 통과, 실패/오류/생략 0. 날짜·시간 모두/시간 무관/날짜만/시간만/둘 다 없음/형식이 틀린 값(`2026-13-40`, `12:00:00`) 미표시, 강조 단어, 세션의 첫 확인 원문 기록 문구를 검사했다.
 - Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·SARIF 19건으로 이전과 같다.
@@ -478,7 +526,7 @@ android/에서 다음 순서로 실행한다. Windows는 gradlew.bat를 사용�
 
 ## Android TTS 엔진 (2026-11-09)
 
-- 계획: docs/plan/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
+- 계획: docs/plan/archive/android-tts.md. 명령·동작·한계는 [TTS 인계](../guide/android-tts.md)를 따른다. 첫 실기기 실행의 NOT_AVAILABLE 실패와 Samsung `kor/KOR` 원인은 [2026-11-09 리포트](../../../reports/2026-11-09.md)에 있다.
 - AndroidSpeechOutputEngineTest는 ttsProbe 명시 실행 전용 3개이며 기본 실행에서는 생략된다. 생략은 지원/발화 성공이 아니다. 지원/설치 미충족은 명시 실행 시 실패한다.
 - Unit·Integration(사용자 Windows 빌드): Unit 133개 실패/오류/생략 0, Lint 오류 0/경고 14/힌트 2, Debug/Release/androidTest APK 생성.
 - 기기: S23+ SM-S916N/API 34, 기본 Samsung TTS에서 지정 테스트 3개 통과(13.166초). 입력 검사·초기화 전/중 취소 후 재요청·한국어 onDone·시간 기반 긴 요청 취소·대기 요청 취소 격리·새 안내 완료를 확인했다.
@@ -529,3 +577,156 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - 새 Unit `SessionSpeechLifecycleTest` 1개: 기본 시간 설정에서 Ready 30.3초 뒤 Processing이 와도 확정까지 진행한다. 기존 30초 값에서는 실패하는 것을 먼저 확인했다.
 - whisperCppDir 없이 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Unit 180개 실패/오류/생략 0, Lint 오류 0·경고 18.
 - 미실행: 30초 이상 연속 발화의 실기기 확인, 네이티브 미포함 APK에 모델 파일을 둔 실기기 확인.
+
+## 화면 추론 AI 실행기 (2026-11-19~20, 이슈 #17)
+
+조건: Galaxy S25+(SM-S936N, Android 17 / API 37), LiteRT-LM `0.16.1`, `gemma-4-E2B-it.litertlm`(sha256 `1819381…a63c`), 튜닝 사례 9건(`data/screen-reasoning/cases/`), 입력 A. 결과 원문은 Git 제외 `artifacts/screen-reasoning/results/`에 있다.
+
+- 기준선(착수 시점 main `9b31a95`): `:app:testDebugUnitTest` 195개, `eval.test.mjs` 9개 통과.
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs tools/screen-reasoning/run-ai.test.mjs` 15개 통과. `:app:testDebugUnitTest` 195개 통과(제품 코드 변경 없음). `:app:assembleDebug :app:assembleDebugAndroidTest` 성공.
+- Integration(기기): `ScreenReasoningPromptTest` 6개 통과.
+- App(E2E): `run-ai.mjs`로 결과 JSONL(계획 시도 수와 같은 줄 수)·`run.json` 생성, `check`(정상 9건)·`score` 통과, 기기 실행 폴더 삭제 확인. 시간 초과·엔진 오류 0.
+- 정답률 등 결과는 [AI 엔진 트레이드오프](../reference/ai-engine-tradeoffs.md)의 화면 추론 절에 있다.
+- 미실행: 입력 B(튜닝 사례에 `history` 없음), 시간 초과·엔진 오류 경로의 실기기 재현, 봉인셋 실행(팀장), S23.
+
+## Debug VAD gate 검증 준비 (2026-11-20)
+
+계획 docs/plan/app-edge-cases.md, 실측·오류·모델 출처는 docs/reports/2026-11-20.md에 기록했다. 초기 비교 진단에서 무발화 0구간·정상/작은 목소리 1구간씩을 확인한 뒤, Debug에서 0구간 및 모델 처리 실패를 기존 인식 실패로 끝내도록 변경했다. 모델 부재는 기존 경로다. Unit 태스크는 기존 결과 재사용(195개 통과), Whisper 포함 Debug/Release·Lint 성공(8초). 이 결과는 실제 차단 성공 증거가 아니다. 실제 무발화 3회·정상/작은 목소리 각 2회·모델 오류·취소 회귀는 후속 기록 전 미검증이다. 자동 네이티브 기능 검증 명령 미정의.
+
+후속 S23+ Android 15 실기기: 무발화 3/3에서 NO_SPEECH·임의 문장 미확정, 정상/작은 목소리 각 2/2 정상 확정, 처리 중 취소·즉시 재시작과 준비 중 종료 버튼 숨김을 확인했다. 모델 부재는 BYPASS_MISSING_MODEL 후 정상 인식, 잘못된 헤더의 테스트 파일은 LOAD_FAILED/VAD_FAILED와 기존 실패 안내, 정상 파일 복원 후 해시 일치·VAD OK·정상 인식을 확인했다. 현재 기기는 정상 모델 배치 상태다. 배경 소음·모든 저음량 음성·준비 중 취소·양 모드 전체 흐름은 미검증이다. Release와 VAD 모델 부재에서는 무음 차단이 동작하지 않는 선택적 Debug 보완이다.
+
+## STT 내용 A/B 평가
+
+계획은 docs/plan/archive/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.
+
+검증 결과: Unit 203개 실패·오류·생략 0(신규 8개), Whisper 포함 Debug/Release·Lint·androidTest APK 생성 성공. 후속 기기 테스트 소스 변경 후 androidTest APK·Lint 재검증 성공. Debug APK에만 평가 JNI와 Kotlin 클래스가 있고 Release에는 없음을 확인했다. 이 문장은 기기 실행 전 준비 결과이며, 이후 실제 A/B 수치와 PR #22 앱 복구 확인은 아래 후속 기록에 남겼다. 제품 인식 개선 완료와는 구분한다.
+
+2026-11-20 후속: 기기 smoke 2회에서 마이크/JNI·동일 PCM 불변 비교는 완료됐다. 첫 회 발화 포함 미확인, 둘째 회 사용자가 발화 시점 누락을 확인해 정확도 평가에서는 제외한다. 첫 회 후 기존 APK/테스트 APK 및 모델 해시 복구를 확인했다. 발화 시점 보완용 테스트 안내 창을 추가했고 해당 APK/Lint 및 실제 창 동작·발화 확인·최종 복구를 별도 검증한다.
+
+### 2026-11-20 안내 창 적용 후 유효 smoke 1회
+- S23+, base 모델 SHA-256 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe, 작업 기준 7b14cf5+dirty. 사용자가 ‘지금 말하세요’를 보고 지정 오전/이후 문장을 발화했다고 확인했다.
+- 16kHz 240000 samples(15초), greedy→beam5, 양쪽 VAD 미적용. 동일 PCM 불변 검사 및 androidTest 1개 통과. 두 방식 모두 사전 허용 전사형과 일치하고 오전·시각·이후 표현 검출도 true였다.
+- 모델 로딩 포함 greedy 3257ms, beam5 3770ms. 단일 화자·단일 문장·한 순서의 1회이므로 정확도·속도 우열이나 오인식 해결로 일반화하지 않는다. 첫 두 실행은 발화 미확인/시점 누락으로 품질 비교에서 제외했다.
+- 안내 창 추가 후 androidTest APK·Lint 재통과. 테스트 창 finally 정리와 AudioRecord 해제, 제품 세션에 결과를 전달하지 않는 경계를 자체 검토했다. 원문/음성 저장은 추가하지 않았다.
+- 종료 후 기존 앱과 테스트 APK를 재설치하고 각각 백업과 같은 SHA-256(230aa683…d2327 / eb3c380d…2f6ff), Whisper·VAD 모델의 원래 해시 보존을 확인했다. 현재 기기는 평가 APK가 아닌 기존 앱이다.
+- 다음 품질 평가는 실행 순서 교차·오후/이전/정상 역명 등 사례 확장이다. 제품 설정 변경·커밋·push·PR 변경은 이번 검증에서 하지 않았다.
+### 2026-11-20 순서 교차·시간 표현 추가 평가
+사용자가 기기 안내를 보고 세 회 모두 지정 문장을 발화했다고 확인했다. 기존 평가 도구·모델·15초/16kHz 입력을 그대로 사용했으며 코드 변경은 없다. 각 회차는 새 녹음이고 그 회차 안에서만 두 디코더가 동일 PCM을 사용한다. 두 모드 모두 VAD 미적용이다.
+
+| 사례 | 디코딩 순서 | Greedy 허용 전사형 일치 / 로딩 포함 ms | Beam5 허용 전사형 일치 / 로딩 포함 ms |
+|---|---|---|---|
+| 오전 아홉 시 반 이후 반복 | Beam5→Greedy | true / 3419 | true / 3765 |
+| 오후 두 시 이후 | Greedy→Beam5 | true / 3239 | true / 3756 |
+| 오전 아홉 시 반 이전 | Beam5→Greedy | true / 3323 | true / 3693 |
+
+- 세 회차 모두 androidTest 1개씩 통과, 동일 PCM 불변 검사 통과, 두 방식 모두 해당 오전/오후·시각·이전/이후 검출 true. 이전 유효 smoke를 합하면 지정 문장 3종·녹음 4회에서 두 방식 각각 4/4 허용 전사형과 일치했다. 앞선 발화 미확인/시점 누락 실행 2회는 이 집계에 포함하지 않는다.
+- 이 표본에서는 Beam5의 내용 정확도 이득을 관찰하지 못했고 로딩 포함 경과 시간은 4회 모두 Greedy보다 길었다. 실행 순서를 교차했지만 단일 기기·화자·작은 표본·캐시·부하 한계가 남는다. 일반 우열·오인식 해결로 단정하지 않고 제품 디코더 기본값을 변경하지 않는다.
+- 정상 발화만으로는 기존 ‘5전/2요’ 오류 개선을 평가할 수 없다. 후속 후보는 정상 역명·자연 발화의 동일 PCM 비교이며 실험 조건과 사례를 실행 전에 고정한다. 이 실험은 AI 조건 해석이나 앱 제어 품질을 검증하지 않는다.
+- 원문과 PCM을 파일·로그에 저장하지 않았다. 원문 없는 회차 메타데이터는 Git 제외 artifacts에만 보관한다. 이번 변경은 이 계획과 검증 기록의 결과 추가이며 동작/소유권 문서는 변경하지 않는다.
+- 추가 평가 종료 후에도 기존 앱·테스트 APK 복구 성공과 백업 해시 일치, Whisper·VAD 모델의 기존 해시 보존을 재확인했다. 기존 MainActivity를 열었으며 커밋·push는 실행하지 않았다.
+
+### 2026-11-20 자연 발화·역명 추가 평가
+실행 전에 오전/이후·용산→광주송정·서대전→동대구의 지정 문장 3개를 고정했다. 사용자는 세 회 모두 기기 안내를 보고 지정 문장을 평소처럼 자연스럽게 발화했다고 확인했다. 발화 속도는 정량 측정하지 않았으므로 이전 회차보다 실제로 빨랐다고 단정하지 않는다. 기존 도구/모델/16kHz·15초를 유지했고 각 회차 안에서만 같은 PCM을 양 모드에 재사용했다. 양쪽 VAD 미적용이며 제품 코드는 변경하지 않았다.
+
+| 사례 | 순서 | Greedy 전체 일치 / 로딩 포함 ms | Beam5 전체 일치 / 로딩 포함 ms | 표현 검출 관찰 |
+|---|---|---|---|---|
+| 오전 아홉 시 반 이후 서울→부산 | Greedy→Beam5 | true / 3307 | false / 3731 | Greedy 모든 지정 표현 true, Beam5 destination(부산)만 false |
+| 모레 용산→광주송정 | Beam5→Greedy | true / 3270 | true / 3638 | 양쪽 날짜·출발역·도착역 true |
+| 내일 서대전→동대구 | Greedy→Beam5 | false / 3235 | false / 3738 | Greedy destination(동대구) false, Beam5 날짜·출발역·도착역 true |
+
+- 세 회차 androidTest와 동일 PCM 불변 검사 통과. 이번 회차의 사전 허용 전사형 전체 일치는 Greedy 2/3, Beam5 1/3이다. 기존 유효 4회를 합하면 Greedy 6/7, Beam5 5/7이며 이는 고정 문장/단일 화자 표본 집계이지 일반 정확도가 아니다. 앞선 발화 미확인/시점 누락 2회는 제외했다.
+- Beam5에서 부산 문자열이 검출되지 않은 사례가 있었고, 반대로 동대구 문자열은 Beam5에서만 검출됐다. 문자열 포함 플래그는 의미 슬롯 판정이 아니며 원문이 저장되지 않아 대체 단어·누락·오류 원인을 복원할 수 없다. 동대구 회차의 Beam5 전체 불일치가 조사/요청 끝부분 오류라고 추정하지 않는다.
+- Beam5는 유효 7회 모두 모델 로딩 포함 경과 시간이 Greedy보다 길었다. 정확도 이득이 일관되지 않아 현재 기본 Greedy를 유지하고 Beam5 일괄 적용은 보류한다. beam 후보 검토의 결과이지 기존 오전/이후 오류 해결을 뜻하지 않는다. 다른 후보의 평가는 별도 기준으로 진행한다.
+- 원문·PCM 저장/전송은 추가하지 않았고 원문 없는 메타데이터만 Git 제외 artifacts에 남겼다. 이번에는 계획/검증 기록만 갱신했으며 동작·소유권 불변이므로 다른 문서는 갱신하지 않았다.
+- 종료 후 기존 앱·테스트 APK를 복구해 백업 SHA-256과 일치함을 확인했다. Whisper/VAD 모델 해시도 기존과 같으며 기존 앱 화면을 열었다. 커밋·push·PR 변경은 실행하지 않았다.
+
+## STT 어휘 힌트 평가 경로 (2026-11-20)
+
+계획: docs/plan/archive/stt-prompt-evaluation.md. 기존 명시 SttContentProbeDeviceTest에서 comparison=rail-vocab-v1이면 Greedy/고정 힌트 Greedy를 비교한다. comparison 생략 시 기존 beam5, candidateFirst 생략 시 beamFirst 의미를 유지한다. inputKind=silence는 빈 accepted 목록만 허용하고 accepted=null/별도 unexpectedText로 TEXT·EMPTY·ERROR를 구분한다. 입력 설정 오류는 녹음 전에 거부한다. 실제 실행 spec은 평가 guide를 따른다.
+
+- Unit: :app:testDebugUnitTest 211개 실패·오류·생략 0. 신규 모드 선택·순서·무힌트 baseline/Beam 보존·고정 힌트·알 수 없는 설정 거부·발화/무발화 정답 분리 8개 포함.
+- Integration: Whisper 포함 :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest 성공(전체 명령은 계획에 기록). APK 내부 평가 JNI/Kotlin은 Debug에만 있으며 Release에 없음을 확인했다.
+- 로컬 합성 spec 20개(발화 18/무발화 2)와 힌트 UTF-8 해시를 준비했고 목록 조건 및 Git 제외를 확인했다. 이는 평가 실행 증거가 아니다. 정규화 의미 판정은 실제 음성 정확도·JNI 로딩 검증과 다르다.
+- App: 새 JNI 인자·고정 힌트·무발화 안내·기존 Beam 호환을 실기기에서 아직 실행하지 않았다. 이전 PR #23의 7회 결과는 이 후보의 결과로 재사용하지 않는다. 기기 APK는 변경하지 않았다.
+- 검증 명령 미정의(실사용 STT 정확도·제품 전체 App 자동 검증). 명시 기기 smoke와 고정 평가, 사용자 실제 발화 확인, 기존 앱/테스트 APK 백업·복구를 별도로 수행해야 한다.
+### 어휘 힌트 실기기 smoke 1회 (2026-11-20)
+
+- S23+ / Android 15, ed5fa0e+dirty 평가 APK. 기존 앱·테스트 APK를 먼저 로컬 백업했고 base/VAD 모델 해시를 확인했다. 실제 음성·전사 원문은 수집/보관하지 않았다.
+- 사용자가 기기의 ‘지금 말하세요’ 안내를 보고 지정한 오전 아홉 시 반 이후 서울→부산 문장을 발화했다고 확인했다. 16kHz/240000 samples(15초), Greedy→rail-vocab-v1, 양쪽 VAD 미적용이다.
+- 변경된 JNI 인자의 실제 호출과 디코딩 반환, 입력 PCM 불변 검사, 기기 테스트 1개 통과. 두 모드 모두 사전 허용 전사형 일치 true 및 날짜/시각/오전/이후/출발역/도착역 문자열 검출 true였다.
+- 모델 로딩 포함 경과 시간은 Greedy 3368ms, 힌트 Greedy 3581ms. 힌트 SHA-256은 139fc8861bf6495a589da6c965097032a21e171974a3c3b56b64e706726d5fec로 준비 목록과 일치한다.
+- 새 경로 작동을 확인한 smoke이며 20회 고정 평가의 분모에는 포함하지 않는다. 단일 발화로 정확도 이득·오인식 해결·속도 우열을 판단하지 않는다.
+- 무발화 집계/안내, 짧은 답변, 기존 Beam 호출의 새 ABI 호환과 고정 평가 20회는 아직 기기에서 확인하지 않았다. 이전 PR #23의 결과를 이 후보의 증거로 재사용하지 않는다.
+- 시험 종료 후 기존 앱과 테스트 APK 재설치가 성공했고 둘 다 백업 SHA-256과 일치했다. Whisper/VAD 모델 해시도 시험 전과 같음을 확인하고 기존 MainActivity를 열었다. 기기 복구 완료이며 커밋·push·기존 PR 변경은 하지 않았다.
+
+### 무발화·짧은 답변 준비 smoke (2026-11-20)
+
+사용자는 첫 회차에 주변 말소리·음악 없이 5초 동안 말하지 않았고, 이후 기기 안내를 보고 ‘네’, ‘두 명’을 각각 한 번 발화했다고 확인했다. ed5fa0e+dirty의 기존 평가 APK·동일 모델/힌트 해시를 유지했다. 각 회차 안에서만 PCM을 재사용했으며 불변 검사와 기기 테스트 1개씩 모두 통과했다. 양 모드 VAD 미적용이다.
+
+| 입력 | 순서 | Greedy 결과 / 로딩 포함 ms | 힌트 Greedy 결과 / 로딩 포함 ms |
+|---|---|---|---|
+| 무발화 5초 | Greedy→힌트 | TEXT, unexpectedText=true / 3616 | TEXT, unexpectedText=true / 11352 |
+| 네 | Greedy→힌트 | accepted=true / 3333 | accepted=true / 3831 |
+| 두 명 | 힌트→Greedy | accepted=true / 3428 | accepted=true / 16079 |
+
+- 무발화의 accepted는 null이며 두 방식 모두 임의 문자열을 출력했다. 시험은 정상 실행됐지만 무발화 내용 품질은 통과가 아니다. 실제 출력 원문을 보관하지 않아 힌트 어휘가 복사됐는지, 구체적 표현이 무엇인지는 확정하지 않는다. PR #22 VAD 회귀나 힌트로 새로 생긴 환각이라고 단정하지 않는다.
+- 짧은 답변 두 개는 명시 정답과 일치했다. 이 두 입력에서는 문장 확장이 관찰되지 않았으나 모든 짧은 발화의 보존 증거는 아니다. 두 명/2명 중 실제 어느 표기인지는 원문 미보관으로 구분하지 않는다.
+- 힌트의 무발화 11352ms와 두 명 16079ms는 같은 회차 기준선보다 길었다. 모델 로딩 포함 시간이고 기기 부하·발열·fallback 등을 따로 계측하지 않아 지연 원인과 재현성은 확인 필요다. 속도 우열을 일반화하지 않고 제품 적용을 보류한다.
+- 이 세 회차도 고정 평가 20회의 분모에 포함하지 않는 준비 smoke다. 기존 오전 문장 smoke와 합쳐 발화 3종은 양 모드 모두 정답과 일치했고, 무발화 1회는 양 모드 모두 임의 TEXT였다. 이전 beam 비교의 7회와 합산하지 않는다.
+- 20회 평가 확대 전에 긴 지연/무발화 관찰을 조건·순서 교차로 재현할 필요가 있다. 코드·기본 디코더·힌트를 추측으로 수정하지 않는다. 기존 Beam의 새 JNI 인자 호환과 남은 고정 평가·회귀는 미완료다.
+- 이번 변경은 실제 관찰·한계를 계획/검증 문서에 추가하는 것으로, 동작·구조·소유권이 불변이므로 다른 문서 동기화와 새 코드 review·빌드 반복은 생략한다. 실제 음성·전사 원문·기기 화면은 저장하지 않았다.
+- 종료 후 기존 앱·테스트 APK 설치가 모두 Success로 끝났고 각각 백업 SHA-256과 일치했다. Whisper/VAD 모델 해시 보존과 기존 MainActivity 실행도 확인했다. 복구 도중 설치가 지연됐고 사용자는 설치·보안 확인 화면이 있다고 답했으나 정확한 문구·완료 원인은 확인하지 않았다. 보안 설정을 변경하거나 확인 버튼을 자동 조작하지 않았다. 최종 복구 완료이며 커밋·push·기존 PR 변경은 하지 않았다.
+
+### 실행 순서 교차 재현 시험 (2026-11-20)
+
+사용자는 첫 회차에 말소리·음악 없이 5초 동안 말하지 않았고 다음 회차에 기기 안내를 보고 ‘두 명’을 한 번 발화했다고 확인했다. 코드·힌트·모델·길이는 그대로이며, 이전 해당 사례와 디코더 실행 순서만 교차하도록 설정했다. 회차 간에는 새 녹음이므로 동일 음원의 순서 효과 대조 실험은 아니다. 각 회차 안에서는 동일 PCM 불변 검사와 기기 테스트를 통과했다.
+
+| 입력 | 이번 순서 | Greedy 결과 / 로딩 포함 ms | 힌트 결과 / 로딩 포함 ms |
+|---|---|---|---|
+| 무발화 5초 | 힌트→Greedy | TEXT, unexpectedText=true / 3643 | TEXT, unexpectedText=true / 17733 |
+| 두 명 | Greedy→힌트 | accepted=true / 3393 | accepted=false / 4048 |
+
+- 무발화는 순서를 바꾼 이번 회차에도 두 방식 모두 임의 문자열을 출력했다. 힌트 지연은 앞선 11352ms에 이어 이번 17733ms로 관찰됐지만 부하·열·디코더 fallback을 따로 측정하지 않아 원인과 일반 성능을 단정하지 않는다. 양쪽 VAD 미적용이므로 PR #22의 VAD 회귀가 아니다.
+- ‘두 명’에서 앞선 힌트 16079ms의 긴 지연은 이번 4048ms로 재현되지 않았다. 대신 이번 힌트 출력이 사전 허용 전사형(두 명/2명)에 불일치했고 같은 입력의 Greedy는 일치했다. 실제 출력 원문을 보관하지 않아 확장/대체/누락 중 어떤 오류인지 확인할 수 없다. 순서가 오류 원인이라고 단정하지 않는다.
+- 현재 준비/재현 입력은 발화 4회(양쪽 중 Greedy 4/4, 힌트 3/4 일치), 무발화 2회(양쪽 모두 2/2 임의 TEXT)다. 20회 고정 평가의 결과가 아니며 기존 beam 평가와 합산하지 않는다.
+- 현 후보를 제품에 적용할 근거가 확보되지 않았고 회귀·지연 위험을 관찰했으므로 기본 Greedy와 제품 정책을 유지한다. 고정 20회 평가는 아직 수행하지 않았고, 확대 필요성은 별도 판단 사항이다. 미수행을 완료로 표시하지 않는다.
+- 결과·한계를 계획과 검증 기록에 추가했다. 코드 변경이 없어 새 빌드·코드 review는 반복하지 않았다. 원문 없는 로컬 메타데이터만 Git 제외 경로에 남겼고 음성·전사 원문을 저장하지 않았다. 기존 Beam 비교의 새 JNI 호출 호환도 아직 별도 실기기 확인 전이다.
+- 시험 후 기존 앱·테스트 APK 설치가 모두 성공했고 각각 백업 SHA-256과 일치했다. Whisper/VAD 모델도 시험 전 해시와 같으며 기존 앱을 실행했다. 최종 복구 완료. 커밋·push·PR 변경은 하지 않았다.
+
+### 기존 Beam 경로의 새 JNI 호환 확인 (2026-11-20)
+
+- 소스 fb02a2b, S23+/Android 15에서 comparison/candidateFirst/inputKind를 생략한 기존 spec으로 명시 기기 테스트 1회를 실행했다. beamFirst=true, 지정 문장은 내일 서울→부산의 합성 요청이며 사용자가 기기 안내를 보고 한 번 발화했다고 확인했다.
+- 결과는 comparison=beam5, inputKind=speech, order=beam5-greedy, promptId/promptSha256=null이었다. 새 nullable prompt JNI 인자에서도 두 호출이 완료됐고 동일 PCM 불변 검사 및 기기 테스트를 통과했다.
+- 16kHz/240000 samples(15초), 양 모드 VAD 미적용. Beam5는 사전 허용 전사형 일치 true·3629ms, Greedy는 true·3240ms였다. 날짜·출발역·도착역 문자열 검출도 모두 true. 시간은 모델 로딩 포함이다.
+- 기존 기본 비교 선택·beamFirst 순서·무힌트 의미를 이번 실제 실행에서 확인했다. 기존 Beam 옵션의 모든 조합/환경을 검증했다는 의미는 아니며 힌트 준비 6회나 이전 PR #23 정확도 집계에 이 호환 1회를 합산하지 않는다.
+- 고정 평가 20회와 제품 전체 통합은 여전히 미수행이다. 힌트 적용 보류 판단은 유지한다. 코드 변경 없이 결과만 기록하므로 Unit·빌드·Lint 재실행과 새 코드 review는 생략했다.
+- 시험 후 기존 앱·테스트 APK가 모두 복구됐고 백업 APK 해시와 일치했다. Whisper/VAD 모델 해시 보존과 기존 MainActivity 실행도 확인했다. 이번 추가 기록은 문서 2개이며 아직 커밋하지 않았다.
+
+## 미해결 질문 출구 (2026-11-22)
+
+계획: [pr25-time-range.md](../../../plan/pr25-time-range.md) 작업 조각 2. 기준선 main `300e829`.
+
+- Unit: `:app:testDebugUnitTest` 212개 통과(main `300e829` 기준), PR #25 머지 뒤 main `e036397` 위로 옮겨 225개 통과(새 사례 `미해결 출구는 AI 없이 미해결 항목만 뺀 사본으로 다음 질문에 간다`: 엔진 추가 호출 없음, 원래 해석의 `unresolved` 보존, 다음 질문 이동, 미해결 질문 밖에서는 무시).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공(두 기준 모두). Lint 오류 0.
+- App(E2E): SM-X520(Android 16), PR #25 정리본과 합친 debug 빌드(실제 Gemma GPU·Whisper, `engineKind` `OCR_AI_TTS_REAL_STT_REAL`). "내일 서울에서 부산 3시 전에" → 미해결 질문("내일 · 3시 전")에서 출구를 누르자 진단 로그에 `request.unresolvedDropped`(count 2)가 남고, 같은 질문 없이 출발 시각 질문으로 넘어갔다. 엔진 추가 호출은 없었다. 원문 기록 스위치가 켜진 기기였으며 합성 문장만 넣었다.
+- 함께 본 엔진 동작(이번 변경 밖): 날짜를 코드가 계산해 첫 확인에 "11월 23일"이 나왔는데도 모델이 넣은 "내일"이 `unresolved`에 남아 미해결 질문이 생겼다.
+
+## AI 해석 숫자 날짜 계산과 날짜 unresolved 정리 (2026-11-22)
+
+계획: [pr25-time-range.md](../../../plan/pr25-time-range.md)의 갤탭 확인에서 나온 후속(팀장 결정, AI 코드 작은 변경). 기준선 main `1e03559`.
+
+- Unit: `:app:testDebugUnitTest` 229개 통과(`CheckTravelDateTest` 10개: 숫자 날짜 계산, 연말, 기간·다음 달·없는 날짜·다른 날짜 표현은 모델 값 유지, 코드가 확정한 날짜의 unresolved 제거, 섞인 항목·모델이 정한 날짜의 항목 유지).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18(기준선과 같음).
+- App(E2E, 머지 뒤): SM-X520, #28과 같은 debug 빌드(실제 Gemma GPU·Whisper). "22일 수원역에서 서울 가고싶어" → 모델은 여전히 날짜를 내지 않았지만(`{"conditions":{"departureStation":"수원","arrivalStation":"서울"}}`) 해석 결과 `travelDate` 2026-11-22, 첫 확인 "11월 22일, 수원에서 서울까지 열차를 찾고 싶으신 거죠?"(진단 로그, 팀장 확인).
+- 미실행: "내일 서울에서 부산 3시 전에"의 미해결 질문에 "3시 전"만 남는지(Unit으로만 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
+
+## 화면 추론 2차 1단계: 행동 목록 번호 형식 (2026-11-22)
+
+계획 [screen-reasoning-general.md](../../../plan/screen-reasoning-general.md) 1단계. 기준선 main `712214f`.
+
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs tools/screen-reasoning/run-ai.test.mjs` 20개 통과(새 사례: 행동 목록 생성, 번호 판정·무효 코드 `NO_ACTION`, `format` 집계, 고를 수 없는 정답 알림, 보낼 사본의 `actions`). `:app:testDebugUnitTest` 통과(제품 코드 변경 없음).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0.
+- Integration(기기): SM-X520에서 `ScreenReasoningPromptTest` 7개 통과(`am instrument -e class`; `connectedDebugAndroidTest`는 모델 삭제 때문에 쓰지 않음).
+- 사례 검사: `eval.mjs check`로 연습 9·봉인 6·봉인 30 모두 오류 0, 형식 2로 고를 수 없는 정답 0.
+- App(E2E): SM-X520에서 `run-ai.mjs --prompt sr-v4` → `score` 4회 실행(화면 켜 둠). 첫 판은 좌석 화면 토큰 초과(2,083)로 엔진 오류 3회라 버리고 꺼진 요소를 입력에서 뺐다. 연습 9×3, 봉인 6×3, 봉인 30×1에서 형식 무효 0, 시간 초과 0, 토큰 초과로 답을 못 받은 시도 2. 실행 뒤 기기 실행 폴더 삭제, 접근성 서비스 재활성화, 화면 설정 복구를 확인했다.
+- 정답률은 성공 기준이 아니라 결과로 [2026-11-22 보고](../../../reports/2026-11-22.md)에 적었다.

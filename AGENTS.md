@@ -38,7 +38,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 브랜치·PR·리뷰·역할 등 협업 방식 | `docs/collaboration.md` |
 | AI 담당: 요청 해석 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ai-integration.md` |
 | OCR·음성 담당: OCR·STT·TTS 엔진의 입출력 계약 | `docs/projects/baro-help/guide/ocr-speech-integration.md` |
-| 11월 10일 데모 목표·남은 작업 | `docs/plan/korail-live-demo.md` |
+| 지금 진행 중인 일·다음 할 일·계획서 목록 | `docs/plan/README.md` |
 | 프로젝트 개요·목적 | `docs/projects/baro-help/guide/overview.md` |
 | 지원 후보·자동 수행 경계·MVP 미결정 | `docs/projects/baro-help/guide/scope.md` |
 | 기술 방향·모델 역할·기술 미결정 | `docs/projects/baro-help/guide/technical-direction.md` |
@@ -46,6 +46,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 웹 프로토타입·출처·시연 한계 | `docs/projects/baro-help/reference/prototype/README.md` |
 | 과거 FunctionGemma 실험·평가·튜닝 | 커밋 `86d66c3`에서 `git show 86d66c3:<경로>`로 확인. main의 현재 제품 계약으로 해석하지 않는다. |
 | 팀원 엔진을 앱에 연결·구성 교체 | `docs/projects/baro-help/guide/engine-handoff.md` |
+| STT greedy/beam 동일 입력 평가 | `docs/projects/baro-help/guide/stt-content-evaluation.md` |
 | debug 진단 로그·현재 상태 표시(HUD) 확인 | `docs/projects/baro-help/guide/diagnostics.md` |
 | 앱 구조 설명 | `docs/projects/baro-help/guide/architecture.html` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |

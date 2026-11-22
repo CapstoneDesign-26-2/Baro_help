@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "caseId": "tune-home-arrival-001",
+  "goal": {
+    "task": "reserve",
+    "conditions": {
+      "departureStation": "서울",
+      "arrivalStation": "대전",
+      "travelDate": "2026-11-17",
+      "passengers": {
+        "adult": 1
+      }
+    }
+  },
+  "screen": {
+    "observationId": "v1",
+    "truncated": false,
+    "ocr": "none",
+    "elements": [
+      {
+        "id": "e1",
+        "kind": "button",
+        "label": "큰글씨모드로 변경하기"
+      },
+      {
+        "id": "e2",
+        "kind": "button",
+        "label": "언어"
+      },
+      {
+        "id": "e3",
+        "kind": "button",
+        "label": "알림함"
+      },
+      {
+        "id": "e4",
+        "kind": "button",
+        "label": "장바구니"
+      },
+      {
+        "id": "e5",
+        "kind": "scroll",
+        "label": ""
+      },
+      {
+        "id": "e6",
+        "kind": "button",
+        "label": "출발역 서울 선택됨"
+      },
+      {
+        "id": "e7",
+        "kind": "button",
+        "label": "출발역과 도착역 바꾸기"
+      },
+      {
+        "id": "e8",
+        "kind": "button",
+        "label": "도착역 부산 선택됨"
+      },
+      {
+        "id": "e9",
+        "kind": "button",
+        "label": "가는날, 2026년 11월 17일 (화) 09:37, 버튼"
+      },
+      {
+        "id": "e10",
+        "kind": "button",
+        "label": "인원, 어른 1명, 버튼"
+      },
+      {
+        "id": "e11",
+        "kind": "button",
+        "label": "좌석, 일반 좌석, 버튼"
+      },
+      {
+        "id": "e12",
+        "kind": "button",
+        "label": "간편 예매"
+      },
+      {
+        "id": "e13",
+        "kind": "button",
+        "label": "열차 조회"
+      },
+      {
+        "id": "e14",
+        "kind": "button",
+        "label": "정기권"
+      },
+      {
+        "id": "e15",
+        "kind": "button",
+        "label": "N카드"
+      },
+      {
+        "id": "e16",
+        "kind": "button",
+        "label": "특가 상품"
+      },
+      {
+        "id": "e17",
+        "kind": "button",
+        "label": "길안내"
+      },
+      {
+        "id": "e18",
+        "kind": "button",
+        "label": "주차·정산"
+      },
+      {
+        "id": "e19",
+        "kind": "button",
+        "label": "공항버스"
+      },
+      {
+        "id": "e20",
+        "kind": "button",
+        "label": "시티투어"
+      },
+      {
+        "id": "e21",
+        "kind": "button",
+        "label": "이동 · 편의"
+      },
+      {
+        "id": "e22",
+        "kind": "button",
+        "label": "여행"
+      },
+      {
+        "id": "e23",
+        "kind": "button",
+        "label": "나의 티켓"
+      },
+      {
+        "id": "e24",
+        "kind": "button",
+        "label": "전체메뉴"
+      }
+    ],
+    "texts": [
+      {
+        "text": "어디로 떠나볼까요?",
+        "source": "a11y"
+      },
+      {
+        "text": "홈",
+        "source": "a11y"
+      }
+    ]
+  }
+}

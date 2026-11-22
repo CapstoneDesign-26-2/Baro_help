@@ -186,6 +186,21 @@ class HelpSessionController(
         collectConditions()
     }
 
+    /**
+     * 미해결 질문의 출구. 사용자가 직접 고른 철회라 AI 없이 미해결 항목을 뺀 사본을 만든다(2026-11-22 팀장 결정).
+     * 승객 직접 입력처럼 이전 해석 객체는 수정하지 않는다.
+     */
+    fun dropUnresolved() {
+        val current = _state.value as? HelpSessionState.Question ?: return
+        if (current.question.field != "unresolved") return
+        val previous = interpretation ?: return
+        cancelWork()
+        confirmedConditions = null
+        diagnostics.event("request.unresolvedDropped", "count" to previous.unresolved.size)
+        interpretation = previous.copy(unresolved = emptyList())
+        collectConditions()
+    }
+
     fun startVoice() {
         val origin = _state.value
         if (origin !is HelpSessionState.Input && origin !is HelpSessionState.Question) return

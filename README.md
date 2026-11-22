@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱이 있다. 개발 빌드에서 글/대체 음성 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작한다. 코레일톡도 도움 대상으로 허용한다. debug는 ML Kit OCR을 사용하고, 기기에 모델 파일이 있으면 Gemma 4 E2B로 요청을 해석하며 없으면 개발용 대체 해석을 쓴다. 음성 인식·출력은 대체 구현이고 release의 엔진은 미연결이다. 첫 지원 앱은 코레일톡이며, 1차 목표는 2026-11-10 데모에서 결제 실행 직전까지의 정상 흐름이다([라이브 데모 계획](docs/plan/korail-live-demo.md)). 실제 코레일톡 전체 흐름의 검증 범위는 [검증 지침](docs/projects/baro-help/verification/verification.md)에 기록한다. 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
+앱 개발 기준 브랜치는 `main`이다. `android/`에 Kotlin·Jetpack Compose 기반 본 앱이 있다. 개발 빌드에서 글/대체 음성 요청부터 테스트 화면의 안내·대신 누르기까지 한 흐름이 동작한다. 코레일톡도 도움 대상으로 허용한다. debug는 ML Kit OCR과 기기 기본 TTS를 사용한다. 기기에 Gemma 모델 파일이 있으면 Gemma 4 E2B로 요청을 해석하고, Whisper를 포함해 빌드하고 모델 파일이 있으면 Whisper로 음성을 인식한다. 없으면 각각 개발용 대체 구현을 쓴다. release의 엔진은 미연결이다. 첫 지원 앱은 코레일톡이며, 2026-11-10 데모 목표는 결제 실행 직전까지의 정상 흐름이었다([라이브 데모 계획](docs/plan/archive/korail-live-demo.md)). 지금 진행 중인 일과 다음 할 일은 [계획 현황판](docs/plan/README.md)에 있다. 실제 코레일톡 전체 흐름의 검증 범위는 [검증 지침](docs/projects/baro-help/verification/verification.md)에 기록한다. 프로젝트 맥락 문서, 개발 AI 하네스와 참고용 웹 프로토타입도 보관한다.
 
 2026-11-02 팀 회의 결정:
 
@@ -56,3 +56,10 @@ OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/p
 
 `android/`에서 `gradlew.bat :app:assembleDebug "-PwhisperCppDir=<whisper.cpp 절대 경로>"`를 실행한다.
 소스·모델 준비 및 앱 배치는 [OCR·음성 연결 안내](docs/projects/baro-help/guide/ocr-speech-integration.md#whisper-음성-인식-개발-빌드)를 따른다.
+
+
+### STT 내용 비교 실험
+
+명시 실행하는 Debug/androidTest의 메모리 greedy/beam 비교 경로는 [STT A/B 평가 안내](docs/projects/baro-help/guide/stt-content-evaluation.md)를 따른다. 제품 기본 인식 설정을 바꾸지 않고 Release에는 포함하지 않는다.
+
+후속 어휘 힌트 후보는 같은 도구의 rail-vocab-v1 비교로 분리하며, 무발화·짧은 답변 회귀도 별도 집계한다. 계획과 실제 검증 범위는 평가 안내를 따른다.

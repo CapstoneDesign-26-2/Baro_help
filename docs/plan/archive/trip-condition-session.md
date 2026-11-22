@@ -8,7 +8,7 @@
 
 ## 건드리는 대상 (edges에서 인용)
 
-기준: [edges](../projects/baro-help/code/baro-help.edges.md) A/B/C표.
+기준: [edges](../../projects/baro-help/code/baro-help.edges.md) A/B/C표.
 
 | 대상 | 소유권(A표) | 연관해서 볼 것(B표) | 충돌 주의(C표) |
 |---|---|---|---|
@@ -21,7 +21,7 @@
 
 ## 수용기준 (verification에서 지목)
 
-기준: [검증 지침](../projects/baro-help/verification/verification.md) Android 제품.
+기준: [검증 지침](../../projects/baro-help/verification/verification.md) Android 제품.
 
 - [x] Unit `:app:testDebugUnitTest`: 필수 조건 질문, 승객 구성·지원 범위·날짜·시간 형식, unresolved 실행 차단, null/명시 무관 구분, 기본값 확인, 수정 시 기존 조건 전달과 확인 무효화, 질문 중 글/음성 답변·취소를 검증한다.
 - [x] Unit: 원래 해석값과 확인 조건·조회용 시각을 구분한다. 09:30 하한·오늘 현재 시각·지난 날짜·날짜 변경을 검사한다. 실제 역 유효성·화면과 조건의 대조는 후속 코레일톡 규칙 경계이며 이번 사전 검사는 형식과 지원 범위에 한정한다.
@@ -44,6 +44,6 @@
 
 ## 완료 기록 (2026-11-05)
 
-위 수용기준을 이번 범위에서 확인했다. Unit 50개·기기 테스트 10개, 양 빌드/Lint와 테스트 화면의 두 모드 E2E를 통과했다. 실제 엔진·코레일톡·실기기 완료를 뜻하지 않는다. 상세 결과와 도구 사용 중 실패/재확인은 [검증 기록](../projects/baro-help/verification/verification.md#2026-11-05-조건-수집-세션앱-규칙-전환-검증)을 따른다.
+위 수용기준을 이번 범위에서 확인했다. Unit 50개·기기 테스트 10개, 양 빌드/Lint와 테스트 화면의 두 모드 E2E를 통과했다. 실제 엔진·코레일톡·실기기 완료를 뜻하지 않는다. 상세 결과와 도구 사용 중 실패/재확인은 [검증 기록](../../projects/baro-help/verification/verification.md#2026-11-05-조건-수집-세션앱-규칙-전환-검증)을 따른다.
 
 review: 세션/양 빌드 주입/오버레이의 반대편 의존, 원본 조건 소유권, 모드별 클릭 경계와 수용기준을 점검했다. 이번 범위의 차단할 발견 사항은 없다. 실제 역·후보 대조와 OCR·TTS 소비부는 미구현 범위로 유지했다. 문서 상대 링크 59개와 `git diff --check`를 확인했다.

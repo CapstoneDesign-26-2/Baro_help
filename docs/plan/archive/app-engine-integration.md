@@ -10,9 +10,9 @@
 
 기준 커밋은 `1c7bcba`([PR #2](https://github.com/CapstoneDesign-26-2/Baro_help/pull/2))다. `feat/app-impl`에 `origin/main`을 fast-forward로 반영했다. 별도 워크스페이스의 미커밋 사본 대신 이 저장소의 아래 문서를 기준으로 한다. 계약의 Kotlin 자료형·함수는 구현 전 제안이며 승인된 실행 정책과 구분한다.
 
-- [AI 요청 해석 계약](../projects/baro-help/guide/ai-integration.md)
-- [OCR·음성 계약](../projects/baro-help/guide/ocr-speech-integration.md)
-- [코레일톡 실기기 관찰](../projects/baro-help/reference/korail-flow-observation.md)
+- [AI 요청 해석 계약](../../projects/baro-help/guide/ai-integration.md)
+- [OCR·음성 계약](../../projects/baro-help/guide/ocr-speech-integration.md)
+- [코레일톡 실기기 관찰](../../projects/baro-help/reference/korail-flow-observation.md)
 
 ## 승인된 정책·제안 계약·관찰 구분
 
@@ -47,7 +47,7 @@
 
 ## 건드리는 대상 (edges에서 인용)
 
-기준: [엣지맵](../projects/baro-help/code/baro-help.edges.md)의 A/B/C표. 아래는 현행 기준이며 새 방향과 충돌하는 AI 제안 소유권·관련 설명은 구현 단계에서 갱신한다.
+기준: [엣지맵](../../projects/baro-help/code/baro-help.edges.md)의 A/B/C표. 아래는 현행 기준이며 새 방향과 충돌하는 AI 제안 소유권·관련 설명은 구현 단계에서 갱신한다.
 
 | 대상 | 소유권(A표) | 연관해서 볼 것(B표) | 충돌 주의(C표) |
 |---|---|---|---|
@@ -60,7 +60,7 @@
 
 ## 수용기준 (verification에서 지목)
 
-기준: [검증 지침](../projects/baro-help/verification/verification.md)의 Android 제품 Unit → Integration → App(E2E). 아래 체크박스는 후속 구현의 수용기준이며 현재 코드의 기준 검사와 구분한다.
+기준: [검증 지침](../../projects/baro-help/verification/verification.md)의 Android 제품 Unit → Integration → App(E2E). 아래 체크박스는 후속 구현의 수용기준이며 현재 코드의 기준 검사와 구분한다.
 
 - [ ] Unit: `./gradlew :app:testDebugUnitTest`. 미언급/null·명시적 무관·추가 답변 유지/철회·필수 조건 질문·기본값 확인·명시 조건 우선·미해결 실행 차단을 검증한다. 09:30 경계·오늘의 현재 시각·조회 중 날짜 변경·지난 후보 재검사에서 원래 해석값을 보존한다.
 - [ ] Unit: 정상 실행 중 해석 엔진 미호출, 안내에서 자동 클릭 0회, 자동 수행에서 규칙 선택·1회 실행·진척 확인, 후보 없음 재확인, 중단·중복·오래된 응답·무진척·서비스 해제의 기존 기준을 검증한다. 지원 범위, 조건 일치 가장 이른 출발편, 위치·방향 일치 선택 가능 좌석을 테스트 정답으로 검증하고 화면 목록 첫 항목을 무조건 고르지 않는다.
@@ -113,7 +113,7 @@
 - PR #2 반영 직전에는 이 계획 파일만 untracked 상태였다. 원격 변경은 문서 6개이며 fast-forward 충돌은 없었다. 원래 계획 파일은 보존 후 최신 승인에 맞춰 갱신했다. 제품 코드 변경은 없다.
 - 이전 제안인 ‘정상 흐름에서도 사용자에게 열차/좌석 후보 선택 요구’는 최신 자동 수행 방향으로 대체한다. 승인된 기본값을 다시 미결정으로 돌리지 않는다.
 - 현행 `AssistantReply`는 세션·UI·대체 엔진·테스트와 결합돼 있으므로 인터페이스 하나만 교체하지 않는다. 각 조각에서 양 빌드와 관련 테스트를 맞춘다.
-- [협업 문서](../collaboration.md)는 고정 규칙을 AI 담당 영역으로 적는다. 최신 사용자 결정에 따라 앱 규칙으로 갱신할 대상이며 팀원 내부 엔진 구현은 계속 담당자 영역이다.
+- [협업 문서](../../collaboration.md)는 고정 규칙을 AI 담당 영역으로 적는다. 최신 사용자 결정에 따라 앱 규칙으로 갱신할 대상이며 팀원 내부 엔진 구현은 계속 담당자 영역이다.
 - 이전 계획의 미승인 승객 제한·선택 기준 표현은 최신 사용자 승인과 main의 AI 문서로 대체했다. 관찰 문서의 과거 미결정 표현을 현재 미승인 근거로 사용하지 않는다. 새 Kotlin 계약이 앱 구현 완료라는 뜻은 아니다.
 - 첫 구현에서 계약·주입 구조를 추가했으므로 코드맵 역방향 매핑에 따라 개요·기술 방향·아키텍처·edges·코드맵·검증 지침과 담당자 계약 안내를 갱신했다. 사용자 화면 흐름은 아직 기존 계약을 사용한다.
 

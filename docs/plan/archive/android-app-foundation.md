@@ -7,12 +7,12 @@
 - 2026-10-30 사용자 요청: v2 HTML을 참고해 Android 앱 전반의 기술 스택·아키텍처·음성 인식·OCR 등 개발 기반을 준비한다. AI 학습·모델 구현은 다른 팀원이 담당한다.
 - 이 문서는 **앱 구현 전 설계 제안**이다. 아래 기술은 권장안이며, 앱 코드·빌드·실기기 검증이 완료됐다는 뜻이 아니다. 프로젝트의 기존 미결정 기록을 확정 결정으로 덮어쓰지 않는다.
 - 이번 산출물은 이 계획과 문서 지도 연결이다. 후속 구현은 아래 작업 조각에 따라 진행한다.
-- 2026-10-31 후속 요청: 실제 유사 서비스의 공식 자료·공개 소스에서 기술 선택 근거를 조사하고 이 설계안을 재평가한다. 조사 산출물은 [유사 프로젝트 기술 분석](../projects/baro-help/reference/android-stack-research.md)으로 분리한다. 문서·출처 검증을 수행하며 앱 코드는 작성하지 않는다.
+- 2026-10-31 후속 요청: 실제 유사 서비스의 공식 자료·공개 소스에서 기술 선택 근거를 조사하고 이 설계안을 재평가한다. 조사 산출물은 [유사 프로젝트 기술 분석](../../projects/baro-help/reference/android-stack-research.md)으로 분리한다. 문서·출처 검증을 수행하며 앱 코드는 작성하지 않는다.
 - HTML·support.js는 수정하지 않는다. 화면·대화 흐름을 Kotlin UI로 옮기고, 외부 앱을 가상 기차 앱처럼 소유하거나 수정하지 않는다.
 
 ## 건드리는 대상 (edges에서 인용)
 
-기준: [엣지맵](../projects/baro-help/code/baro-help.edges.md)의 A/B/C.
+기준: [엣지맵](../../projects/baro-help/code/baro-help.edges.md)의 A/B/C.
 
 | 대상 | 소유권(A표) | 연관해서 볼 것(B표) | 충돌 주의(C표) |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Compose·ViewModel·단방향 상태·Coroutines/Flow는 [Android 아키텍처 �
 
 최소 OS는 **미결정**이다. 기존 API 31 제안은 시스템 온디바이스 STT 생성·가용성 API 조건에 근거했지만, 자체 STT 경로와 실제 사용자/시연 기기를 함께 고려해야 하므로 제품 minSdk의 충분한 선정 근거가 아니다. API 31 이상도 한국어 지원이나 모델 실행을 보장하지 않는다. compileSdk·targetSdk·AGP·Kotlin·JDK·라이브러리 버전은 구현 시 호환성을 확인해 기록한다. [SpeechRecognizer API](https://developer.android.com/reference/android/speech/SpeechRecognizer)
 
-유사 서비스의 실제 기술과 대안을 비교한 근거는 [기술 스택 사례 분석](../projects/baro-help/reference/android-stack-research.md)에 있다. Kotlin·Compose·TTS·접근성 오버레이는 각 사례의 구현과 플랫폼 권고를 참고하고, 단일 모듈·수동 주입은 팀 규모에 따른 설계 판단으로 구분한다.
+유사 서비스의 실제 기술과 대안을 비교한 근거는 [기술 스택 사례 분석](../../projects/baro-help/reference/android-stack-research.md)에 있다. Kotlin·Compose·TTS·접근성 오버레이는 각 사례의 구현과 플랫폼 권고를 참고하고, 단일 모듈·수동 주입은 팀 규모에 따른 설계 판단으로 구분한다.
 
 ## 아키텍처와 책임
 
@@ -82,7 +82,7 @@ Compose·ViewModel·단방향 상태·Coroutines/Flow는 [Android 아키텍처 �
 
 ### 음성 인식·출력
 
-- 아래 시스템 STT 상세는 비교 기준선 경로다. 최종 엔진은 [사례 분석의 STT 평가](../projects/baro-help/reference/android-stack-research.md)에 따라 선정한다. 자체 로컬 경로를 택하면 AudioRecord·모델 설치·추론 취소·발화 종료 감지의 책임을 추가하고 해당 검증을 등록한다.
+- 아래 시스템 STT 상세는 비교 기준선 경로다. 최종 엔진은 [사례 분석의 STT 평가](../../projects/baro-help/reference/android-stack-research.md)에 따라 선정한다. 자체 로컬 경로를 택하면 AudioRecord·모델 설치·추론 취소·발화 종료 감지의 책임을 추가하고 해당 검증을 등록한다.
 - STT: 사용자가 버튼을 누르면 시작한다. `RECORD_AUDIO`, 인식 서비스 가용성, 한국어 지원을 확인한다. API 33 이상에서는 `checkRecognitionSupport`도 사용하고 그 이전 버전은 실제 요청 결과로 실패를 처리한다. 중간 인식문과 확정 인식문을 구분하며 확정문도 사용자가 확인·수정할 수 있게 한다.
 - 온디바이스 서비스가 없거나 언어 데이터 미설치·무음·인식 실패·권한 거절이면 이유와 재시도/글 입력을 제공한다. `EXTRA_PREFER_OFFLINE`만으로 오프라인을 보장하지 않는다. 일반 인식 서비스로의 자동 전환은 넣지 않는다. [SpeechRecognizer API](https://developer.android.com/reference/android/speech/SpeechRecognizer)
 - 첫 구현에서는 오버레이 B를 눌러 앱의 입력 Activity로 이동한 뒤 녹음한다. 외부 앱 위 오버레이에서 직접 녹음하는 흐름은 별도 실기기 검증 항목이다. 백그라운드 지속 녹음이 필요해지면 microphone FGS와 시작 시점·권한·알림을 설계한다. 접근성 서비스가 있다는 이유만으로 마이크 사용이 항상 허용된다고 가정하지 않는다. [FGS 유형과 마이크 제약](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone)
@@ -106,7 +106,7 @@ Compose·ViewModel·단방향 상태·Coroutines/Flow는 [Android 아키텍처 �
 
 ## 수용기준 (verification에서 지목)
 
-기준: [검증 지침](../projects/baro-help/verification/verification.md). 이번 문서 작업과 후속 구현의 검증을 구분한다.
+기준: [검증 지침](../../projects/baro-help/verification/verification.md). 이번 문서 작업과 후속 구현의 검증을 구분한다.
 
 - [x] 이번 산출물: 사례 분석을 포함한 변경 문서의 상대 링크 20개 존재 확인·공백 검사 통과. 공식 출처와 제안/미결정/구현 상태를 구분했다. 앱 실행·성능 검증은 미수행이다.
 - Unit: 기존 문서상 `검증 명령 미정의(Unit)`. 앱 생성 후 세션 전이·중단 후 늦은 응답 폐기·중복 실행 방지·오래된 화면 거부를 자동 검증하고 명령을 등록한다.

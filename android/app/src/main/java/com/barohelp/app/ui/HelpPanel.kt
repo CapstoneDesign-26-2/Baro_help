@@ -557,6 +557,10 @@ private fun QuestionContent(state: ConditionQuestion, session: HelpSessionContro
     FilledAction(stringResource(R.string.condition_answer_send), { session.submitText(draft) })
     Spacer(Modifier.height(8.dp))
     OutlineAction(stringResource(R.string.speak_request), startVoice)
+    if (state.field == "unresolved") {
+        Spacer(Modifier.height(8.dp))
+        OutlineAction(stringResource(R.string.condition_drop_unresolved), session::dropUnresolved)
+    }
 }
 
 @Composable

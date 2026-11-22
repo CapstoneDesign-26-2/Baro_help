@@ -1,6 +1,6 @@
 # 코레일톡 라이브 데모 계획
 
-> 2026-11-08 현재 상태(F28): 이 문서의 `AssistantEngine` 표기는 당시 계약이며 현재는 `TripInterpretationEngine`·OCR/STT/TTS 계약이다. 예매 이후 경로는 2026-11-06 실기기 관찰로 ‘승차권 예약이 완료되었습니다’ 팝업에서 정지하도록 팀장이 확정했다([엔진 연결 안내](../projects/baro-help/guide/engine-handoff.md)). 아래 본문은 당시 계획 기록으로 보존한다.
+> 2026-11-08 현재 상태(F28): 이 문서의 `AssistantEngine` 표기는 당시 계약이며 현재는 `TripInterpretationEngine`·OCR/STT/TTS 계약이다. 예매 이후 경로는 2026-11-06 실기기 관찰로 ‘승차권 예약이 완료되었습니다’ 팝업에서 정지하도록 팀장이 확정했다([엔진 연결 안내](../../projects/baro-help/guide/engine-handoff.md)). 아래 본문은 당시 계획 기록으로 보존한다.
 
 ## 의도
 
@@ -8,7 +8,7 @@
 
 ## 2026-11-06 종료 지점 확정
 
-팀장이 실기기에서 확인한 **‘승차권 예약이 완료되었습니다’ 팝업에서 종료**하기로 승인했다. 앱은 팝업의 ‘결제’·‘장바구니 담기’를 누르지 않는다. 이는 결제 화면 진입 전이며 실제 결제 확정 버튼 직전까지 검증한 것은 아니다. 로그인이 필요하면 사용자가 직접 처리한다. 관찰과 테스트 예약 취소는 [실기기 관찰](../projects/baro-help/reference/korail-flow-observation.md)을 따른다. 앱 소비부·규칙은 [이번 구현 계획](korail-engine-integration.md), 팀원 교체 지점은 [연결 안내](../projects/baro-help/guide/engine-handoff.md)를 따른다. 실제 네 엔진을 넣은 최종 전체 리허설은 남아 있다.
+팀장이 실기기에서 확인한 **‘승차권 예약이 완료되었습니다’ 팝업에서 종료**하기로 승인했다. 앱은 팝업의 ‘결제’·‘장바구니 담기’를 누르지 않는다. 이는 결제 화면 진입 전이며 실제 결제 확정 버튼 직전까지 검증한 것은 아니다. 로그인이 필요하면 사용자가 직접 처리한다. 관찰과 테스트 예약 취소는 [실기기 관찰](../../projects/baro-help/reference/korail-flow-observation.md)을 따른다. 앱 소비부·규칙은 [이번 구현 계획](korail-engine-integration.md), 팀원 교체 지점은 [연결 안내](../../projects/baro-help/guide/engine-handoff.md)를 따른다. 실제 네 엔진을 넣은 최종 전체 리허설은 남아 있다.
 
 ## 연관·소유권 (edges 인용)
 
@@ -19,8 +19,8 @@
 
 ## 역할과 작업 순서
 
-1. **예매 이후 실기기 확인(앱):** 현재 [관찰](../projects/baro-help/reference/korail-flow-observation.md)은 좌석 선택까지다. 이후 화면, 필요한 입력·로그인/인증 여부, 예약 생성 여부, 결제 실행 동작을 확인해 정확한 정지 화면·판별 기준을 기록한다. 화면이나 버튼 순서를 추정해 구현하지 않는다.
-2. **엔진 구현(AI, OCR·음성):** AI는 [조건 계약](../projects/baro-help/guide/ai-integration.md), OCR·음성은 [연결 계약](../projects/baro-help/guide/ocr-speech-integration.md)에 맞춰 구현한다. 내부 구현은 각 담당자에게 맡긴다. 결제 수단·인증 정보를 AI 예약 조건에 추가하도록 요구하지 않는다.
+1. **예매 이후 실기기 확인(앱):** 현재 [관찰](../../projects/baro-help/reference/korail-flow-observation.md)은 좌석 선택까지다. 이후 화면, 필요한 입력·로그인/인증 여부, 예약 생성 여부, 결제 실행 동작을 확인해 정확한 정지 화면·판별 기준을 기록한다. 화면이나 버튼 순서를 추정해 구현하지 않는다.
+2. **엔진 구현(AI, OCR·음성):** AI는 [조건 계약](../../projects/baro-help/guide/ai-integration.md), OCR·음성은 [연결 계약](../../projects/baro-help/guide/ocr-speech-integration.md)에 맞춰 구현한다. 내부 구현은 각 담당자에게 맡긴다. 결제 수단·인증 정보를 AI 예약 조건에 추가하도록 요구하지 않는다.
 3. **앱 정상 흐름 구현(앱):** STT 확정문 → AI 조건 해석 → 누락 질문·조건 확인 → 규칙과 접근성/OCR로 조회·열차·객실·좌석 선택 → 확인된 예매 이후 정상 단계 → 결제 실행 직전 정지. 자동 수행 모드는 앱이 선택·조작하고 안내 모드는 사용자가 조작한다. 로그인·인증이 필요하면 사용자 직접 처리 구간을 명시한다.
 4. **실기기 통합 리허설:** 실제 사용 기기·APK·엔진으로 아래 완료 기준을 확인한다. 확인되지 않은 화면에서는 임의 진행하지 않는다. 미지의 예외 복구와 지원 범위 확대는 후속 차수로 둔다.
 
@@ -32,7 +32,7 @@
 - [ ] 선택한 구간·날짜·열차·승객·객실·좌석을 실제 화면과 대조하고, **실기기에서 확인하고 승인한 예약 완료 팝업**에서 정지한다. 결제를 실행하지 않는다.
 - [ ] 중단 시 추가 조작·음성 인식·재생이 멈춘다. 리허설에 사용한 기기·조건·도달 화면·실패 구간을 기록한다.
 
-검증은 [검증 지침](../projects/baro-help/verification/verification.md)의 Unit → Integration → App(E2E) 중 앱 구현 변경에 적용되는 계층과 실기기 수동 검증을 따른다. 예매 이후 경로의 자동 검증 명령은 미정의(App/E2E)이며 구현 시 보완한다. 본 문서 변경은 상대 링크와 `git diff --check`로 확인하며 제품 테스트는 수행하지 않는다.
+검증은 [검증 지침](../../projects/baro-help/verification/verification.md)의 Unit → Integration → App(E2E) 중 앱 구현 변경에 적용되는 계층과 실기기 수동 검증을 따른다. 예매 이후 경로의 자동 검증 명령은 미정의(App/E2E)이며 구현 시 보완한다. 본 문서 변경은 상대 링크와 `git diff --check`로 확인하며 제품 테스트는 수행하지 않는다.
 
 ## 남은 확인과 범위
 

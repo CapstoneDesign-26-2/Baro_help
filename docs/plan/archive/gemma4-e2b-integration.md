@@ -16,7 +16,7 @@
 - [x] Integration: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`, 성공·Lint 오류 0/경고 16.
 - [x] Integration/기기: API 36 에뮬레이터에서 `TripJsonTest` 6개 통과. 사용자 기기의 앱·모델을 삭제하는 전체 connected 테스트는 실행하지 않았다.
 - [ ] App(E2E): 사용자가 모델 준비·글 요청·추가 답변·취소 후 재요청·코레일톡 연결을 확인. 에이전트는 성공으로 대리 기록하지 않는다.
-- [x] `git diff --check`, 엔진 계약·취소·실패·시간 제한·개인정보·문서 정합성 검토. 발견 사항은 [리뷰 기록](../reports/2026-11-09.md)에 남겼다. 수정을 완료했다는 뜻은 아니다.
+- [x] `git diff --check`, 엔진 계약·취소·실패·시간 제한·개인정보·문서 정합성 검토. 발견 사항은 [리뷰 기록](../../reports/2026-11-09.md)에 남겼다. 수정을 완료했다는 뜻은 아니다.
 - 미정의 계층: 엔진 구현 Unit·Integration 일반 명령 및 코레일톡 정상 흐름 자동 E2E는 verification에서 미정의. 위 제품 계층과 개별 파서 테스트로 구분한다.
 
 ## 작업 조각 (= 커밋 후보, 최종 경계는 prepare-commit이 재판단)

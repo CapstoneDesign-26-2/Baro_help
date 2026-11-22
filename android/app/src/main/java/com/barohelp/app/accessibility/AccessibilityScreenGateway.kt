@@ -74,6 +74,8 @@ class AccessibilityScreenGateway(
     private var unavailableReason = "NO_SERVICE"
     private var recordedUnavailable: String? = null
     private var lastTruncated = false
+    /** 마지막 관찰 읽기가 [MAX_NODES] 상한에서 멈췄는지. 읽기 전용이며 판단·실행에 쓰지 않는다. */
+    val truncated: Boolean get() = lastTruncated
     /** 마지막 캡처 실패의 오류 코드. 반복해도 해결되지 않는 거부(보안 창·권한 없음)를 구분한다. */
     private var lastCaptureError: Int? = null
 

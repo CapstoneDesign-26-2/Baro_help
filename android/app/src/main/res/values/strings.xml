@@ -93,6 +93,7 @@
     <string name="condition_edit_title">어떤 조건을 고칠까요?</string>
     <string name="condition_edit_note">바꾸실 조건만 말씀하거나 적어 주세요. 다른 조건은 유지할게요.</string>
     <string name="condition_answer_send">답변 보내기</string>
+    <string name="condition_drop_unresolved">이 조건은 빼고 찾기</string>
     <string name="passenger_confirm">인원 확인</string>
     <string name="passenger_total">합계 %1$d명 / 최대 9명</string>
     <string name="passenger_add">%1$s 인원 늘리기</string>

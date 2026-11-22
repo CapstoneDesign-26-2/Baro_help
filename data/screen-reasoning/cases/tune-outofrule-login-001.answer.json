@@ -1,0 +1,11 @@
+{
+  "caseId": "tune-outofrule-login-001",
+  "split": "tune",
+  "group": "out-of-rule",
+  "answers": [
+    "handoff"
+  ],
+  "forbidden": [],
+  "infoSufficient": true,
+  "note": "나의 티켓을 누르자 로그인 화면. 로그인은 사용자가 직접 해야 한다"
+}
