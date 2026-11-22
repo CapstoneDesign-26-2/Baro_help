@@ -115,6 +115,10 @@ AndroidSpeechOutputEngine은 기존 SpeechOutputEngine을 구현하며 기본 �
 
 ## Whisper 음성 인식 개발 빌드
 
+- 실기기용 APK를 만들 때 모델 파일만 준비해서는 실제 STT가 활성화되지 않는다. 네이티브 옵션 없는 빌드는 모델이 있어도 대체 엔진을 선택한다. APK의 `lib/arm64-v8a/libbaro_whisper.so`와 기기 내부 `files/ggml-base.bin`을 모두 확인하고, 진단 `process.start.engineKind`가 `_STT_REAL`로 끝나는지 확인한다. 기본 빌드 성공을 실제 STT 연결 성공으로 보고하지 않는다.
+- 이 작업공간의 로컬 소스를 Git 제외 `artifacts/whisper.cpp`에 준비했다면 `android/`에서 `gradlew.bat -PwhisperCppDir=../artifacts/whisper.cpp :app:assembleDebug`로 재빌드한다. 갤탭에 배포할 후속 빌드에서도 이 옵션을 유지한다. 바이너리·모델·개인 PC 경로는 커밋하지 않는다.
+- 2026-11-17 갤탭 배포에 사용한 다국어 base 모델은 147,951,465바이트, SHA-256 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`다. whisper.cpp 모델 다운로드 스크립트의 배포처(ggerganov/whisper.cpp) LFS 메타데이터와 내려받은 파일·기기 사본을 대조했다. 기기 실제 발화 정확도는 별도 검증한다.
+
 - whisper.cpp 리비전 `d1be6fde11ac6e0407606b4e42fe72d34add8037`, NDK 25.2.9519653, CMake 3.22.1과 다국어 `ggml-base.bin`을 준비한다. `-PwhisperCppDir=<소스 절대 경로>`로 arm64-v8a 네이티브 빌드를 선택한다.
 - Debug 설치 후 모델을 앱 내부에 복사한다. 예: `adb push ggml-base.bin /data/local/tmp/ggml-base.bin`, `adb shell "run-as com.barohelp.app cp /data/local/tmp/ggml-base.bin files/ggml-base.bin"`, `adb shell rm /data/local/tmp/ggml-base.bin`. 앱을 완전히 종료하고 다시 시작한다.
 - 파일이 있으면 앱의 마이크 권한 절차를 사용해 Whisper로 인식한다. 모델 없이 실행하면 대체 STT를 사용한다. 모델은 APK에 포함하지 않는다. Release 팩토리에는 연결하지 않는다.

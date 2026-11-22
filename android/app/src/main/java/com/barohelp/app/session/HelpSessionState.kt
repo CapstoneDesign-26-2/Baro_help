@@ -36,7 +36,7 @@ sealed interface HelpSessionState {
 
     /**
      * 일시 관찰 실패·이탈·결과 미확인으로 멈춘 채 사용자의 다시 확인 또는 그만하기를 기다린다.
-     * 요청·확인 조건은 유지하며 이 상태에서는 조작하지 않는다.
+     * 요청·확인 조건은 유지한다. 자동 조작 없이 대기하며 사용자가 요청한 복귀만 검증해 실행한다.
      */
     data class Recovering(override val mode: HelpMode, val reason: RecoveryReason) : Assisting
 
@@ -55,6 +55,10 @@ sealed interface HelpSessionState {
 }
 
 enum class RecoveryReason {
+    SCREEN_UNKNOWN,
+    OFF_PATH,
+    USER_WAIT_TIMEOUT,
+    DATE_UNVERIFIED,
     /** 화면이 계속 바뀌거나 아직 분류되지 않는다. */
     SCREEN_UNSTABLE,
 
@@ -69,6 +73,12 @@ enum class RecoveryReason {
 
     /** 이미 보낸 조작의 결과를 확인하지 못했다. 같은 조작은 다시 보내지 않는다. */
     ACTION_UNCERTAIN,
+
+    /** 말하지 않은 날짜·시간을 고르지 않고 달력을 닫았다. 사용자가 다시 확인해야 달력부터 다시 안내한다. */
+    SCHEDULE_NOT_CHOSEN,
+
+    /** 고르도록 요청한 뒤에도 조회 화면 표시가 그대로이거나 이전 표시를 몰라, 그 값으로 찾을지 사용자 확인을 받는다. */
+    SCHEDULE_CONFIRM,
 }
 
 enum class FailureReason {
@@ -88,20 +98,36 @@ enum class FailureReason {
 
 /** 복구 대기 제목·설명. 세션 음성과 앱 패널·오버레이가 같은 문장을 쓴다. */
 fun recoveryTitle(reason: RecoveryReason): String = when (reason) {
+    RecoveryReason.SCREEN_UNKNOWN -> "현재 화면에서 진행 방법을 확인하지 못했어요"
+    RecoveryReason.OFF_PATH -> "확인한 조건과 다른 화면이에요"
+    RecoveryReason.USER_WAIT_TIMEOUT -> "직접 처리하는 동안 도움을 잠시 멈췄어요"
+    RecoveryReason.DATE_UNVERIFIED -> "출발 날짜를 확인할 수 없어 조회하지 않았어요"
     RecoveryReason.SCREEN_UNSTABLE -> "화면이 아직 바뀌는 중이에요"
     RecoveryReason.READ_FAILED -> "화면을 읽지 못했어요"
     RecoveryReason.TARGET_AWAY -> "도움 받던 화면으로 돌아와 주세요"
     RecoveryReason.CONFIRM_RETURN -> "다시 대신 할까요?"
     RecoveryReason.ACTION_UNCERTAIN -> "누른 결과를 확인하지 못했어요"
+    RecoveryReason.SCHEDULE_NOT_CHOSEN -> "출발 날짜와 시간을 아직 고르지 않았어요"
+    RecoveryReason.SCHEDULE_CONFIRM -> "조회 화면의 가는날로 찾을까요?"
 }
 
 fun recoveryBody(state: HelpSessionState.Recovering): String = when (state.reason) {
+    RecoveryReason.SCREEN_UNKNOWN -> "아래 ‘뒤로 가기’를 누르면 이전 화면으로 한 번 돌아가서 다시 확인할게요. 직접 화면을 바꿨다면 ‘다시 확인’을 눌러 주세요."
+    RecoveryReason.OFF_PATH -> "아래 ‘뒤로 가기’를 눌러 주세요. 이전 화면에서 요청 조건을 다시 확인하며 이어갈게요."
+    RecoveryReason.USER_WAIT_TIMEOUT -> "로그인 등 직접 처리를 마쳤다면 ‘다시 확인’을 눌러 주세요. 결과를 모르는 예매는 다시 누르지 않아요."
+    RecoveryReason.DATE_UNVERIFIED -> "아래 ‘뒤로 가기’로 수정 화면을 닫아 주세요. 날짜가 보이는 화면까지 한 단계씩 돌아가며 안내할게요."
     RecoveryReason.SCREEN_UNSTABLE -> "화면이 멈추면 ‘다시 확인’을 눌러 주세요."
     RecoveryReason.READ_FAILED -> "화면을 그대로 두고 ‘다시 확인’을 눌러 주세요."
     RecoveryReason.TARGET_AWAY -> "돌아오면 이어서 도와드릴게요."
     RecoveryReason.CONFIRM_RETURN -> "다른 앱에 다녀와서 멈췄어요. 이어서 하려면 ‘계속하기’를 눌러 주세요."
     RecoveryReason.ACTION_UNCERTAIN -> "같은 버튼을 다시 누르지 않았어요. 화면을 확인한 뒤 ‘다시 확인’을 눌러 주세요."
+    RecoveryReason.SCHEDULE_NOT_CHOSEN -> "‘다시 확인’을 누르면 달력부터 다시 안내할게요. 고른 뒤 꼭 ‘선택 완료’를 눌러 주세요."
+    RecoveryReason.SCHEDULE_CONFIRM -> "보이는 날짜와 시간으로 찾으려면 ‘다시 확인’을 눌러 주세요. 바꾸려면 ‘가는날’을 눌러 고르고 ‘선택 완료’를 누른 뒤 ‘다시 확인’을 눌러 주세요."
 }
 
 /** 복구 대기의 주 버튼 문구. */
 fun recoveryAction(reason: RecoveryReason): String = if (reason == RecoveryReason.CONFIRM_RETURN) "계속하기" else "다시 확인"
+
+fun recoveryCanGoBack(reason: RecoveryReason): Boolean = reason in setOf(
+    RecoveryReason.OFF_PATH, RecoveryReason.DATE_UNVERIFIED, RecoveryReason.SCREEN_UNKNOWN,
+)

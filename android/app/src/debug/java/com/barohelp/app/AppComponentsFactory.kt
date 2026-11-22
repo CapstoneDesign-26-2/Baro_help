@@ -74,7 +74,7 @@ fun createAppComponents(context: Context): AppComponents {
         diagnosticSink = diagnostics,
         engineKind = engineKind,
         // 갤탭에서 모델 로딩이 끝난 뒤에도 8초 해석 제한에 걸렸다. 실제 모델만 여유를 주고 실측으로 재조정한다.
-        sessionTiming = if (gemmaModel != null) SessionTiming(assistantTimeoutMillis = 20_000) else SessionTiming(),
+        sessionTiming = if (gemmaModel != null) SessionTiming(assistantTimeoutMillis = 40_000) else SessionTiming(),
         devTools = DevTools(
             scenario = scenario,
             openTestTarget = { context ->

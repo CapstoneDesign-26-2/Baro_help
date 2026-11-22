@@ -23,6 +23,7 @@ import com.barohelp.app.session.HelpSessionState.Assisting
 import com.barohelp.app.session.recoveryAction
 import com.barohelp.app.session.recoveryBody
 import com.barohelp.app.session.recoveryTitle
+import com.barohelp.app.session.recoveryCanGoBack
 import com.barohelp.app.ui.failureMessage
 import kotlin.math.abs
 
@@ -37,6 +38,7 @@ class OverlayController(
     private val onResultConfirmed: () -> Unit,
     /** 복구 대기의 다시 확인·계속하기. 조작이 아니라 세션에 다시 판단을 요청한다. */
     private val onResumeTapped: () -> Unit = {},
+    private val onRecoveryBackTapped: () -> Unit = {},
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -52,9 +54,10 @@ class OverlayController(
     private var spotlight: SpotlightView? = null
     private var card: OverlayCard? = null
     private var cardFrame: FrameLayout? = null
+    private var cardAtTop = false
+    private var cardCollapsed = false
     private var toast: View? = null
     private var captureHidden = false
-    private var lastUserAction: String? = null
     private var hudText: String? = null
 
     private val removeHint = Runnable { removeHintWindow() }
@@ -76,17 +79,13 @@ class OverlayController(
         // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
         val recovering = state is HelpSessionState.Recovering
         if (onTargetScreen && assisting != null && userAction == null && !recovering) showSpotlight(assisting) else removeSpotlight()
-        if (userAction != null && lastUserAction != userAction.title) {
-            lastUserAction = userAction.title
-            android.widget.Toast.makeText(context, userAction.title + "\n" + userAction.body, android.widget.Toast.LENGTH_LONG).show()
-        } else if (userAction == null) lastUserAction = null
 
         // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
         val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null
         val content = if (assisting != null) assistingCard(assisting) else result
         when {
             keepCard -> Unit
-            onTargetScreen && content != null -> showCard(content, targetOf(state))
+            onTargetScreen && content != null -> showCard(content, targetOf(state), atTop = userAction != null)
             else -> removeCard()
         }
 
@@ -145,7 +144,15 @@ class OverlayController(
     }
 
     private fun assistingCard(state: Assisting): CardContent? = when (state) {
-        is HelpSessionState.WaitingForUser -> null
+        // 직접 할 차례에도 카드를 남긴다. 예전 토스트 1회는 사라지고, 앱 알림을 끈 기기에서는 아예 보이지 않았다(2026-11-22 SM-X520).
+        is HelpSessionState.WaitingForUser -> CardContent(
+            label = context.getString(
+                if (state.mode == HelpMode.GUIDE) R.string.overlay_guide_label else R.string.overlay_automating_label,
+            ),
+            title = state.title,
+            body = state.body.takeIf { it.isNotBlank() },
+            trailingAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
+        )
         is HelpSessionState.Guiding -> CardContent(
             label = stepLabel(state.step.plan) ?: context.getString(R.string.overlay_guide_label),
             title = state.step.title,
@@ -197,6 +204,7 @@ class OverlayController(
             body = recoveryBody(state),
             trailingAction = CardAction(context.getString(R.string.stop_help), onStopTapped),
             bottomAction = CardAction(recoveryAction(state.reason), onResumeTapped),
+            recoveryBackAction = if (recoveryCanGoBack(state.reason)) CardAction("뒤로 가기", onRecoveryBackTapped) else null,
         )
         is HelpSessionState.WaitingForTarget -> CardContent(
             label = context.getString(
@@ -399,24 +407,26 @@ class OverlayController(
         spotlight = null
     }
 
-    private fun showCard(content: CardContent, target: ScreenBounds?) {
-        val atTop = target != null && (target.top + target.bottom) / 2 > screenSize().y / 2
-        val params = overlayParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-        ).apply {
-            gravity = if (atTop) Gravity.TOP else Gravity.BOTTOM
-            y = if (atTop) dp(48 - CARD_SHADOW_DP) else dp(24 - CARD_SHADOW_DP)
-        }
+    /**
+     * 카드는 화면 전체 폭으로 눌러야 할 대상의 반대편(위/아래)에 둔다. 사용자가 직접 할 차례(로그인·달력 고르기)에는
+     * 누를 대상을 모르므로 키보드와 '선택 완료' 같은 아래 버튼을 피해 위에 둔다([atTop]). 가리면 사용자가 접는다.
+     * 11/15에 넣은 폭 제한(560dp)·구석 배치·끌기는 2026-11-22 팀장 결정으로 되돌렸다.
+     */
+    private fun showCard(content: CardContent, target: ScreenBounds?, atTop: Boolean = false) {
+        cardAtTop = atTop || (target != null && (target.top + target.bottom) / 2 > screenSize().y / 2)
         val existing = card
         val frame = cardFrame
         if (existing != null && frame != null) {
             existing.bind(content)
             existing.bindHud(hudText)
-            windowManager.updateViewLayout(frame, params)
+            windowManager.updateViewLayout(frame, cardParams())
         } else {
             val created = OverlayCard(context).also { it.bind(content); it.bindHud(hudText) }
+            created.onCollapsedChanged = { collapsed ->
+                cardCollapsed = collapsed
+                cardFrame?.let { windowManager.updateViewLayout(it, cardParams()) }
+            }
+            val params = cardParams()
             val createdFrame = FrameLayout(context).apply {
                 // 그림자가 창 경계에서 네모나게 잘리지 않도록 여백을 둔다.
                 setPadding(dp(12), dp(CARD_SHADOW_DP), dp(12), dp(CARD_SHADOW_DP))
@@ -429,10 +439,21 @@ class OverlayController(
         }
     }
 
+    /** 펼친 카드는 전체 폭, 접은 카드는 내용 폭의 알약으로 오른쪽 끝에 둔다. 투명한 창 영역이 코레일톡 터치를 막지 않게 창 크기 자체를 줄인다. */
+    private fun cardParams(): WindowManager.LayoutParams = overlayParams(
+        if (cardCollapsed) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+    ).apply {
+        gravity = (if (cardAtTop) Gravity.TOP else Gravity.BOTTOM) or (if (cardCollapsed) Gravity.END else 0)
+        y = if (cardAtTop) dp(48 - CARD_SHADOW_DP) else dp(24 - CARD_SHADOW_DP)
+    }
+
     private fun removeCard() {
         cardFrame?.let(windowManager::removeView)
         cardFrame = null
         card = null
+        cardCollapsed = false
     }
 
     private fun showStoppedToast() {

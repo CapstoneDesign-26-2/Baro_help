@@ -83,6 +83,7 @@ import com.barohelp.app.AppContainer
 import com.barohelp.app.R
 import com.barohelp.app.diagnostics.DiagnosticSnapshot
 import com.barohelp.app.diagnostics.SessionDiagnostics
+import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.PlanRow
 import com.barohelp.app.session.ConfirmedPlan
 import com.barohelp.app.session.ConditionQuestion
@@ -94,6 +95,7 @@ import com.barohelp.app.session.HelpSessionState
 import com.barohelp.app.session.recoveryAction
 import com.barohelp.app.session.recoveryBody
 import com.barohelp.app.session.recoveryTitle
+import com.barohelp.app.session.recoveryCanGoBack
 
 @Composable
 internal fun PanelFrame(container: AppContainer, state: HelpSessionState, onLeave: () -> Unit) {
@@ -200,10 +202,10 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
         is HelpSessionState.Question -> QuestionContent(state.question, session, startVoice)
         is HelpSessionState.ConfirmPlan -> PlanContent(state.plan, session)
         HelpSessionState.ChooseMode -> ModeContent { mode ->
-            session.chooseMode(mode)
+            session.chooseMode(mode, requestedPackage = KorailFlowRules.PACKAGE)
             if (session.state.value is HelpSessionState.Assisting) {
-                if (session.targetPackage == null || session.targetPackage == context.packageName) {
-                    container.devTools?.openTestTarget?.invoke(context)
+                context.packageManager.getLaunchIntentForPackage(KorailFlowRules.PACKAGE)?.let {
+                    context.startActivity(it)
                 }
                 onLeave()
             }
@@ -213,6 +215,10 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
             Spacer(Modifier.height(8.dp))
             BodyText(recoveryBody(state))
             Spacer(Modifier.height(16.dp))
+            if (recoveryCanGoBack(state.reason)) {
+                FilledAction("뒤로 가기", { onLeave(); session.goBackForRecovery() })
+                Spacer(Modifier.height(10.dp))
+            }
             FilledAction(recoveryAction(state.reason), session::resumeRecovery)
             Spacer(Modifier.height(10.dp))
             OutlineAction(stringResource(R.string.stop_help), session::stop)
