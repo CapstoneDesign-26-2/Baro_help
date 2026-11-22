@@ -48,6 +48,7 @@
 | 화면 추론 문제의 정답·금지·인계 기준(초안) | [정답 작성 기준](plan/screen-reasoning-answer-criteria.md) |
 | 화면 덤프 → 문제 만들기 → AI 실행 → 채점 순서 | [화면 추론 실험 도구](projects/baro-help/guide/screen-reasoning-eval-tools.md) |
 | 화면 추론 1차 결과(처음 보는 사람용 설명 포함) | [2026-11-21 보고](reports/2026-11-21.md) |
+| 화면 추론 2차 1단계 결과(행동 목록 번호 형식) | [2026-11-22 보고](reports/2026-11-22.md) |
 | 실기기 예외 행동 테스트·OCR/STT/TTS 견고화(이슈 #20) | [예외 테스트 계획](plan/app-edge-cases.md) |
 | STT Greedy/Beam·어휘 힌트 같은 녹음 비교 방법 | [STT 내용 평가](projects/baro-help/guide/stt-content-evaluation.md) |
 

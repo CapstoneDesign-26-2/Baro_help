@@ -11,6 +11,8 @@
 // 모델 파일을 앱 외부 저장소 files/에 push. 기기 실행기는 android/app/src/androidTest/.../ai/ScreenReasoningDeviceTest.kt.
 //
 // 사례 폴더에서 `<caseId>.input.json`만 기기로 보낸다(정답 파일은 보내지 않는다).
+// 보내는 사본에는 형식 2 행동 목록의 글(`actions`)을 붙인다. 입력에서 기계적으로 만든 것이며 정답 정보는 없다.
+// 기기(sr-v4 이상)와 채점기가 같은 함수(eval.mjs actionList)의 목록을 쓰게 하기 위해서다.
 // 실행이 끝나면 기기에 보낸 사례와 결과를 지운다(봉인셋이 기기에 남지 않게).
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -18,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { actionList } from './eval.mjs';
 
 export const APP_FILES = '/sdcard/Android/data/com.barohelp.app/files';
 export const RUNNER = 'com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner';
@@ -70,6 +73,11 @@ export function inputFiles(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith('.input.json')).sort();
 }
 
+/** 기기로 보낼 사례 사본. 형식 2 행동 목록의 글을 `actions`로 붙인다. */
+export function stagedInput(input) {
+  return { ...input, actions: actionList(input).map((a) => a.text) };
+}
+
 export function litertVersion(root = ROOT) {
   const toml = fs.readFileSync(path.join(root, 'android/gradle/libs.versions.toml'), 'utf8');
   return toml.match(/^litertlm\s*=\s*"([^"]+)"/m)?.[1] ?? null;
@@ -112,7 +120,10 @@ export function main(argv) {
   try {
     const stagedCases = path.join(staging, 'cases');
     fs.mkdirSync(stagedCases);
-    for (const f of files) fs.copyFileSync(path.join(opts.cases, f), path.join(stagedCases, f));
+    for (const f of files) {
+      const input = JSON.parse(fs.readFileSync(path.join(opts.cases, f), 'utf8').replace(/^\uFEFF/, ''));
+      fs.writeFileSync(path.join(stagedCases, f), JSON.stringify(stagedInput(input)));
+    }
     must(adb(serial, ['shell', `rm -rf '${deviceDir}' && mkdir -p '${deviceDir}'`]), '기기 폴더 준비');
     must(adb(serial, ['push', stagedCases, `${deviceDir}/cases`]), '사례 보내기');
     console.log(`사례 ${files.length}건을 보냈다. 실행 ID ${runId}`);
