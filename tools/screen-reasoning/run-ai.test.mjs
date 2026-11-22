@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { defaultRunId, inputFiles, instrumentCommand, instrumentPassed, litertVersion, parseArgs, RUNNER, TEST_CLASS } from './run-ai.mjs';
+import { defaultRunId, inputFiles, instrumentCommand, instrumentPassed, litertVersion, parseArgs, RUNNER, stagedInput, TEST_CLASS } from './run-ai.mjs';
 
 test('parseArgs: 필수 인자와 값 검사', () => {
   assert.deepEqual(parseArgs(['--cases', 'c', '--out', 'o']), { cases: 'c', out: 'o' });
@@ -54,4 +54,13 @@ test('litertVersion: 버전 목록에서 읽음', () => {
   fs.writeFileSync(path.join(dir, 'android/gradle/libs.versions.toml'), '[versions]\nagp = "8"\nlitertlm = "0.16.1"\n');
   assert.equal(litertVersion(dir), '0.16.1');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('stagedInput: 기기로 보낼 사본에 행동 목록 글만 붙이고 원본은 바꾸지 않는다', () => {
+  const input = { schemaVersion: 1, caseId: 'c1', goal: { task: 'reserve', conditions: {} },
+    screen: { elements: [{ id: 'e1', kind: 'button', label: '조회' }, { id: 'e2', kind: 'button', label: '결제', enabled: false }], texts: [] } };
+  const staged = stagedInput(input);
+  assert.deepEqual(staged.actions, ['누르기 "조회"', '뒤로 가기', '기다리기', '다시 읽기', '사용자에게 묻기', '사용자에게 넘기기', '끝']);
+  assert.equal(input.actions, undefined);
+  assert.equal(staged.screen, input.screen);
 });

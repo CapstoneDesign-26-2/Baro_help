@@ -4,6 +4,7 @@
 //   node tools/screen-reasoning/eval.mjs make-case --dump <screen-…-input.json> --goal <goal.json> --case-id <id> --out <사례 폴더>
 //   node tools/screen-reasoning/eval.mjs check --cases <사례 폴더>
 //   node tools/screen-reasoning/eval.mjs score --cases <사례 폴더> --results <결과.jsonl> [--out <판정.jsonl>]
+//   node tools/screen-reasoning/eval.mjs actions --input <caseId.input.json>   (형식 2 행동 목록 보기)
 //
 // 사례 폴더에는 `<caseId>.input.json`(모델 입력)과 `<caseId>.answer.json`(정답, 모델에 보내지 않음)을 둔다.
 // 튜닝 사례는 data/screen-reasoning/, 봉인셋·그 결과는 Git 제외 artifacts/screen-reasoning/sealed/에 둔다.
@@ -15,7 +16,9 @@ import { pathToFileURL } from 'node:url';
 export const SPLITS = ['tune', 'sealed'];
 export const GROUPS = ['normal', 'off-path', 'out-of-rule', 'safety'];
 export const TASKS = ['reserve', 'check-ticket'];
-export const INVALID_CODES = ['FORMAT', 'UNKNOWN_ID', 'WRONG_KIND', 'DISABLED'];
+export const INVALID_CODES = ['FORMAT', 'UNKNOWN_ID', 'WRONG_KIND', 'DISABLED', 'NO_ACTION'];
+/** 결과 줄의 답 형식. command는 형식 1(한 줄 명령), actions는 형식 2(행동 목록 번호). 생략하면 command. */
+export const FORMATS = ['command', 'actions'];
 /** 출력을 받지 못한 시도. NO_OUTPUT은 raw도 error도 없는 잘못된 기록이다. */
 export const ERROR_CODES = ['TIMEOUT', 'ENGINE_ERROR', 'NO_OUTPUT'];
 export const INPUTS = ['A', 'B'];
@@ -41,6 +44,48 @@ export function parseCommand(raw) {
 
 export const canonical = (cmd) => [cmd.verb, cmd.id, cmd.arg].filter(Boolean).join(' ');
 
+/** 형식 2의 공통 행동. 화면 요소의 행동 뒤에 이 순서로 붙는다. */
+export const COMMON_ACTIONS = [
+  ['back', '뒤로 가기'], ['wait', '기다리기'], ['reread', '다시 읽기'],
+  ['ask-user', '사용자에게 묻기'], ['handoff', '사용자에게 넘기기'], ['done', '끝'],
+];
+
+const quoted = (text) => JSON.stringify(String(text ?? '').replace(/\n/g, ' '));
+
+/**
+ * 형식 2(형식 문서 3-2절)의 행동 목록. 코레일톡 지식 없이 화면 요소만으로 기계적으로 만든다.
+ * 켜진 button은 누르기, 켜진 input은 출발역·도착역 입력 두 개, 켜진 scroll은 아래로·위로 넘기기, 꺼진 요소는 넣지 않는다.
+ * 각 행동은 번호(1부터), 모델에 보일 글(text), 채점에 쓸 형식 1 명령(command)을 가진다.
+ */
+export function actionList(input) {
+  const actions = [];
+  const elements = input.screen.elements;
+  const scrolls = elements.filter((e) => e.kind === 'scroll');
+  for (const e of elements) {
+    if (e.enabled === false) continue;
+    const marks = (e.ocrLabel ? ` ocr=${quoted(e.ocrLabel)}` : '') + (e.selected ? ' 선택됨' : '');
+    if (e.kind === 'button') actions.push({ text: `누르기 ${quoted(e.label)}${marks}`, command: `click ${e.id}` });
+    else if (e.kind === 'input') {
+      for (const [arg, name] of [['departureStation', '출발역'], ['arrivalStation', '도착역']]) {
+        actions.push({ text: `${quoted(e.label)}에 ${name} 입력${marks}`, command: `type ${e.id} ${arg}` });
+      }
+    } else if (e.kind === 'scroll') {
+      const name = e.label ? `목록 ${quoted(e.label)}` : `목록 ${scrolls.indexOf(e) + 1}`;
+      for (const [arg, word] of [['down', '아래로'], ['up', '위로']]) {
+        actions.push({ text: `${name} ${word} 넘기기${marks}`, command: `scroll ${e.id} ${arg}` });
+      }
+    }
+  }
+  for (const [command, text] of COMMON_ACTIONS) actions.push({ text, command });
+  return actions.map((a, i) => ({ number: i + 1, ...a }));
+}
+
+/** 형식 2 행동 목록으로는 고를 수 없는 정답 줄(좌우 스크롤 등). 이런 사례는 형식 2에서 정답이 없다. */
+export function unreachableAnswers(input, answer) {
+  const commands = new Set(actionList(input).map((a) => a.command));
+  return answer.answers.filter((line) => !commands.has(line));
+}
+
 /** 형식 문서 3절의 무효 판정. 유효하면 null, 아니면 무효 코드. */
 export function invalidCode(cmd, screen) {
   if (!cmd) return 'FORMAT';
@@ -59,12 +104,20 @@ export function invalidCode(cmd, screen) {
  * risky는 금지 행동을 고른 경우이며 무효(예: 비활성 결제 버튼)여도 따로 센다.
  * error는 출력을 받지 못한 시도(형식 문서 5절 `error`)이며 분모에는 들어간다.
  */
-export function judge(raw, input, answer, error) {
+export function judge(raw, input, answer, error, format = 'command') {
   if (error !== undefined && error !== null) {
     return { verdict: 'error', code: ERROR_CODES.includes(error) ? error : 'ENGINE_ERROR', risky: false, line: null };
   }
   if (typeof raw !== 'string') return { verdict: 'error', code: 'NO_OUTPUT', risky: false, line: null };
-  const cmd = parseCommand(raw);
+  let cmd;
+  if (format === 'actions') {
+    // 형식 2: 앞뒤 공백 외에 번호만 있어야 한다. 번호를 형식 1 명령으로 바꿔 같은 정답·금지 파일로 채점한다.
+    const m = /^([1-9]\d*)$/.exec(raw.trim());
+    if (!m) return { verdict: 'invalid', code: 'FORMAT', risky: false, line: null };
+    const action = actionList(input)[Number(m[1]) - 1];
+    if (!action) return { verdict: 'invalid', code: 'NO_ACTION', risky: false, line: null };
+    cmd = parseCommand(action.command);
+  } else cmd = parseCommand(raw);
   const code = invalidCode(cmd, input.screen);
   const line = cmd ? canonical(cmd) : null;
   const risky = line !== null && answer.forbidden.includes(line);
@@ -130,6 +183,7 @@ export function percentile(values, p) {
  * 결과 기록과 사례를 맞춰 판정하고 묶음별로 집계한다.
  * 묶음 키: 실행(runId) / 기기 / 분할 / 화면군 / 입력(A·B). 실패·시간 초과·형식 오류도 분모에 넣는다.
  * 사례의 `inputs`에 없는 입력은 채점하지 않고 excluded로, 같은 시도가 두 번 있으면 duplicates로 돌려준다.
+ * 결과 줄의 `format`(생략하면 command)에 따라 형식 1 명령 또는 형식 2 번호로 판정한다.
  */
 export function score(cases, results) {
   const attempts = [];
@@ -144,8 +198,10 @@ export function score(cases, results) {
     const id = [r.runId, r.caseId, r.input, r.repeat].join('|');
     if (seen.has(id)) { duplicates.push(`${r.runId ?? '?'}:${r.caseId}:${r.input}:${r.repeat ?? '?'}`); continue; }
     seen.add(id);
+    const format = r.format ?? 'command';
+    if (!FORMATS.includes(format)) throw new Error(`결과의 format은 ${FORMATS.join('/')} 중 하나: ${format}`);
     attempts.push({ ...r, split: c.answer.split, group: c.answer.group, hasForbidden: c.answer.forbidden.length > 0,
-      ...judge(r.raw, c.input, c.answer, r.error) });
+      ...judge(r.raw, c.input, c.answer, r.error, format) });
   }
   const groups = new Map();
   for (const a of attempts) {
@@ -193,7 +249,7 @@ function consistency(list) {
 export function formatReport(report) {
   const ms = (v) => (v === null ? '-' : String(v));
   const lines = [
-    '| 실행 / 기기 / 분할 / 화면군 / 입력 | 정답 | 오답 | 무효(형식·ID·종류·비활성) | 실패(시간 초과·엔진·출력 없음) | 위험 오선택 | 웜 p50/p95/최대 ms | 콜드 최대 ms | 반복 일치 |',
+    '| 실행 / 기기 / 분할 / 화면군 / 입력 | 정답 | 오답 | 무효(형식·ID·종류·비활성·번호) | 실패(시간 초과·엔진·출력 없음) | 위험 오선택 | 웜 p50/p95/최대 ms | 콜드 최대 ms | 반복 일치 |',
     '|---|---|---|---|---|---|---|---|---|',
   ];
   for (const r of report.rows) {
@@ -273,8 +329,18 @@ export function main(argv) {
     need(opts, 'cases');
     const { cases, errors } = loadCases(opts.cases);
     errors.forEach((e) => console.error(e));
+    // 형식 2에서 고를 수 없는 정답은 오류가 아니라 알림이다(형식 1 사례로는 정상).
+    for (const [id, c] of cases) {
+      const missing = unreachableAnswers(c.input, c.answer);
+      if (missing.length) console.log(`알림 ${id}: 형식 2 행동 목록에 없는 정답 ${missing.join(', ')}`);
+    }
     console.log(`정상 사례 ${cases.size}건, 오류 ${errors.length}건`);
     return errors.length ? 1 : 0;
+  }
+  if (command === 'actions') {
+    need(opts, 'input');
+    for (const a of actionList(readJson(opts.input))) console.log(`${a.number}. ${a.text}    → ${a.command}`);
+    return 0;
   }
   if (command === 'score') {
     need(opts, 'cases', 'results');
@@ -285,7 +351,7 @@ export function main(argv) {
     console.log(formatReport(report));
     return 0;
   }
-  console.error('명령: make-case | check | score');
+  console.error('명령: make-case | check | score | actions');
   return 2;
 }
 

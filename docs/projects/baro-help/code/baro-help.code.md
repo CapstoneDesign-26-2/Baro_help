@@ -65,9 +65,9 @@
 
 | 기능 | 경로·심볼 |
 |---|---|
-| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`) |
-| AI 실행(PC) | `tools/screen-reasoning/run-ai.mjs`: `parseArgs`, `defaultRunId`, `instrumentCommand`, `instrumentPassed`, `inputFiles`(정답 파일 제외), `litertVersion`, `main`(입력 파일만 기기로 보내 실행 → 결과 JSONL·`run.json` 받아 오기 → 기기 사본 삭제) |
-| AI 실행(기기, androidTest) | `ai/ScreenReasoningDeviceTest.kt`: `run`(사례 → 결과 JSONL·`run.json`, 웜 60초/콜드 120초 제한, `TIMEOUT`·`ENGINE_ERROR`, 입력 토큰 수, 생각 채널을 `raw`와 분리); `ai/ScreenReasoningPrompt.kt`: `systemInstruction`(sr-v1·sr-v2·sr-v3), `userMessage`(요소 한 줄 목록, 입력 A/B); `ai/ScreenReasoningFacts.kt`: `elementTags`·`screenFacts`(sr-v3의 사실 표시, 다음 행동은 정하지 않음) |
+| 사례 만들기·검사·채점 CLI | `tools/screen-reasoning/eval.mjs`: `parseCommand`·`canonical`(한 줄 명령), `actionList`·`COMMON_ACTIONS`(형식 2 행동 목록과 채점용 명령), `unreachableAnswers`(형식 2로 고를 수 없는 정답 알림), `invalidCode`(무효 판정), `judge`(정답·오답·무효·실패·위험, `format`이 actions면 번호를 명령으로 바꿔 판정), `checkCase`, `makeCase`, `score`·`percentile`(실행별 묶음 집계, 입력 대상·중복 분리), `formatReport`, `loadCases`, `loadResults`, `main`(`make-case`·`check`·`score`·`actions`) |
+| AI 실행(PC) | `tools/screen-reasoning/run-ai.mjs`: `parseArgs`, `defaultRunId`, `instrumentCommand`, `instrumentPassed`, `inputFiles`(정답 파일 제외), `stagedInput`(보낼 사본에 행동 목록 글 `actions`를 붙임), `litertVersion`, `main`(입력 파일만 기기로 보내 실행 → 결과 JSONL·`run.json` 받아 오기 → 기기 사본 삭제) |
+| AI 실행(기기, androidTest) | `ai/ScreenReasoningDeviceTest.kt`: `run`(사례 → 결과 JSONL·`run.json`, 웜 60초/콜드 120초 제한, `TIMEOUT`·`ENGINE_ERROR`, 입력 토큰 수, 생각 채널을 `raw`와 분리); `ai/ScreenReasoningPrompt.kt`: `systemInstruction`(sr-v1·sr-v2·sr-v3·sr-v4), `answerFormat`(sr-v4는 actions), `userMessage`(요소 한 줄 목록 또는 sr-v4의 번호 매긴 행동 목록, 입력 A/B); `ai/ScreenReasoningFacts.kt`: `elementTags`·`screenFacts`(sr-v3의 사실 표시, 다음 행동은 정하지 않음) |
 | 회귀 검사 | `tools/screen-reasoning/eval.test.mjs`, `tools/screen-reasoning/run-ai.test.mjs`, `androidTest/.../ai/ScreenReasoningPromptTest.kt` |
 
 ## 참고용 웹 프로토타입

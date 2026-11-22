@@ -657,3 +657,14 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18(기준선과 같음).
 - App(E2E, 머지 뒤): SM-X520, #28과 같은 debug 빌드(실제 Gemma GPU·Whisper). "22일 수원역에서 서울 가고싶어" → 모델은 여전히 날짜를 내지 않았지만(`{"conditions":{"departureStation":"수원","arrivalStation":"서울"}}`) 해석 결과 `travelDate` 2026-11-22, 첫 확인 "11월 22일, 수원에서 서울까지 열차를 찾고 싶으신 거죠?"(진단 로그, 팀장 확인).
 - 미실행: "내일 서울에서 부산 3시 전에"의 미해결 질문에 "3시 전"만 남는지(Unit으로만 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
+
+## 화면 추론 2차 1단계: 행동 목록 번호 형식 (2026-11-22)
+
+계획 [screen-reasoning-general.md](../../../plan/screen-reasoning-general.md) 1단계. 기준선 main `712214f`.
+
+- Unit: `node --test tools/screen-reasoning/eval.test.mjs tools/screen-reasoning/run-ai.test.mjs` 20개 통과(새 사례: 행동 목록 생성, 번호 판정·무효 코드 `NO_ACTION`, `format` 집계, 고를 수 없는 정답 알림, 보낼 사본의 `actions`). `:app:testDebugUnitTest` 통과(제품 코드 변경 없음).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0.
+- Integration(기기): SM-X520에서 `ScreenReasoningPromptTest` 7개 통과(`am instrument -e class`; `connectedDebugAndroidTest`는 모델 삭제 때문에 쓰지 않음).
+- 사례 검사: `eval.mjs check`로 연습 9·봉인 6·봉인 30 모두 오류 0, 형식 2로 고를 수 없는 정답 0.
+- App(E2E): SM-X520에서 `run-ai.mjs --prompt sr-v4` → `score` 4회 실행(화면 켜 둠). 첫 판은 좌석 화면 토큰 초과(2,083)로 엔진 오류 3회라 버리고 꺼진 요소를 입력에서 뺐다. 연습 9×3, 봉인 6×3, 봉인 30×1에서 형식 무효 0, 시간 초과 0, 토큰 초과로 답을 못 받은 시도 2. 실행 뒤 기기 실행 폴더 삭제, 접근성 서비스 재활성화, 화면 설정 복구를 확인했다.
+- 정답률은 성공 기준이 아니라 결과로 [2026-11-22 보고](../../../reports/2026-11-22.md)에 적었다.

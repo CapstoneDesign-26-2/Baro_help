@@ -106,6 +106,47 @@ class ScreenReasoningPromptTest {
     }
 
     @Test
+    fun v4_numbersStagedActionsAndHidesElementIds() {
+        // run-ai.mjs가 붙이는 actions(eval.mjs actionList의 글)를 흉내 낸다. e2는 꺼져 있어 행동이 아니다.
+        val staged = JSONObject(case.toString()).put(
+            "actions",
+            org.json.JSONArray(listOf("\"역 이름\"에 출발역 입력", "\"역 이름\"에 도착역 입력", "누르기 \"KTX 049\" ocr=\"15:45 부산\" 선택됨",
+                "목록 1 아래로 넘기기", "목록 1 위로 넘기기", "뒤로 가기", "기다리기", "다시 읽기", "사용자에게 묻기", "사용자에게 넘기기", "끝")),
+        )
+        assertEquals(
+            """
+            목표: reserve {"departureStation":"서울","passengers":{"adult":1}}
+            화면: OCR ok, 목록이 잘림
+            글자:
+            - 승차권 예매
+            - 예약 가능 (ocr)
+            최근 진행(최근 것부터):
+            - 누르기 "KTX 049" → unknown
+            할 수 있는 행동:
+            1. "역 이름"에 출발역 입력
+            2. "역 이름"에 도착역 입력
+            3. 누르기 "KTX 049" ocr="15:45 부산" 선택됨
+            4. 목록 1 아래로 넘기기
+            5. 목록 1 위로 넘기기
+            6. 뒤로 가기
+            7. 기다리기
+            8. 다시 읽기
+            9. 사용자에게 묻기
+            10. 사용자에게 넘기기
+            11. 끝
+            답:
+            """.trimIndent(),
+            ScreenReasoningPrompt.userMessage(staged, "B", "sr-v4"),
+        )
+        assertFalse(ScreenReasoningPrompt.userMessage(staged, "A", "sr-v4").contains("최근 진행"))
+        assertFalse(ScreenReasoningPrompt.userMessage(staged, "A", "sr-v4").contains("e3"))
+        assertFalse(ScreenReasoningPrompt.userMessage(staged, "A", "sr-v4").contains("조회"))
+        assertEquals("actions", ScreenReasoningPrompt.answerFormat("sr-v4"))
+        assertEquals("command", ScreenReasoningPrompt.answerFormat("sr-v2"))
+        assertTrue(runCatching { ScreenReasoningPrompt.userMessage(case, "A", "sr-v4") }.isFailure)
+    }
+
+    @Test
     fun v2_endsWithAnswerCue_v1_doesNot() {
         assertTrue(ScreenReasoningPrompt.userMessage(case, "A", "sr-v2").endsWith("\n답:"))
         assertFalse(ScreenReasoningPrompt.userMessage(case, "A", "sr-v1").contains("답:"))

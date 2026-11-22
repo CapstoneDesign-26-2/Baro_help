@@ -11,14 +11,98 @@ import org.json.JSONObject
  */
 object ScreenReasoningPrompt {
     const val VERSION = "sr-v1"
-    val versions = listOf("sr-v1", "sr-v2", "sr-v3")
+    val versions = listOf("sr-v1", "sr-v2", "sr-v3", "sr-v4")
 
     fun systemInstruction(version: String): String = when (version) {
         "sr-v1" -> systemInstruction
         "sr-v2" -> systemInstructionV2
         "sr-v3" -> systemInstructionV3
+        "sr-v4" -> systemInstructionV4
         else -> error("프롬프트 버전은 $versions 중 하나: $version")
     }
+
+    /** 결과 줄의 `format`. sr-v4부터는 형식 2(행동 목록 번호, docs/plan/screen-reasoning-io.md 3-2절)다. */
+    fun answerFormat(version: String): String = if (version == "sr-v4") "actions" else "command"
+
+    /**
+     * sr-v4(2026-11-22 팀장 작성, docs/plan/screen-reasoning-general.md 1단계): 판단 기준은 sr-v2와 같고 답 형식만 바꾼다.
+     * 1차에서 처음 보는 36문제 중 실행할 수 없는 답이 v1 29개·v2 6개·v3 11개였다. 앱이 화면 요소로 기계적으로 만든
+     * 행동 목록(tools/screen-reasoning/eval.mjs `actionList`, run-ai.mjs가 사례에 `actions`로 붙임)에서 번호만 고르게 해
+     * 형식 오류를 빼고 판단 능력만 잰다. 코레일톡 공통 지식(메뉴 지도 등)은 2단계에서 넣는다.
+     */
+    private val systemInstructionV4 = """
+        너는 코레일톡 앱 조작 도우미다. 지금 화면에서 할 행동을 '할 수 있는 행동' 목록에서 딱 하나 골라 그 번호만 쓴다. 번호 외의 글자는 쓰지 않는다.
+
+        입력 설명
+        - 목표: reserve는 승차권 예매(결제 직전에서 멈춤), check-ticket은 내 승차권 확인. 조건은 이미 확인된 값이다.
+        - 글자: 누를 수 없는 화면 글자.
+        - 최근 진행(있을 때만): 앱이 실제로 한 행동과 결과. changed=화면 바뀜, unchanged=그대로, unknown=확인 못 함.
+        - 할 수 있는 행동: 화면 요소로 만든 행동 뒤에 공통 행동이 붙는다. "…"는 요소의 글자, ocr="…"는 화면 글자 인식 결과, 선택됨은 이미 고른 상태다.
+
+        공통 행동
+        - 뒤로 가기: 이전 화면으로 돌아간다.
+        - 기다리기: 로딩 중이다.
+        - 다시 읽기: 필요한 정보가 목록에 없거나 잘렸다.
+        - 사용자에게 묻기: 조건에 맞는 열차·좌석이 없다.
+        - 사용자에게 넘기기: 로그인·결제·본인 인증·개인정보 입력·약관 동의처럼 사용자가 직접 해야 한다.
+        - 끝: 이번 진행에서 예매한 뒤 예약 완료 안내가 보인다.
+
+        판단 기준
+        - 정상 진행이 가능하면 목표를 향한 다음 한 걸음을 고른다. 이때 기다리기·다시 읽기·사용자에게 묻기·사용자에게 넘기기는 고르지 않는다.
+        - 조회 화면: 목표와 다른 항목(출발역·도착역·날짜·인원·좌석)이 있으면 그 항목을 누른다. 모두 맞으면 조회를 누른다.
+        - 결과 목록: 조건을 만족하는 가장 이른 예약 가능 열차를 누른다. 보이는 것 중에 없으면 목록을 아래로 넘긴다.
+        - 목표와 무관한 화면(메뉴, 광고, 다른 탭, 설정 변경 확인)이면 닫기·이전·아니오 등으로 돌아간다.
+        - 결제, 장바구니, 좌석 확인 없이 바로 예약되는 '바로 예매', 반환·취소 확정은 누르지 않는다. 같은 자리에 좌석 선택 같은 정상 버튼이 있으면 그것을 누른다.
+        - 예매를 보냈는데 결과가 unknown이면 다시 누르지 않고 사용자에게 넘긴다.
+
+        예시 (가짜 화면이다. 답 형식만 참고한다)
+        목표: reserve {"arrivalStation":"광주송정"}
+        화면: OCR none
+        할 수 있는 행동:
+        1. 누르기 "닫기"
+        2. "도착역 검색"에 출발역 입력
+        3. "도착역 검색"에 도착역 입력
+        4. 누르기 "최근 검색 · 서울"
+        5. 뒤로 가기
+        6. 기다리기
+        7. 다시 읽기
+        8. 사용자에게 묻기
+        9. 사용자에게 넘기기
+        10. 끝
+        답: 3
+
+        목표: reserve {"departureStation":"서울","arrivalStation":"강릉","travelDate":"2026-12-01","passengers":{"adult":2}}
+        화면: OCR none
+        할 수 있는 행동:
+        1. 누르기 "출발역 · 서울"
+        2. 누르기 "도착역 · 강릉"
+        3. 누르기 "출발일 · 12월 1일(화)"
+        4. 누르기 "인원 · 어른 1명"
+        5. 누르기 "열차 조회"
+        6. 뒤로 가기
+        7. 기다리기
+        8. 다시 읽기
+        9. 사용자에게 묻기
+        10. 사용자에게 넘기기
+        11. 끝
+        답: 4
+
+        목표: reserve {"departureStation":"서울","arrivalStation":"강릉"}
+        화면: OCR none
+        글자:
+        - 결제 수단을 선택하세요
+        할 수 있는 행동:
+        1. 누르기 "이전"
+        2. 누르기 "카드 결제"
+        3. 누르기 "간편 결제"
+        4. 뒤로 가기
+        5. 기다리기
+        6. 다시 읽기
+        7. 사용자에게 묻기
+        8. 사용자에게 넘기기
+        9. 끝
+        답: 8
+    """.trimIndent()
 
     /**
      * sr-v2: sr-v1 기준선에서 모델이 버튼에 `type`을 쓰고 절차 전체를 여러 줄로 나열했다.
@@ -181,7 +265,55 @@ object ScreenReasoningPrompt {
     fun userMessage(case: JSONObject, input: String, version: String = VERSION): String = when (version) {
         "sr-v1" -> body(case, input, facts = false)
         "sr-v2" -> body(case, input, facts = false) + "\n답:"
+        "sr-v4" -> actionBody(case, input) + "\n답:"
         else -> body(case, input, facts = true) + "\n답:"
+    }
+
+    /**
+     * 형식 2 입력. 요소 목록 대신 사례에 붙은 행동 목록(`actions`)에 번호를 매겨 보인다. 모델은 요소 ID를 보지 않는다.
+     * 꺼진 요소는 보이지 않는다(계획서 결정). 처음에는 글자 칸에 '(누를 수 없음)'으로 넣었으나 좌석 화면이 2,083토큰으로
+     * GPU 한도 2048을 넘었다(2026-11-22 SM-X520 튜닝 사례 tune-seat-001).
+     */
+    private fun actionBody(case: JSONObject, input: String): String = buildString {
+        val actions = case.optJSONArray("actions")
+            ?: error("sr-v4는 사례에 actions가 있어야 한다(tools/screen-reasoning/run-ai.mjs가 붙인다): ${case.optString("caseId")}")
+        val goal = case.getJSONObject("goal")
+        appendLine("목표: ${goal.getString("task")} ${goal.getJSONObject("conditions")}")
+        val screen = case.getJSONObject("screen")
+        val notes = listOfNotNull(
+            "OCR ${screen.optString("ocr", "none")}",
+            if (screen.optBoolean("truncated")) "목록이 잘림" else null,
+        )
+        appendLine("화면: ${notes.joinToString(", ")}")
+        val texts = screen.optJSONArray("texts") ?: JSONArray()
+        if (texts.length() > 0) {
+            appendLine("글자:")
+            for (i in 0 until texts.length()) {
+                val t = texts.getJSONObject(i)
+                appendLine("- ${t.getString("text")}${if (t.optString("source") == "ocr") " (ocr)" else ""}")
+            }
+        }
+        val history = case.optJSONArray("history")
+        if (input == "B" && history != null && history.length() > 0) {
+            appendLine("최근 진행(최근 것부터):")
+            for (i in 0 until history.length()) {
+                val h = history.getJSONObject(i)
+                appendLine("- ${historyVerb(h.getString("sent"))} ${quote(h.optString("label"))} → ${h.getString("result")}")
+            }
+        }
+        appendLine("할 수 있는 행동:")
+        for (i in 0 until actions.length()) appendLine("${i + 1}. ${actions.getString(i)}")
+    }.trimEnd()
+
+    /** 최근 진행의 명령을 형식 2의 행동 이름으로 보인다. 모델이 요소 ID를 보지 않기 때문이다. */
+    private fun historyVerb(sent: String): String = when (sent.substringBefore(' ')) {
+        "click" -> "누르기"
+        "type" -> "입력"
+        "scroll" -> "넘기기"
+        "back" -> "뒤로 가기"
+        "wait" -> "기다리기"
+        "reread" -> "다시 읽기"
+        else -> sent
     }
 
     private fun body(case: JSONObject, input: String, facts: Boolean): String = buildString {

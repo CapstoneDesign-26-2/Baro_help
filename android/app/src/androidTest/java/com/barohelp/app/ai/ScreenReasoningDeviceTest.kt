@@ -44,7 +44,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * 화면 추론 실험 실행기. 사례 폴더의 `<caseId>.input.json`을 Gemma에 보내 한 줄 명령을 받고,
+ * 화면 추론 실험 실행기. 사례 폴더의 `<caseId>.input.json`을 Gemma에 보내 한 줄 명령(sr-v4부터는 행동 목록 번호)을 받고,
  * 결과를 docs/plan/screen-reasoning-io.md 5절 형식(`<runId>.jsonl` + `<runId>.run.json`)으로 쓴다.
  * 정답 파일은 읽지 않는다. 채점은 tools/screen-reasoning/eval.mjs score가 한다.
  *
@@ -88,6 +88,7 @@ class ScreenReasoningDeviceTest {
         val coldTimeoutMs = args.getString("coldTimeoutMs")?.toLong() ?: 120_000L
         val promptVersion = args.getString("prompt") ?: DEFAULT_PROMPT
         val system = ScreenReasoningPrompt.systemInstruction(promptVersion)
+        val answerFormat = ScreenReasoningPrompt.answerFormat(promptVersion)
         // 0이면 생각하기를 끈다. 켜면 생각 토큰도 출력 길이와 엔진 한도(maxTokens) 안에 들어가야 한다.
         val thinkingBudget = args.getString("thinking")?.toInt() ?: 0
         val maxOutputTokens = MAX_OUTPUT_TOKENS + thinkingBudget
@@ -120,6 +121,7 @@ class ScreenReasoningDeviceTest {
             .put("runtime", args.getString("runtime")?.let { "LiteRT-LM $it" } ?: "미기록")
             .put("backendRequested", backendName)
             .put("promptVersion", promptVersion)
+            .put("answerFormat", answerFormat)
             .put("generation", JSONObject()
                 .put("sampler", "topK=1, topP=1.0, temperature=0.0, seed=0")
                 .put("maxTokens", maxTokens)
@@ -150,6 +152,8 @@ class ScreenReasoningDeviceTest {
                     .put("runId", runId).put("caseId", a.caseId).put("input", a.input).put("repeat", a.repeat)
                     .put("device", Build.MODEL)
                 if (raw != null) line.put("raw", raw) else line.put("error", error)
+                // 형식 1(command)은 생략한다. 채점기는 format이 없으면 형식 1로 본다.
+                if (answerFormat != "command") line.put("format", answerFormat)
                 line.put("modelMs", ms).put("cold", cold)
                 if (tokens != null) line.put("inputTokens", tokens)
                 // 생각 내용은 최종 출력(raw)이 아니다. 분석용으로 채널 이름별로 따로 남긴다.
