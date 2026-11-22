@@ -247,8 +247,8 @@ ul.plain li { margin-bottom: 6px; }
       <span class="where"><code>BaroAccessibilityService</code>의 <code>onHelpTapped</code> → <code>session.begin()</code> → <code>MainActivity</code></span></li>
     <li>말하거나 글로 씁니다. 세션이 엔진에게 요청을 해석해 달라고 묻습니다.
       <span class="where"><code>startVoice()</code> 또는 <code>submitText()</code> → <code>interpretText()</code> → <code>interpreter.interpret()</code></span></li>
-    <li>앱이 누락·미해결 조건을 질문합니다. 글·음성 답변에 이전 해석과 질문 필드를 전달합니다. 기본값을 표시한 조건을 확인하며 고칠 때 다른 조건을 유지합니다.
-      <span class="where"><code>confirmGoal()</code> → <code>answerQuestion()</code> → <code>confirmPlan()</code></span></li>
+    <li>앱이 누락·미해결 조건을 질문합니다. 글·음성 답변에 이전 해석과 질문 필드를 전달합니다. 미해결 조건은 사용자가 "이 조건은 빼고 찾기"로 빼고 진행할 수 있으며 이때는 엔진을 부르지 않습니다. 기본값을 표시한 조건을 확인하며 고칠 때 다른 조건을 유지합니다.
+      <span class="where"><code>confirmGoal()</code> → <code>answerQuestion()</code>·<code>dropUnresolved()</code> → <code>confirmPlan()</code></span></li>
     <li>"대신 해주세요"를 고릅니다. 패널이 닫히고 세션은 대상 화면이 관찰될 때까지 기다립니다.
       <span class="where"><code>chooseMode()</code> → <code>assist()</code> → <code>awaitTarget()</code></span></li>
     <li>앱 규칙에 확인 조건과 관찰을 주고 다음 단계를 결정합니다. 정상 실행 중에는 AI를 호출하지 않습니다.

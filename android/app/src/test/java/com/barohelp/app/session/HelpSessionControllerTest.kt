@@ -490,6 +490,25 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `미해결 출구는 AI 없이 미해결 항목만 뺀 사본으로 다음 질문에 간다`() = runTest {
+        val reply = TripInterpretation(COMPLETE.copy(passengers = null), listOf("3시 전에"))
+        val engine = ScriptedInterpreter { reply }
+        val session = controller(engine)
+        session.begin(); session.submitText("부산 3시 전에"); runCurrent(); session.confirmGoal(true)
+        assertEquals("unresolved", (session.state.value as HelpSessionState.Question).question.field)
+        session.dropUnresolved()
+        assertEquals("passengers", (session.state.value as HelpSessionState.Question).question.field)
+        session.dropUnresolved() // 미해결 질문 밖에서는 받지 않는다
+        assertEquals("passengers", (session.state.value as HelpSessionState.Question).question.field)
+        session.submitPassengers(1, 0)
+        val plan = (session.state.value as HelpSessionState.ConfirmPlan).plan
+        assertEquals(COMPLETE.arrivalStation, plan.conditions.arrivalStation)
+        assertEquals(COMPLETE.departureAfter, plan.conditions.departureAfter)
+        assertEquals(listOf("3시 전에"), reply.unresolved)
+        assertEquals(1, engine.requests.size)
+    }
+
+    @Test
     fun `미분류 전환 뒤 빈 관찰과 정상 화면으로 복원되면 양 모드 모두 클릭 없이 이어간다`() = runTest {
         for (mode in HelpMode.entries) {
             val screen = FakeScreen(observation("전환중"))

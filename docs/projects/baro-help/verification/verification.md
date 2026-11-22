@@ -639,3 +639,12 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - 기존 기본 비교 선택·beamFirst 순서·무힌트 의미를 이번 실제 실행에서 확인했다. 기존 Beam 옵션의 모든 조합/환경을 검증했다는 의미는 아니며 힌트 준비 6회나 이전 PR #23 정확도 집계에 이 호환 1회를 합산하지 않는다.
 - 고정 평가 20회와 제품 전체 통합은 여전히 미수행이다. 힌트 적용 보류 판단은 유지한다. 코드 변경 없이 결과만 기록하므로 Unit·빌드·Lint 재실행과 새 코드 review는 생략했다.
 - 시험 후 기존 앱·테스트 APK가 모두 복구됐고 백업 APK 해시와 일치했다. Whisper/VAD 모델 해시 보존과 기존 MainActivity 실행도 확인했다. 이번 추가 기록은 문서 2개이며 아직 커밋하지 않았다.
+
+## 미해결 질문 출구 (2026-11-22)
+
+계획: [pr25-time-range.md](../../../plan/pr25-time-range.md) 작업 조각 2. 기준선 main `300e829`.
+
+- Unit: `:app:testDebugUnitTest` 212개 통과(main `300e829` 기준), PR #25 머지 뒤 main `e036397` 위로 옮겨 225개 통과(새 사례 `미해결 출구는 AI 없이 미해결 항목만 뺀 사본으로 다음 질문에 간다`: 엔진 추가 호출 없음, 원래 해석의 `unresolved` 보존, 다음 질문 이동, 미해결 질문 밖에서는 무시).
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공(두 기준 모두). Lint 오류 0.
+- App(E2E): SM-X520(Android 16), PR #25 정리본과 합친 debug 빌드(실제 Gemma GPU·Whisper, `engineKind` `OCR_AI_TTS_REAL_STT_REAL`). "내일 서울에서 부산 3시 전에" → 미해결 질문("내일 · 3시 전")에서 출구를 누르자 진단 로그에 `request.unresolvedDropped`(count 2)가 남고, 같은 질문 없이 출발 시각 질문으로 넘어갔다. 엔진 추가 호출은 없었다. 원문 기록 스위치가 켜진 기기였으며 합성 문장만 넣었다.
+- 함께 본 엔진 동작(이번 변경 밖): 날짜를 코드가 계산해 첫 확인에 "11월 23일"이 나왔는데도 모델이 넣은 "내일"이 `unresolved`에 남아 미해결 질문이 생겼다.
