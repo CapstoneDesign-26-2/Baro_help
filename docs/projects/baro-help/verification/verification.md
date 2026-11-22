@@ -655,4 +655,5 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 - Unit: `:app:testDebugUnitTest` 229개 통과(`CheckTravelDateTest` 10개: 숫자 날짜 계산, 연말, 기간·다음 달·없는 날짜·다른 날짜 표현은 모델 값 유지, 코드가 확정한 날짜의 unresolved 제거, 섞인 항목·모델이 정한 날짜의 항목 유지).
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18(기준선과 같음).
-- 미실행: SM-X520 앱 흐름('22일 수원역에서 서울 가고싶어' 첫 확인의 날짜, '내일 서울에서 부산 3시 전에' 미해결 질문에 '3시 전'만 남는지; 이 빌드를 설치해 두었고 머지 뒤 팀장이 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
+- App(E2E, 머지 뒤): SM-X520, #28과 같은 debug 빌드(실제 Gemma GPU·Whisper). "22일 수원역에서 서울 가고싶어" → 모델은 여전히 날짜를 내지 않았지만(`{"conditions":{"departureStation":"수원","arrivalStation":"서울"}}`) 해석 결과 `travelDate` 2026-11-22, 첫 확인 "11월 22일, 수원에서 서울까지 열차를 찾고 싶으신 거죠?"(진단 로그, 팀장 확인).
+- 미실행: "내일 서울에서 부산 3시 전에"의 미해결 질문에 "3시 전"만 남는지(Unit으로만 확인), 기기 `TripJsonTest`, 기기 평가 세트 재측정(AI 담당 영역).
