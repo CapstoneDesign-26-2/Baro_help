@@ -60,3 +60,5 @@ adb -s <기기> shell am instrument -w -r -e sttFieldProbeSmoke true -e class 'c
 main `de1b8b5`와 미병합 선행 PR들을 별도 작업 폴더에 적용하여 Unit 307개·Whisper 포함 Debug/Release/Lint/androidTest APK 생성과 Debug 전용 경계를 다시 확인했다. 평가 소스는 원본 `4489b2c`와 같고 제품 소스는 최신 main을 유지한다. 새 APK의 기기 합성 JSON·발화는 수행하지 않았다. 상세는 [게시용 검증](../verification/verification.md#게시용-적용-자동-검증-2026-11-23)과 [11월 23일 보고](../../../reports/2026-11-23.md)를 따른다. 선행 PR의 main 반영·인식 품질 개선으로 해석하지 않는다.
 
 후속 main `b298d11` 반영에서도 STT 평가 코드는 원본대로 유지했다. Whisper 포함 Unit 308개·Debug/Release/Lint/androidTest APK·Debug 전용 경계를 다시 확인했으며, 기기 합성 JSON·발화는 미수행이다. 자세한 기준은 [main 반영 검증](../verification/verification.md#stt-게시용-브랜치-main-b298d11-반영-2026-11-23)을 따른다.
+
+고정 main `649014e`의 검증 문서 충돌을 양쪽 기록 보존으로 해결한 뒤 Unit 309개·Whisper 포함 전체 빌드/Lint·평가 코드의 Debug 포함/Release 제외를 확인했다. 제품·AI 날짜 수정은 main 원본 그대로이며 STT 평가 코드는 유지한다. 기기 합성 JSON·발화는 미수행이다. [고정 main 검증](../verification/verification.md#pr-29-main-649014e-충돌-정리-2026-11-23)을 따른다.

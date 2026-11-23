@@ -822,3 +822,22 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 - 기존 Unit 308개·Whisper 포함 Debug/Release/Lint/androidTest APK 및 평가 코드의 Debug 포함·Release 제외 결과를 유지한다. APK 3개 SHA-256과 실제 소스 불변을 대조한다. 새 Unit·빌드·기기 테스트를 실행한 것으로 기록하지 않는다.
 - main AI 보고와 STT 관찰을 보존하고 #34에 속한 계획·통합 관찰만 제외한다. 현황판의 중복 #20 행과 현재 PR 관리 설명을 정리한다.
 - #29 실제 갱신 후 #30/#33의 코드·정의 포함을 확인하고 대체 관계를 기록하는 순서다. 아직 다른 PR을 닫거나 원격을 변경하지 않았다. 계획은 [PR 통합](../../../plan/stt-pr-consolidation.md), 기록은 [일일 보고](../../../reports/2026-11-23.md#pr-29-통합-준비-2026-11-23)를 따른다.
+
+## 숫자 날짜 뒤 역 이름을 기간으로 오인하던 결함 수정 (2026-11-23)
+
+기준선 main `b298d11`. "대신 해주세요" 시험 중 '12월 10일 전주에서 울산 오후 1시 이후'에서 날짜가 빠져 달력 고르기로 넘어갔다. 진단 로그를 보면 모델은 `departureDate` 키를 썼고, #28의 코드 계산은 '10일 전주'의 '전'을 기간으로 오인해 건너뛰었다.
+
+- Unit: `CheckTravelDateTest`에 재현 사례 추가(수정 전 실패, 수정 후 11개 통과). `:app:testDebugUnitTest` 266개 통과.
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0.
+- App(E2E): SM-X520에서 같은 문장을 2회 입력했다. 모델 출력은 `departureDate`·`departureTime` 키 1회, 날짜 누락 1회였는데, 두 번 모두 `travelDate` 2026-12-10, 첫 확인 '12월 10일 오후 1시 이후'로 나왔다.
+- 같은 시험에서 확인한 것(#36 후속): "대신 해주세요"에서 코레일톡이 어른 1·어린이 1(합계 '2명')일 때 요청 어른 1·경로 1을 합계로 인정하지 않고, 인원 화면에서 구성을 고쳐 적용한 뒤 열차 조회까지 눌렀다. 실기기 조회 화면 표시는 어른+어린이·유아·경증·중증이 모두 '인원, 2명', 경로만이면 '인원, 경로 2명'이었다.
+- 새로 발견한 것(이번 범위 밖): 전주 출발로 조회하면 코레일톡이 역 '이용 안내' 팝업(주차장 운영 변경, '확인'·'다시 보지 않기')을 띄운다. 앱이 결과 목록을 찾지 못해 `NO_PROGRESS` → 결과 미확인 복구로 멈췄다.
+
+## PR #29 main 649014e 충돌 정리 (2026-11-23)
+
+게시 head 771f3c3에 고정 main 649014e를 커밋 없이 반영하고, verification 충돌 한 곳에서 양쪽 기록을 보존했다. 제품 main·AI 날짜 Unit은 649014e, STT 평가·speech·JNI·빌드 설정은 기존 #29와 같다. AI 담당의 main 수정을 별도 보정하지 않았다.
+
+- Whisper 포함 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. 35초·133태스크 중 28실행·105재사용. Unit 309개 실패·오류·생략 0이며 기존 308개에 AI 날짜 회귀 1개를 포함한다.
+- Lint 오류 0·경고 18·힌트 2. SttContentProbe·SttErrorClassifier·SttFieldEvaluation 정의는 Debug 각각 1개·Release 0개, 평가 decode JNI export는 Debug 1개·Release 0개. Whisper 양쪽 포함·APK 3개 해시 확인.
+- 기기 설치·합성 JSON·실제 발화는 미수행이다. 모델·STT 설정·평가 정답·원문 수집 정책을 바꾸지 않았다. 새 인식 품질 검증으로 일반화하지 않는다.
+- 현재 PR은 #29·#34를 유지하고 #30/#33은 통합 대체 기록 후 종료됐다. 상세는 [일일 보고](../../../reports/2026-11-23.md#pr-29-고정-main-649014e-충돌-정리-2026-11-23)를 따른다. 이 절은 고정 649014e의 검증이며 이후 main을 계속 추적한 결과가 아니다.

@@ -14,9 +14,10 @@
 
 ## 다음 할 일 (제안 순서, 팀 결정 아님)
 
-1. **복구 기능 남은 갤탭 확인:** 2026-11-20 보고의 APP-01(시스템 글자 2배에서 입력 안내 잘림). APP-02(코레일톡 큰글씨모드 첫 화면을 인식하지 못해 멈춤)는 2026-11-23 팀장 판단으로 우선순위를 낮췄다.
-2. **화면 추론 2단계 여부 결정:** 1단계가 미리 정한 기준에 못 미쳤다. 멈출지, 메뉴 찾아가기로 좁혀 시험할지 정한다([2026-11-22 보고](../reports/2026-11-22.md)의 판단·선택지).
-3. **봉인 문제 정답 확인:** 2026-11-21에 AI가 만든 봉인 문제 30개의 정답(팀장 PC 상세 문서)을 확인한다.
+1. **코레일톡 역 '이용 안내' 팝업 처리:** 전주 출발로 열차 조회를 누르면 역 공지 팝업('이용 안내', '확인'·'다시 보지 않기')이 떠 앱이 결과 목록을 찾지 못하고 결과 미확인 복구로 멈춘다(2026-11-23 갤탭, 자동 수행).
+2. **복구 기능 남은 갤탭 확인:** 2026-11-20 보고의 APP-01(시스템 글자 2배에서 입력 안내 잘림). APP-02(코레일톡 큰글씨모드 첫 화면을 인식하지 못해 멈춤)는 2026-11-23 팀장 판단으로 우선순위를 낮췄다.
+3. **화면 추론 2단계 여부 결정:** 1단계가 미리 정한 기준에 못 미쳤다. 멈출지, 메뉴 찾아가기로 좁혀 시험할지 정한다([2026-11-22 보고](../reports/2026-11-22.md)의 판단·선택지).
+4. **봉인 문제 정답 확인:** 2026-11-21에 AI가 만든 봉인 문제 30개의 정답(팀장 PC 상세 문서)을 확인한다.
 
 ## 미룬 일 (추후 작업)
 
@@ -38,8 +39,8 @@
 | [stt-fallback-evaluation.md](stt-fallback-evaluation.md) | STT 기본 Greedy와 온도 재시도 미적용 후보의 동일 녹음 비교 | 기존 [PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29)에 분류·정답 구간·첫 연결 통합 준비. 후보 양쪽 4/7·제품 적용 보류. CUE 결과는 원본 기록 |
 | [stt-reference-spans.md](stt-reference-spans.md) | 고정 8회 허용 정답·숫자 대안별 UTF-16 구간 정의 | 정답 8·구간 24의 고정 정의를 #29에 통합 준비. #33은 원격 대체 종료 전. Debug 연결 결과는 stt-field-evaluation 계획 참조 |
 | [stt-field-evaluation.md](stt-field-evaluation.md) | 고정 정답 구간을 기존 STT 평가기에 연결 | 구현·Unit 307개·빌드/Lint·합성 기기 검증·실제 발화 1회 연결 확인. 정확도 개선 검증은 후속 |
-| [stt-field-publication.md](stt-field-publication.md) | 최신 main의 STT 첫 구간 진단 연결 적용·빌드 | 로컬 2커밋 후 main b298d11 반영·Unit 308개·빌드/Lint·APK 경계 확인. 병합 커밋 승인·새 기기 검증 전(2026-11-23) |
-| [stt-pr-consolidation.md](stt-pr-consolidation.md) | 기존 PR #29로 STT 평가 작업 통합·#34 분리 | 로컬 #29 이력 병합·#34 분리·소스 불변 검증. 커밋 승인·원격 갱신/대체 종료 전(2026-11-23) |
+| [stt-field-publication.md](stt-field-publication.md) | 최신 main의 STT 첫 구간 진단 연결 적용·빌드 | 기존 #29로 통합 게시. 고정 main 649014e·Unit 309개·빌드/Lint·APK 경계 확인, 새 기기 검증 미수행(2026-11-23) |
+| [stt-pr-consolidation.md](stt-pr-consolidation.md) | 기존 PR #29로 STT 평가 작업 통합·#34 분리 | #29 갱신·#30/#33 대체 종료 완료, #34 별도 유지. 고정 main 649014e·Unit 309개·빌드/Lint 확인, 병합 커밋 승인 대기(2026-11-23) |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
 | [stt-error-classifier.md](stt-error-classifier.md) | STT 고정 정답 구간의 편집·모호함 분류 함수와 Unit | Debug 독립 구현·Unit 257개(신규 28)·빌드/Lint·APK 분리 확인 완료. 평가기·제품 미연결 |
 
