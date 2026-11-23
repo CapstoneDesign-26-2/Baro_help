@@ -46,6 +46,8 @@ class KorailFlowRules(
         var scheduleConfirmAsked = false
         /** 달력을 닫은 직후 바뀌지 않은 표시를 다시 읽은 횟수. 닫히는 중의 이전 표시를 결론으로 쓰지 않는다(F29). */
         var scheduleSettleReads = 0
+        /** 이번 실행에서 닫은 안내 창(라벨 묶음 지문)과 닫은 횟수. 새 조회로 진행을 비워도 이어 센다. */
+        val noticesDismissed = mutableMapOf<Int, Int>()
 
         fun copy(): Progress = Progress().also { n ->
             n.passengerCountsReady = passengerCountsReady; n.queried = queried; n.optionsReady = optionsReady
@@ -57,6 +59,7 @@ class KorailFlowRules(
             n.seatMapOpened = seatMapOpened; n.schedulePickAsked = schedulePickAsked
             n.scheduleLabelBefore = scheduleLabelBefore; n.scheduleConfirmAsked = scheduleConfirmAsked
             n.scheduleSettleReads = scheduleSettleReads
+            n.noticesDismissed.putAll(noticesDismissed)
         }
     }
 
@@ -142,6 +145,7 @@ class KorailFlowRules(
             }
             Screen.COMPANION_NOTICE -> return click(o, "확인", "동반석 이용 안내 확인", { n -> p.pendingSeat?.isMetBy(n) == true })
             Screen.TRAIN_NOTICE -> return click(o, "확인", "열차 이용 안내 확인", { n -> KorailSeats.count(n) != null || n.hasText("바로 예매") })
+            Screen.NOTICE -> return notice(o)
             else -> Unit
         }
         diagnostic("nodes=${o.nodes.size} labels=${labels(o).count { it.isNotBlank() }} form=${labels(o).any { it.startsWith("좌석,") }} calendar=${o.hasText("가는날 선택")} results=${results(o)}")
@@ -178,6 +182,8 @@ class KorailFlowRules(
         results(o) -> Screen.RESULTS
         labels(o).any { Regex("(?:창측|내측)\\s*(?:순방향|역방향)\\s*\\d+").containsMatchIn(it) } -> Screen.SEATS
         o.hasText("좌석 유형 선택") || o.hasText("좌석 선택") -> Screen.SEAT_TYPE
+        // 알려진 화면이 모두 아닐 때만 본다. 동반석·서대구 정차 안내는 위에서 따로 처리한다.
+        noticeButton(o) != null -> Screen.NOTICE
         else -> Screen.UNKNOWN
     }
 
@@ -186,7 +192,7 @@ class KorailFlowRules(
         COMPANION_NOTICE("notice_companion"), TRAIN_NOTICE("notice_train"), CALENDAR("calendar"),
         DEPARTURE("station_departure"), ARRIVAL("station_arrival"), PASSENGERS("passengers"),
         OPTIONS("options"), FORM("form"), SEATS("seats"), SELECTED_TRAIN("selected_train"),
-        RESULTS("results"), SEAT_TYPE("seat_type"), UNKNOWN("unknown"),
+        RESULTS("results"), SEAT_TYPE("seat_type"), NOTICE("notice_popup"), UNKNOWN("unknown"),
     }
 
     private fun form(c: TripConditions, o: ScreenObservation): RuleDecision {
@@ -212,7 +218,7 @@ class KorailFlowRules(
         if (!seat.label().contains("일반 좌석")) return step(seat, "일반 좌석 설정", { it.hasText("일반 좌석") && !labels(it).any { s -> s.startsWith("출발역 ") } })
         val search = node(o) { it.label() == "열차 조회" } ?: return missing("열차 조회 버튼을 확인할 수 없어요.", "TARGET_MISSING")
         // 예매 전 새 조회는 이전 열차·좌석 탐색 맥락을 재사용하지 않는다.
-        p = Progress().also { it.queried = true }
+        p = Progress().also { it.queried = true; it.noticesDismissed.putAll(p.noticesDismissed) }
         return step(search, "확인한 조건으로 열차 조회", ::results)
     }
 
@@ -423,7 +429,7 @@ class KorailFlowRules(
             p.carScrollForward = false
             p.seatMapOpened = false
             return RuleDecision.Next(HelpStep(candidate.target, "${candidate.number} 열차 선택", "실제 구간·시각·객실 조건을 확인한 출발편이에요.",
-                ExpectedChange("좌석 선택") { n -> n.hasText("좌석 선택") || trainNotice(n) }))
+                ExpectedChange("좌석 선택", orNotice { n -> n.hasText("좌석 선택") || trainNotice(n) })))
         }
         if (++p.pages > 20) return RuleDecision.Reconfirm(noTrainQuestion())
         p.partialLastNumber = page.partialLastNumber
@@ -472,7 +478,9 @@ class KorailFlowRules(
             if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selectedTrain.departureMillis) != true) return RuleDecision.Reconfirm(noTrainQuestion())
             val booking = node(o) { it.label() == "예매" && it.enabled } ?: return missing("좌석 선택 후 예매 버튼이 활성화되지 않았어요.", "BOOKING_DISABLED")
             p.bookingPrepared = true
-            return step(booking, "확인한 좌석으로 예매", { n -> reservationComplete(n) || (n.hasText("로그인") && n.hasText("비밀번호")) })
+            // 예매 뒤 안내 창은 닫지 않는다(BOOKING_RESULT_UNKNOWN). 기대 변화에도 안내 창을 넣지 않아 결과 미확인 대기를 유지한다.
+            return step(booking, "확인한 좌석으로 예매", { n -> reservationComplete(n) || (n.hasText("로그인") && n.hasText("비밀번호")) },
+                acceptNotice = false)
         }
         if (car.normal) {
             val candidate = visible.firstOrNull { it.node.clickable && it.node.enabled && !it.node.checked && it.satisfies(c) }
@@ -586,8 +594,45 @@ class KorailFlowRules(
         val n = node(o) { it.label() == label } ?: return missing("‘$label’ 항목을 확인할 수 없어요.", "TARGET_MISSING")
         return step(n, title, expected)
     }
-    private fun step(n: ObservedNode, title: String, expected: (ScreenObservation) -> Boolean, action: ScreenAction = ScreenAction.Click): RuleDecision =
-        RuleDecision.Next(HelpStep(TargetRef(n.label(), n.bounds, n.resourceId), title, "", ExpectedChange(title, expected), action = action))
+    /** [acceptNotice]면 기대 화면 대신 안내 창이 떠도 진척으로 본다. 세션이 다시 판단해 안내 창을 닫는다. */
+    private fun step(
+        n: ObservedNode, title: String, expected: (ScreenObservation) -> Boolean, action: ScreenAction = ScreenAction.Click,
+        acceptNotice: Boolean = true,
+    ): RuleDecision = RuleDecision.Next(HelpStep(TargetRef(n.label(), n.bounds, n.resourceId), title, "",
+        ExpectedChange(title, if (acceptNotice) orNotice(expected) else expected), action = action))
+    private fun orNotice(expected: (ScreenObservation) -> Boolean): (ScreenObservation) -> Boolean =
+        { n -> expected(n) || classify(n) == Screen.NOTICE }
+
+    /**
+     * 코레일톡 안내 창(역 공지·이벤트 등)을 닫는다. 내용은 역·시기마다 달라 문구가 아니라 버튼 구성([noticeButton])으로
+     * 알아본다(2026-11-23 팀장 결정: 안내 창은 앱이 닫는다). 같은 창은 한 실행에서 [NOTICE_REPEAT_LIMIT]번까지만 닫는다.
+     * 그 뒤에도 뜨면 닫지 않고 사용자에게 넘긴다. '조회 결과 없음' 같은 오류 안내로 끝없이 다시 조회하지 않기 위해서다.
+     */
+    private fun notice(o: ScreenObservation): RuleDecision {
+        val button = noticeButton(o) ?: return RuleDecision.Unrecognized("안내 창의 닫기 버튼을 확인할 수 없어요.", "TARGET_MISSING")
+        val signature = noticeSignature(o)
+        val dismissed = p.noticesDismissed[signature] ?: 0
+        // 본문(역 공지 등)은 남기지 않고 버튼과 횟수만 남긴다.
+        diagnostic("notice button=${button.label()} dismissed=$dismissed")
+        if (dismissed >= NOTICE_REPEAT_LIMIT) return RuleDecision.Recover(RecoveryReason.SCREEN_UNKNOWN, "NOTICE_REPEATED")
+        p.noticesDismissed[signature] = dismissed + 1
+        return step(button, "코레일톡 안내 ${button.label()}", { n -> noticeSignature(n) != signature }, acceptNotice = false)
+    }
+
+    /**
+     * 안내 창의 닫는 버튼. 눌리는 이름 있는 항목이 모두 확인·닫기·'보지 않기'류이고, 확인이 있거나 닫기와 '보지 않기'류가
+     * 함께 있어야 한다. 고르는 창(취소·예·아니오 등)과 닫기만 보이는 화면(반쯤 열린 시트)은 안내 창으로 보지 않는다.
+     * 이름 없는 눌림 항목(버튼을 감싼 틀·배너)은 누르지 않으므로 판단에서 뺀다. '보지 않기'류는 사용자의 코레일톡 설정이라 누르지 않는다.
+     */
+    private fun noticeButton(o: ScreenObservation): ObservedNode? {
+        if (o.packageName != PACKAGE || o.nodes.any { it.editable }) return null
+        val names = o.nodes.filter { it.enabled && it.clickable }.map { it.label() }.filter { it.isNotBlank() }.toSet()
+        val notAgain = names.any { NOT_AGAIN.containsMatchIn(it) }
+        if (names.any { it != "확인" && it != "닫기" && !NOT_AGAIN.containsMatchIn(it) }) return null
+        if ("확인" !in names && !("닫기" in names && notAgain)) return null
+        return node(o) { it.label() == "확인" } ?: node(o) { it.label() == "닫기" }
+    }
+    private fun noticeSignature(o: ScreenObservation) = labels(o).joinToString("\u0000").hashCode()
 
     private fun scroll(o: ScreenObservation, title: String, forward: Boolean, horizontal: Boolean = false): RuleDecision {
         val n = o.nodes.filter { it.scrollable && it.enabled &&
@@ -620,5 +665,10 @@ class KorailFlowRules(
         o.hasText("결제") && o.hasText("장바구니 담기")
     private fun trainNotice(o: ScreenObservation) = labels(o).any { it.contains("서대구정차") || it.contains("서대구 정차") }
 
-    companion object { const val PACKAGE = "com.korail.talk" }
+    companion object {
+        const val PACKAGE = "com.korail.talk"
+        /** 같은 안내 창을 한 실행에서 닫는 최대 횟수. 정한 값이며 실기기에서 정상 재등장 횟수는 확인하지 않았다. */
+        private const val NOTICE_REPEAT_LIMIT = 2
+        private val NOT_AGAIN = Regex("(?:보지|열지)\\s*않기|그만\\s*보기")
+    }
 }
