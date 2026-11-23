@@ -1,6 +1,6 @@
 # STT 평가기의 정답 구간 오류 진단
 
-> PR 관리 정리(2026-11-23): 분류기·[분류 계약](stt-error-classification.md), [고정 정답 구간](stt-fixed-reference-spans.md), 첫 연결을 기존 #29에 통합 준비한다. #30/#33은 아직 원격에서 종료하지 않았다. 아래 착수 당시의 선행 의존성과 검증 이력은 보존하며 현재 통합 범위는 [계획](../../../plan/stt-pr-consolidation.md)을 따른다.
+> PR 관리 정리(2026-11-23): 분류기·[분류 계약](stt-error-classification.md), [고정 정답 구간](stt-fixed-reference-spans.md), 첫 연결은 기존 #29에 통합했다. #30/#33은 대체 종료됐다. 통합 범위는 [계획](../../../plan/stt-pr-consolidation.md)을 따른다.
 
 ## 범위와 선행 구현
 
@@ -10,7 +10,28 @@
 
 ## 명시 실행
 
-[기존 평가 spec](stt-content-evaluation.md)에 `"referenceSet":"fixed-eight-v1"`을 추가한다. 생략하면 기존 임의 caseId·accepted·결과 형식을 유지하며 fieldErrors와 referenceSet을 출력하지 않는다. 알 수 없는 세트·회차, 입력 종류 불일치, 정답의 변경·누락·재정렬은 녹음 전에 고정 메시지로 거부한다.
+[기존 평가 spec](stt-content-evaluation.md)에 `referenceSet='fixed-eight-v1'`과 아래 회차의 조건을 지정한다. 알 수 없는 세트·회차와 입력 종류·정답 목록·비교 방식·녹음 길이·실행 순서가 다른 설정은 녹음 전에 거부한다. `referenceSet`을 생략하면 기존 임의 평가를 실행하며 `fieldErrors`와 `referenceSet`을 출력하지 않는다.
+
+`nf-am-1` 실행 예시다. 다른 회차는 [정답과 회차별 실행 순서](stt-fixed-reference-spans.md#회차와-정답-대안)를 맞춘다. 발화는 15000ms, 무발화는 5000ms로 지정하고, 후보를 먼저 실행하는 회차는 `candidateFirst=$true`로 설정한다.
+
+```powershell
+$spec = @{
+    referenceSet = 'fixed-eight-v1'
+    caseId = 'nf-am-1'
+    buildRef = (git rev-parse --short HEAD)
+    inputKind = 'speech'
+    comparison = 'greedy-no-fallback-v1'
+    recordMs = 15000
+    candidateFirst = $false
+    accepted = @(
+        '내일 오전 아홉 시 반 이후 서울에서 부산 가는 기차표 찾아줘',
+        '내일 오전 9시 반 이후 서울에서 부산 가는 기차표 찾아줘'
+    )
+}
+if (git status --porcelain) { $spec.buildRef += '+dirty' }
+$encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($spec | ConvertTo-Json -Compress)))
+adb -s <기기> shell am instrument -w -r -e sttContentProbe true -e probeSpecBase64 $encoded -e class 'com.barohelp.app.speech.SttContentProbeDeviceTest#compareSameRecording' com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 | caseId | inputKind | 허용 정답 |
 |---|---|---|
@@ -43,7 +64,7 @@
 
 ## 검증 명령·실제 범위
 
-Unit은 :app:testDebugUnitTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK를 사용한다. 실제 녹음은 기존 #compareSameRecording 명시 실행을 사용하며 준비 버튼·15초 입력·비교 순서를 유지한다.
+Unit은 :app:testDebugUnitTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK를 사용한다. 실제 녹음은 #compareSameRecording의 명시 실행을 사용한다. 준비·카운트다운 중의 취소와 창 이탈은 `CANCELLED`이며 녹음·결과 없이 끝난다.
 
 마이크·모델 없이 JSON 연결만 확인하는 명령은 다음과 같다.
 

@@ -134,6 +134,36 @@ class SttFieldEvaluationTest {
         assertNull(SttFieldEvaluation.referencesFor(null, "legacy-case", "speech", listOf("기존 합성 요청")))
     }
 
+    @Test fun acceptsAllEightDeclaredRecordingProtocols() {
+        val expected = listOf(
+            Triple("nf-am-1", 15000, false), Triple("nf-am-2", 15000, true),
+            Triple("nf-pm-1", 15000, false), Triple("nf-pm-2", 15000, true),
+            Triple("nf-station-1", 15000, false), Triple("nf-yes-1", 15000, true),
+            Triple("nf-count-1", 15000, false), Triple("nf-silence-1", 5000, true)
+        )
+        assertEquals(cases.keys, expected.map { it.first }.toSet())
+        for ((caseId, recordMs, candidateFirst) in expected) {
+            SttFieldEvaluation.validateProtocol(caseId, SttContentProbe.NO_FALLBACK_ID, recordMs, candidateFirst)
+        }
+    }
+
+    @Test fun rejectsWrongComparisonDurationAndOrderForFixedCases() {
+        val candidate = SttContentProbe.NO_FALLBACK_ID
+        for ((comparison, recordMs, first) in listOf(
+            Triple("beam5", 15000, false),
+            Triple(SttContentProbe.RAIL_PROMPT_ID, 15000, false),
+            Triple(candidate, 6500, false),
+            Triple(candidate, 15000, true)
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                SttFieldEvaluation.validateProtocol("nf-am-1", comparison, recordMs, first)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SttFieldEvaluation.validateProtocol("nf-silence-1", candidate, 15000, true)
+        }
+    }
+
     @Test fun rejectsChangedPresetBeforeRecordingAndDoesNotEchoTheInput() {
         fun rejects(set: String?, id: String, kind: String, accepted: List<String>) {
             try {

@@ -52,8 +52,13 @@ class SttContentProbeDeviceTest {
         val fieldReferences = SttFieldEvaluation.referencesFor(referenceSet, caseId, inputKind, accepted)
         val silence = inputKind == "silence"
         val comparison = spec.optString("comparison", "beam5")
-        val order = SttContentProbe.comparisonModes(comparison,
-            spec.optBoolean("candidateFirst", spec.optBoolean("beamFirst", false)))
+        val candidateFirst = spec.optBoolean("candidateFirst", spec.optBoolean("beamFirst", false))
+        val recordMs = spec.optInt("recordMs", 6500)
+        require(recordMs in 1000..15000)
+        if (fieldReferences != null) {
+            SttFieldEvaluation.validateProtocol(caseId, comparison, recordMs, candidateFirst)
+        }
+        val order = SttContentProbe.comparisonModes(comparison, candidateFirst)
         val prompt = SttContentProbe.promptFor(comparison)
         val promptHash = prompt?.let {
             MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
@@ -67,8 +72,6 @@ class SttContentProbeDeviceTest {
                 require(it.isNotEmpty() && it.none { value -> value.isBlank() })
             }
         }
-        val recordMs = spec.optInt("recordMs", 6500)
-        require(recordMs in 1000..15000)
         assertEquals("마이크 권한을 직접 허용해야 합니다", PackageManager.PERMISSION_GRANTED,
             target.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         val session = (target.applicationContext as BaroHelpApplication).container.session
@@ -89,6 +92,16 @@ class SttContentProbeDeviceTest {
         val activity = instrumentation.startActivitySync(
             Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val ready = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        var recordingStarted = false // 메인 스레드의 창 조작과 녹음 시작에만 사용한다.
+        fun cancelBeforeRecording() {
+            if (recordingStarted) return
+            cancelled.countDown()
+            ready.countDown()
+        }
+        fun sendPhase(phase: String) {
+            instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", phase) })
+        }
         val instruction = if (silence) "녹음 중에는 말하지 말고 주변 말소리·음악도 멈춰 주세요."
             else accepted.first()
         lateinit var cue: AlertDialog
@@ -96,7 +109,10 @@ class SttContentProbeDeviceTest {
             cue = AlertDialog.Builder(activity).setTitle("STT 비교 평가")
                 .setMessage("아직 녹음하지 않습니다. 아래 내용을 확인하고 준비되면 버튼을 눌러 주세요.\n\n$instruction")
                 .setPositiveButton("준비됐어요", null)
-                .setCancelable(false).create()
+                .setNegativeButton("취소") { _, _ -> cancelBeforeRecording() }
+                .setOnCancelListener { cancelBeforeRecording() }
+                .create()
+            cue.setCanceledOnTouchOutside(false)
             cue.show()
             cue.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 it.isEnabled = false
@@ -104,32 +120,58 @@ class SttContentProbeDeviceTest {
                 ready.countDown()
             }
             cue.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            cue.window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener { hasFocus ->
+                if (!hasFocus) cancelBeforeRecording()
+            }
         }
         try {
             val waitBegan = SystemClock.elapsedRealtime()
-            instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "WAITING_FOR_USER") })
+            sendPhase("WAITING_FOR_USER")
             assertTrue("준비 버튼 대기시간 초과 — 녹음을 시작하지 않았습니다",
                 ready.await(120, TimeUnit.SECONDS))
+            if (cancelled.count == 0L) {
+                sendPhase("CANCELLED")
+                return
+            }
             val startWaitMs = SystemClock.elapsedRealtime() - waitBegan
-            instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "COUNTDOWN") })
+            sendPhase("COUNTDOWN")
             for (seconds in 3 downTo 1) {
                 instrumentation.runOnMainSync {
                     cue.setMessage("$seconds 초 후 녹음을 시작합니다. 아직 말하지 마세요.\n\n$instruction")
                 }
-                Thread.sleep(1000)
+                if (cancelled.await(1, TimeUnit.SECONDS)) {
+                    sendPhase("CANCELLED")
+                    return
+                }
             }
-            val samples = record(recordMs) {
+            val samples = record(recordMs) { recorder ->
+                var started = false
                 instrumentation.runOnMainSync {
+                    if (cancelled.count == 0L || !cue.isShowing ||
+                        cue.window?.decorView?.hasWindowFocus() != true ||
+                        activity.isFinishing || activity.isDestroyed ||
+                        session.state.value !is HelpSessionState.Idle) return@runOnMainSync
+                    recorder.startRecording()
+                    check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                    recordingStarted = true
+                    cue.setCancelable(false)
+                    cue.getButton(DialogInterface.BUTTON_NEGATIVE).visibility = View.GONE
                     cue.setMessage(if (silence) "지금은 말하지 마세요\n\n녹음이 끝날 때까지 조용히 기다려 주세요."
                         else "지금 말하세요\n\n$instruction\n\n한 번 말하고 기다려 주세요.")
+                    started = true
                 }
-                instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "RECORDING") })
+                if (started) sendPhase("RECORDING")
+                started
+            }
+            if (samples == null) {
+                sendPhase("CANCELLED")
+                return
             }
             instrumentation.runOnMainSync { cue.setMessage("녹음이 끝났습니다. 두 방식으로 비교 중입니다.") }
             val original = samples.copyOf()
             val results = JSONObject()
             for (mode in order) {
-                instrumentation.sendStatus(0, Bundle().apply { putString("probePhase", "DECODING_$mode") })
+                sendPhase("DECODING_$mode")
                 val began = SystemClock.elapsedRealtime()
                 val bytes = SttContentProbe.decode(model.absolutePath, samples,
                     mode == "beam5", SttContentProbe.promptFor(mode),
@@ -236,7 +278,7 @@ class SttContentProbeDeviceTest {
     }
 
     @SuppressLint("MissingPermission")
-    private fun record(durationMs: Int, ready: () -> Unit): FloatArray {
+    private fun record(durationMs: Int, startRecording: (AudioRecord) -> Boolean): FloatArray? {
         val rate = 16000
         val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0)
@@ -247,10 +289,8 @@ class SttContentProbeDeviceTest {
         var size = 0
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED)
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            if (!startRecording(recorder)) return null
             val deadline = SystemClock.elapsedRealtime() + durationMs + 3000
-            ready()
             while (size < samples.size && SystemClock.elapsedRealtime() < deadline) {
                 val read = recorder.read(chunk, 0, minOf(chunk.size, samples.size - size), AudioRecord.READ_NON_BLOCKING)
                 check(read >= 0)

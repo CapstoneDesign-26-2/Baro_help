@@ -36,6 +36,7 @@ internal object SttFieldEvaluation {
         "nf-station-1" to station, "nf-yes-1" to listOf(Reference("네")),
         "nf-count-1" to passengers, "nf-silence-1" to emptyList()
     )
+    private val candidateFirstCases = setOf("nf-am-2", "nf-pm-2", "nf-yes-1", "nf-silence-1")
 
     /** null은 기존 임의 spec 경로다. 명시한 고정 세트의 불일치는 녹음 전에 거부한다. */
     fun referencesFor(set: String?, caseId: String, inputKind: String,
@@ -48,6 +49,14 @@ internal object SttFieldEvaluation {
             "고정 평가의 입력 종류 또는 정답 목록 불일치"
         }
         return references
+    }
+
+    /** [referencesFor]에서 고정 회차임을 검증한 뒤 실제 사용할 설정을 대조한다. */
+    fun validateProtocol(caseId: String, comparison: String, recordMs: Int, candidateFirst: Boolean) {
+        val references = requireNotNull(cases[caseId]) { "고정 평가에 없는 회차" }
+        require(comparison == SttContentProbe.NO_FALLBACK_ID) { "고정 평가의 비교 방식 불일치" }
+        require(recordMs == if (references.isEmpty()) 5000 else 15000) { "고정 평가의 녹음 길이 불일치" }
+        require(candidateFirst == (caseId in candidateFirstCases)) { "고정 평가의 비교 순서 불일치" }
     }
 
     /** JSON에 넣을 고정 키·상태·수치만 반환한다. 입력과 정답은 반환하지 않는다. */
