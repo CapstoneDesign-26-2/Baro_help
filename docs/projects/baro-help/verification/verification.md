@@ -795,3 +795,21 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 - SttContentProbe·SttErrorClassifier·SttFieldEvaluation 정의는 Debug 각각 1개·Release 0개, 평가 JNI decode export는 Debug 1개·Release 0개. 양쪽 Whisper 포함과 APK 3개 해시를 확인했다.
 - 이번 APK의 기기 설치·합성 JSON·실제 발화는 실행하지 않았다. 기존 기기 결과를 이번 빌드의 기능 성공으로 대체하지 않는다. 모델·녹음·제품 설정 변경과 오인식 개선은 없다.
 - 상세 범위·미검증·게시 기준은 [게시용 계획](../../../plan/stt-field-publication.md), [일일 보고](../../../reports/2026-11-23.md)를 따른다. 빌드·XML·APK 원본은 Git 제외 artifacts/stt-field-publication에만 둔다.
+
+## 여러 유형 승객 무한 반복 수정 (2026-11-23)
+
+기준선 main `de1b8b5`. 팀장이 갤탭에서 발견한 결함이다. 어른 1·경로 1 요청에서 인원 화면 ↔ 조회 화면 안내가 끝없이 반복됐다(진단 로그 10:28~10:29: `passengers.evaluate`와 `form.evaluate`가 번갈아 반복). 화면 덤프로 확인한 원인은 이렇다. 여러 유형을 적용하면 조회 화면 인원 칸이 '인원, 2명, 버튼'처럼 합계만 보이는데, 규칙(`readCounts`)이 유형별 숫자를 찾지 못해 0명으로 읽었다. 그 결과 인원이 다르다고 보고 인원 화면을 다시 열었다.
+
+- Unit: `KorailFlowRulesTest`에 재현 사례를 추가했다. 수정 전 실패, 수정 후 통과. `:app:testDebugUnitTest` 265개 통과.
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18.
+- App(E2E): SM-X520(실제 Gemma GPU debug 빌드, debug 명령으로 '12월 10일 전주에서 울산 오후 1시 이후' 입력, 승객 어른 1·경로 1, 안내 모드)에서 확인했다. 조회 화면 '인원, 2명'에서 인원 화면 안내 → 어른 1·경로 1 확인 → '선택 완료' 안내 → 조회 화면으로 돌아와 인원 화면을 다시 열지 않고 '확인한 조건으로 열차 조회'로 진행했다. 조회·예약은 누르지 않았다.
+- 한계: 합계만 보이는 칸은 유형을 알 수 없다. 그래서 인원 화면을 확인하기 전의 합계는 인정하지 않는다(처음 한 번은 인원 화면을 연다).
+
+## STT 게시용 브랜치 main b298d11 반영 (2026-11-23)
+
+기준은 첫 연결 cf278a8과 main b298d11의 미커밋 병합 작업 파일이다. main의 승객 화면 반복 수정(#36)·AI 보고 수치를 반영하고 검증 문서 한 곳의 충돌에서 양쪽 기록을 보존했다. 평가 코드는 원본 4489b2c, 제품 main·승객 Unit은 b298d11과 같음을 Git blob으로 확인했다.
+
+- Whisper 포함 Unit·Debug/Release/Lint/androidTest APK 빌드 성공, 41초·133태스크 중 29실행·104재사용. Unit 308개 실패·오류·생략 0. main의 새 승객 회귀 1개를 포함한다.
+- Lint 오류 0·경고 18·힌트 2. SttContentProbe·SttErrorClassifier·SttFieldEvaluation 클래스는 Debug 각각 1개·Release 0개, 평가 decode JNI export는 Debug 1개·Release 0개. Whisper 양쪽 포함·APK 3개 해시 확인.
+- 기기 설치·발화·모델 교체는 하지 않았다. 합성 JSON·실제 발화는 새 APK에서 미검증이다. 첫 연결의 과거 기기 결과와 구분한다.
+- 상세는 [11월 23일 보고](../../../reports/2026-11-23.md#최신-main-b298d11-반영-후-자동-검증-2026-11-23)를 따른다. 병합 커밋·push·PR 게시는 별도 승인·요청을 따른다.
