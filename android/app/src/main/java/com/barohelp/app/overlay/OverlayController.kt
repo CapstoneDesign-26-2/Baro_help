@@ -123,6 +123,8 @@ class OverlayController(
     }
 
     fun onConfigurationChanged() {
+        // 펼친 카드 창 폭은 화면 폭에서 계산하므로 회전하면 다시 맞춘다.
+        cardFrame?.let { windowManager.updateViewLayout(it, cardParams()) }
         val params = helpParams ?: return
         val view = helpButton ?: return
         snapToEdge(view, params, animate = false)
@@ -427,26 +429,27 @@ class OverlayController(
                 cardFrame?.let { windowManager.updateViewLayout(it, cardParams()) }
             }
             val params = cardParams()
-            val createdFrame = FrameLayout(context).apply {
-                // 그림자가 창 경계에서 네모나게 잘리지 않도록 여백을 둔다.
-                setPadding(dp(12), dp(CARD_SHADOW_DP), dp(12), dp(CARD_SHADOW_DP))
-                clipToPadding = false
-                addView(created.root)
-            }
+            // 창에 투명 여백을 두지 않는다. 오버레이 창은 투명한 부분의 터치도 받아 버려, 그림자용 여백(위아래 20dp)이
+            // 카드 가까이의 대상 앱 버튼(접힌 알약 위의 코레일톡 '전체메뉴' 등)을 막았다(2026-11-23 갤탭 입력 로그).
+            val createdFrame = FrameLayout(context).apply { addView(created.root) }
             windowManager.addView(createdFrame, params)
             card = created
             cardFrame = createdFrame
         }
     }
 
-    /** 펼친 카드는 전체 폭, 접은 카드는 내용 폭의 알약으로 오른쪽 끝에 둔다. 투명한 창 영역이 코레일톡 터치를 막지 않게 창 크기 자체를 줄인다. */
+    /**
+     * 창 크기를 보이는 카드와 같게 둔다(투명 여백 없음). 펼친 카드는 좌우 [CARD_SIDE_DP]를 띄운 화면 폭,
+     * 접은 카드는 내용 폭의 알약으로 오른쪽 끝에 둔다. 여백은 창 밖이라 그 자리의 대상 앱 터치를 막지 않는다.
+     */
     private fun cardParams(): WindowManager.LayoutParams = overlayParams(
-        if (cardCollapsed) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+        if (cardCollapsed) WindowManager.LayoutParams.WRAP_CONTENT else screenSize().x - dp(CARD_SIDE_DP * 2),
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
     ).apply {
-        gravity = (if (cardAtTop) Gravity.TOP else Gravity.BOTTOM) or (if (cardCollapsed) Gravity.END else 0)
-        y = if (cardAtTop) dp(48 - CARD_SHADOW_DP) else dp(24 - CARD_SHADOW_DP)
+        gravity = (if (cardAtTop) Gravity.TOP else Gravity.BOTTOM) or (if (cardCollapsed) Gravity.END else Gravity.CENTER_HORIZONTAL)
+        x = if (cardCollapsed) dp(CARD_SIDE_DP) else 0
+        y = if (cardAtTop) dp(48) else dp(24)
     }
 
     private fun removeCard() {
@@ -495,6 +498,7 @@ class OverlayController(
     private companion object {
         const val HINT_MILLIS = 4_200L
         const val TOAST_MILLIS = 2_800L
-        const val CARD_SHADOW_DP = 20
+        /** 카드와 화면 좌우 끝 사이 간격. 창 밖이라 터치를 막지 않는다. */
+        const val CARD_SIDE_DP = 12
     }
 }
