@@ -8,9 +8,10 @@
 // 명시 실행 평가 전용. 제품 transcribe·모델 설정과 앱 세션을 변경하지 않는다.
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_barohelp_app_speech_SttContentProbe_decode(
-        JNIEnv * env, jobject, jstring path, jfloatArray input, jboolean beam, jstring prompt) {
+        JNIEnv * env, jobject, jstring path, jfloatArray input, jboolean beam, jstring prompt,
+        jboolean no_fallback) {
     try {
-        if (beam && prompt) return nullptr; // 한 번에 하나의 비교 변수만 허용한다.
+        if ((beam && prompt) || (no_fallback && (beam || prompt))) return nullptr;
         const int count = env->GetArrayLength(input);
         if (count <= 0 || count > WHISPER_SAMPLE_RATE * 15) return nullptr;
         std::vector<float> samples(count);
@@ -41,6 +42,8 @@ Java_com_barohelp_app_speech_SttContentProbe_decode(
         params.print_realtime = false;
         params.print_timestamps = false;
         params.print_special = false;
+        // 후보는 온도 재시도만 끈다. 기준선의 기본 temperature_inc(0.2)는 유지한다.
+        if (no_fallback) params.temperature_inc = 0.0f;
         if (beam) {
             params.strategy = WHISPER_SAMPLING_BEAM_SEARCH;
             params.beam_search.beam_size = 5;

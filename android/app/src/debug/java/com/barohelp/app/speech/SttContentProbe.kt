@@ -2,18 +2,20 @@ package com.barohelp.app.speech
 
 /** androidTest에서만 호출하는 개발용 JNI. 원문은 메모리에서만 비교한다. */
 internal object SttContentProbe {
+    const val NO_FALLBACK_ID = "greedy-no-fallback-v1"
     const val RAIL_PROMPT_ID = "rail-vocab-v1"
     const val RAIL_PROMPT = "열차, 기차표, 출발역, 도착역, 서울, 부산, 용산, 광주송정, 서대전, 동대구, 대전, 수원, 오전, 오후, 이전, 이후, 내일, 모레"
 
-    external fun decode(path: String, samples: FloatArray, beam: Boolean, prompt: String? = null): ByteArray?
+    external fun decode(path: String, samples: FloatArray, beam: Boolean, prompt: String? = null,
+        noFallback: Boolean = false): ByteArray?
 
     fun comparisonModes(comparison: String, candidateFirst: Boolean): List<String> {
-        require(comparison == "beam5" || comparison == RAIL_PROMPT_ID)
+        require(comparison == "beam5" || comparison == RAIL_PROMPT_ID || comparison == NO_FALLBACK_ID)
         return if (candidateFirst) listOf(comparison, "greedy") else listOf("greedy", comparison)
     }
 
     fun promptFor(mode: String): String? = when (mode) {
-        "greedy", "beam5" -> null
+        "greedy", "beam5", NO_FALLBACK_ID -> null
         RAIL_PROMPT_ID -> RAIL_PROMPT
         else -> throw IllegalArgumentException("알 수 없는 평가 모드")
     }
