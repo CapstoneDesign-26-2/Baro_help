@@ -60,6 +60,7 @@
 - 2026-11-15 사용자 피드백으로 중복 날짜 확인을 제거했다. 첫 확인과 최종 조건 확인에 날짜를 표시하며, 최종 확인 뒤 바로 모드를 선택한다. `HelpPanel`은 코레일톡을 실행하고 `chooseMode(requestedPackage)`는 그 패키지를 기다려 시작한다. 일반 요청에서 개발용 모형을 자동 실행하지 않는다. 실행 시 날짜 유효성 재검사는 유지한다.
 
 - `KorailFlowRules.offPathDecision`: 예매 전 열차/좌석/인원/정렬의 알려진 불일치를 `RuleDecision.Recover(OFF_PATH)`로 모은다. 사용자가 뒤로 가기로 조회 화면에 돌아와 다시 확인한다. 미지의 화면은 추측해 자동 조작하지 않는다. 예매 실행 후 완료/로그인/기존 확인 안내 이외 화면은 `BOOKING_RESULT_UNKNOWN`으로 멈춘다. 새 조회는 `Progress`를 새로 만들어 이전 열차·좌석 탐색 맥락을 버린다.
+- `KorailFlowRules.seats`는 체크된 좌석과 선택 수 문구를 대조한다. 두 수만 다르면 `SEAT_COUNT_SETTLING`으로 다시 읽고 이번 관찰의 좌석은 보관하지 않는다. 선택 좌석의 위치·방향 불일치는 `SEAT_MISMATCH`로 복구한다.
 - `HelpSessionController.assist`(2026-11-19): `ScheduleChosen`을 받으면 `withChosenSchedule`로 실행 조건·`confirmedConditions`·해석 사본의 빠진 날짜·시간만 채우고 같은 화면을 다시 판단한다. 받을 수 없는 값이나 채울 필드가 없을 때 온 값은 `SCHEDULE_INVALID`로 멈춘다. 진단 `schedule.chosen`은 채운 여부만 남긴다.
 - `HelpSessionController.assist`: `Recover`에서 미확정 안내를 폐기하고 사용자 선택을 기다린다. `SessionTiming.userActionWaitMillis`(기본 120초)는 직접 처리(로그인·달력 고르기) 대기를 제한하며 같은 처리는 앱 왕복으로 초기화하지 않고, 처리 제목이 바뀌면 새로 잰다. 사용자 처리 완료는 고정 대상 패키지에서만 인정한다.
 - `RecoveryReason.SCREEN_UNKNOWN`·`OFF_PATH`·`USER_WAIT_TIMEOUT`: 기존 공용 제목/본문 함수로 패널·오버레이·음성을 함께 표시한다. 미분류 화면 재읽기 15초와 화면 변화 대기는 유지하되 만료 안내를 구분한다. 검증 범위는 [조사 보고서](../../../reports/2026-11-13.md)를 따른다.
