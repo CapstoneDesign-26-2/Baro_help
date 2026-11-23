@@ -403,11 +403,12 @@ class OverlayCard(private val context: Context) {
     val root: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dpInt(20), context.dpInt(18), context.dpInt(20), context.dpInt(18))
+        // 그림자는 창 경계에서 잘리므로 쓰지 않고 테두리로 대상 앱과 구분한다(창에 그림자용 투명 여백을 두지 않기 위해서).
         background = GradientDrawable().apply {
             setColor(OverlayColors.SURFACE)
             cornerRadius = context.dp(26f)
+            setStroke(context.dpInt(2), OverlayColors.LINE)
         }
-        elevation = context.dp(12f)
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

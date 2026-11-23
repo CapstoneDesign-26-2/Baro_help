@@ -51,7 +51,7 @@
 
 - 2026-11-17 머지 리뷰 보완: `HelpSessionController.recover`는 뒤로 가기 후 `null` 전환 공백을 완료로 보지 않고 기존 `progressTimeoutMillis` 안에 다음 실제 관찰을 기다린다. 그동안 `backExpected`·`backTarget`을 보존하고 공백 지속은 ACTION_UNCERTAIN으로 멈춘다. `KorailFlowRules.results`의 열차 선택 판단은 좌석·호차 탐색을 비운 사본을 만들고 실행 확정 때만 반영한다. 버린 제안은 기존 좌석 맥락을 유지한다. 두 테스트 파일에 공백/만료/중단·새 열차 선택/제안 폐기 회귀를 추가했다.
 
-- `OverlayController.showCard`: 카드는 전체 폭으로 대상의 반대편(위/아래)에, 직접 할 차례에는 위에 둔다. `OverlayCard`의 접기/펼치기(`applyCollapsed`, 제목이 바뀌면 다시 펼침, 접으면 debug 상태 줄도 숨김)와 `OverlayController.cardParams`(접으면 창을 내용 폭 알약으로 줄여 오른쪽 끝에 둠). 11/15의 폭 제한·구석 배치(`OverlayCardPlacement.kt`)·끌기는 2026-11-22 팀장 결정으로 되돌렸다.
+- `OverlayController.showCard`: 카드는 전체 폭으로 대상의 반대편(위/아래)에, 직접 할 차례에는 위에 둔다. `OverlayCard`의 접기/펼치기(`applyCollapsed`, 제목이 바뀌면 다시 펼침, 접으면 debug 상태 줄도 숨김)와 `OverlayController.cardParams`(창 크기를 보이는 카드와 같게 두고 좌우 간격 `CARD_SIDE_DP`는 창 밖에 둠, 접으면 창을 내용 폭 알약으로 줄여 오른쪽 끝에 둠). 카드는 그림자 대신 테두리를 쓴다(그림자용 투명 여백이 대상 앱 터치를 가로챘다, 2026-11-23). 11/15의 폭 제한·구석 배치(`OverlayCardPlacement.kt`)·끌기는 2026-11-22 팀장 결정으로 되돌렸다.
 
 - `KorailFlowRules.selectedOptions`/`options`: 모든 탭에 남는 '선택된 옵션'과 적용 버튼 사이 요약을 읽어 현재 네 조건을 대조한다. 전부 맞으면 탭 재방문에도 '선택 완료'를 안내하고, 다르면 해당 항목만 수정한다. 요약 미확인은 기존 항목 검사, 토글과 충돌은 재관찰로 처리하며 과거 방문 맥락은 추가하지 않는다.
 
