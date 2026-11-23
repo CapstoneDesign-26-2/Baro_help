@@ -35,6 +35,7 @@
 | [korail-off-path-recovery.md](korail-off-path-recovery.md) | 코레일톡 이탈 복구·안내 카드(전체 폭·접기)·로그인 대기 | 머지(2026-11-22). 뒤로 가기 버튼 갤탭 확인(2026-11-23) |
 | [korail-schedule-pick.md](korail-schedule-pick.md) | 말하지 않은 날짜·시간을 코레일톡 달력에서 고르기 | 머지(2026-11-22). 갤탭에서 달력 고르기 → 결과까지 확인 |
 | [korail-recovery-merge-fixes.md](korail-recovery-merge-fixes.md) | 복귀 중 전환 공백·이전 좌석 맥락 결함 수정 | 머지(2026-11-22). 실제 복귀 두 경로 갤탭 확인 남음 |
+| [korail-seat-count-settling.md](korail-seat-count-settling.md) | 좌석 체크와 선택 수가 따로 반영될 때 재확인 | Unit·빌드·갤탭에서 좌석 두 개 선택 후 예매 안내 확인. 로컬 커밋 승인 대기 |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
 | [issue20-followup.md](issue20-followup.md) | main `300e829` 통합 후 음성 회귀·예외 행동 기록 | 부분 검증·앱 오류 인계. #20 전체 완료 아님(2026-11-22) |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |

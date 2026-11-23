@@ -469,11 +469,19 @@ class KorailFlowRules(
         val cars = KorailSeats.cars(o)
         val car = cars.singleOrNull { it.node.checked } ?: return missing("선택된 호차를 확인할 수 없어요.", "CAR_UNKNOWN")
         val visible = KorailSeats.seats(o)
+        val chosen = p.chosenSeats.toMutableMap()
         for (seat in visible) {
             val key = "${car.number}:${seat.number}"
-            if (seat.node.checked) p.chosenSeats[key] = seat else p.chosenSeats.remove(key)
+            if (seat.node.checked) chosen[key] = seat else chosen.remove(key)
         }
-        if (p.chosenSeats.values.any { !it.satisfies(c) } || p.chosenSeats.size != counts.second) return unsupported("선택한 좌석과 요청 위치·방향·선택 수를 대조하지 못했어요.", "SEAT_MISMATCH")
+        if (chosen.values.any { !it.satisfies(c) }) return unsupported("선택한 좌석과 요청 위치·방향을 대조하지 못했어요.", "SEAT_MISMATCH")
+        if (chosen.size != counts.second) {
+            // 체크와 선택 수 문구가 따로 갱신된다. 두 값이 맞을 때까지 이번 관찰의 좌석을 확정하지 않는다.
+            diagnostic("seatCountSettling displayed=${counts.second} checked=${chosen.size}")
+            return missing("좌석 선택 수가 반영되는지 다시 확인할게요.", "SEAT_COUNT_SETTLING")
+        }
+        p.chosenSeats.clear()
+        p.chosenSeats.putAll(chosen)
         if (counts.second == wanted) {
             if (TripConditionPolicy.queryTime(c, nowMillis())?.allows(selectedTrain.departureMillis) != true) return RuleDecision.Reconfirm(noTrainQuestion())
             val booking = node(o) { it.label() == "예매" && it.enabled } ?: return missing("좌석 선택 후 예매 버튼이 활성화되지 않았어요.", "BOOKING_DISABLED")

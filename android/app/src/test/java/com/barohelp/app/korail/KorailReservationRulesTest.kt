@@ -46,9 +46,33 @@ class KorailReservationRulesTest {
         assertTrue(rules.step(c, seatMap(true)) is RuleDecision.Unsupported)
     }
     @Test fun `요청 밖 좌석 유형이나 승객 수를 버리고 예매하지 않는다`() {
-        assertEquals(RecoveryReason.OFF_PATH, (primed().step(c.copy(seatPosition = SeatPosition.WINDOW), seatMap(true)) as RuleDecision.Recover).reason)
+        val windowOnly = c.copy(seatPosition = SeatPosition.WINDOW)
+        assertEquals("SEAT_MISMATCH", (primed().step(windowOnly, seatMap(true)) as RuleDecision.Recover).code)
+        assertEquals("SEAT_MISMATCH", (primed().step(windowOnly, seatMap(true, displayed = 0)) as RuleDecision.Recover).code)
         assertTrue(primed().step(c, seatMap(true, total = 2)) is RuleDecision.Recover)
         assertTrue(KorailFlowRules(nowMillis = { now }).step(c, seatMap(false)) is RuleDecision.Recover)
+    }
+
+    @Test fun `좌석 체크와 선택 수가 다른 순서로 바뀌어도 모두 맞을 때만 예매를 안내한다`() {
+        for ((checked, displayed) in listOf(true to 0, false to 1)) {
+            val rules = primed()
+            val decision = rules.nextStep(c, seatMap(checked, displayed = displayed))
+            assertEquals("SEAT_COUNT_SETTLING", (decision as RuleDecision.Unrecognized).code)
+            rules.commit()
+            assertEquals("예매", (rules.nextStep(c, seatMap(true)) as RuleDecision.Next).step.target.label)
+        }
+    }
+
+    @Test fun `선택 수가 맞지 않은 관찰의 체크는 다음 호차에서 확인된 좌석으로 세지 않는다`() {
+        val rules = primed()
+        assertTrue(rules.nextStep(c, seatMap(true, displayed = 0)) is RuleDecision.Unrecognized)
+        rules.commit()
+        val otherCar = seatMap(false, displayed = 1).let { o ->
+            o.copy(nodes = o.nodes.map {
+                if (it.description == "9호차") it.copy(description = "10호차") else it
+            })
+        }
+        assertTrue(rules.nextStep(c, otherCar) is RuleDecision.Unrecognized)
     }
 
     @Test fun `예매 실행 뒤 조회 폼이나 모르는 화면으로 돌아가도 다시 조회하지 않는다`() {
@@ -160,10 +184,10 @@ class KorailReservationRulesTest {
         return r
     }
     private fun completed() = screen("승차권 예약이 완료되었습니다.\n즉시 결제하시거나, 장바구니에 담아 나중에 결제하실 수 있습니다.", "결제", "장바구니 담기")
-    private fun seatMap(selected: Boolean, total: Int = 1): ScreenObservation {
+    private fun seatMap(selected: Boolean, total: Int = 1, displayed: Int = if (selected) 1 else 0): ScreenObservation {
         val car = ScreenBounds(0, 0, 200, 100)
         val nodes = listOf("9호차", "일반 좌석", "60석 중 잔여 43석").map { ObservedNode("", it, true, true, car, checked = true) }
-        return screen("좌석 선택", "${total}석 중 ${if (selected) 1 else 0}석 선택됨", "예매").let {
+        return screen("좌석 선택", "${total}석 중 ${displayed}석 선택됨", "예매").let {
             it.copy(nodes = it.nodes + nodes + ObservedNode(null, "내측 역방향 15B", true, true, ScreenBounds(200, 300, 250, 350), checked = selected))
         }
     }

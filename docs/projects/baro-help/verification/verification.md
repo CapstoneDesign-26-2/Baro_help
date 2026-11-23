@@ -873,3 +873,9 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 - Android 16 에뮬레이터에 임시 앱 ID로 설치했다. 준비 창 취소, 카운트다운 중 뒤로 가기 및 홈 이동이 `CANCELLED`로 끝났다. 녹음·결과 없이 종료했고 AppOps에서도 해당 패키지의 RECORD_AUDIO 접근을 관찰하지 않았다. 비교 방식·녹음 길이·순서가 다른 설정은 창을 열기 전에 각각 거부됐고, 별도 합성 JSON 계측 1개가 통과했다.
 - 같은 에뮬레이터의 1초 합성 입력은 COUNTDOWN → RECORDING → 두 비교 단계에 도달했고 PCM 16000샘플이 유지됐다. 이 시험에 사용한 빈 모델 파일은 예상대로 디코딩 ERROR를 반환했다. 대체 음성·해석의 `HelpFlowTest` 7개도 통과했다.
 - 실기기 정상 발화와 새 설치본의 Whisper 디코딩 품질은 미검증이다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 App 자동 검증).
+
+## 코레일톡 좌석 체크와 선택 수의 순차 반영 (2026-11-24)
+
+- Unit `:app:testDebugUnitTest` 319개 통과. 체크/문구가 어느 쪽부터 바뀌어도 재확인 후 조작하며, 반영 중 좌석의 다른 호차 재사용을 차단한다. 위치·방향이 어긋난 좌석은 기존 불일치로 처리한다.
+- Whisper 포함 `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18·힌트 2.
+- App(E2E) SM-X520 Android 16에서 안내 모드로 합성 요청을 시작해 좌석 두 개를 확정하고 예매 안내까지 확인했다. 해당 실행에서 `SEAT_MISMATCH`는 재발하지 않았다. 실제 예매 전 사용자 중단으로 종료했다. [실기기 보고](../../../reports/2026-11-24.md)
