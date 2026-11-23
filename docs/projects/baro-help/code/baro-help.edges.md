@@ -205,6 +205,12 @@ PCM은 명시 실행 기기 테스트의 메모리 소유이며 두 native 호�
 
 ## STT 기준 구간 오류 분류 소유권
 
-- 정답·전사·Span은 호출자 입력이다. SttErrorClassifier는 정규화된 채점 사본·구간 소유권 배열·정렬 작업 배열만 호출 중 소유하고 원본을 바꾸지 않는다. Result에는 고정 enum·숫자만 두며 원문/Reference를 저장하지 않는다. 현재 Debug Unit 독립 호출이며 앱·평가기·JNI 연결은 없다.
+- 정답·전사·Span은 호출자 입력이다. SttErrorClassifier는 정규화된 채점 사본·구간 소유권 배열·정렬 작업 배열만 호출 중 소유하고 원본을 바꾸지 않는다. Result에는 고정 enum·숫자만 두며 원문/Reference를 저장하지 않는다. Debug SttFieldEvaluation과 Unit에서 호출하며 분류 함수 자체는 제품 앱·JNI를 호출하지 않는다.
 - 정규화는 기존 SttContentProbe.normalized를 재사용한다. Span은 정규화된 정답의 UTF-16 좌표이고 경계/겹침을 검증한다. 동률 정렬·정답의 집계 차이와 삽입 경계의 귀속 불명확성을 AMBIGUOUS로 보존한다.
 - 집계는 정답 문자 위치의 변화이며 예약 조건 해석·실제 원인·CER/WER가 아니다. AMBIGUOUS의 빈 map을 오류 없음으로 읽지 않는다. 제품의 전사·권한·녹음 상한·실패·취소 의미는 변경하지 않는다.
+
+## STT 구간 진단 연결 소유권
+
+- 고정 정답·Span은 Debug 평가 설정이며 실제 전사는 호출 중 메모리에서만 사용한다. SttFieldEvaluation은 정답 세트·회차·입력 종류·허용 대안을 녹음 전에 대조하고, SttErrorClassifier는 정규화 사본·편집 집계를 소유한다. 입력·PCM은 바꾸지 않는다.
+- 결과에는 고정 상태·nullable 비용·enum 이름별 편집 수만 둔다. 실제 텍스트·정답 문자열·참조 객체를 결과·예외에 넣지 않는다. 무발화는 기존 별도 집계를 유지하며 분류 상한 밖 입력은 기존 판정을 유지한 채 진단만 UNAVAILABLE로 남긴다.
+- AMBIGUOUS의 빈 집계는 오류 없음이 아니다. 진단은 정답 문자 위치의 변화이며 원인·예약 조건 해석·CER/WER가 아니다. 앱·AI·제품 전사로 되돌리지 않는다. referenceSet 생략 시 기존 평가 spec·결과를 유지한다.

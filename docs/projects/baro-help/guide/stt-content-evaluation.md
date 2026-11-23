@@ -99,3 +99,7 @@ $spec.inputKind = 'speech'
 ```
 
 명시 별도 테스트가 16kHz 합성 0 PCM 16000 samples로 Greedy·Beam5·고정 힌트를 기본 noFallback=false 인자로 호출한다. 반환 null 없음·입력 불변·세 가지 복합 설정 거부를 검사한다. probeCompatibility에는 입력 종류·샘플 수·모드별 TEXT/EMPTY 상태만 나오고 원문은 출력하지 않는다. VAD를 적용하지 않으며 TEXT가 나와도 합성 입력의 정확도 성공으로 세지 않는다. 실제 발화 표본과 합산하지 않는다.
+
+## 고정 정답 구간 진단
+
+spec에 referenceSet='fixed-eight-v1'을 명시하면 기존 status/accepted/checks 결과를 보존하고 mode별 fieldErrors를 함께 출력한다. 고정 8회의 caseId·inputKind·정답 대안을 녹음 전에 검사하며 생략 시 기존 임의 평가와 결과 형식은 유지한다. 무발화·모호함·분류 상한 밖 입력은 별도로 구분한다. 구간 정의와 실행·해석은 [연결 안내](stt-field-evaluation.md)를 따른다.

@@ -53,6 +53,7 @@
 | STT Greedy/Beam·어휘 힌트·온도 재시도 같은 녹음 비교 방법 | [STT 내용 평가](projects/baro-help/guide/stt-content-evaluation.md) |
 | STT 정답 구간별 편집·모호함 분류(개발 평가용 독립 함수) | [기준 구간 오류 분류](projects/baro-help/guide/stt-error-classification.md) |
 | STT 고정 8회 정답 대안·구간 좌표(후속 평가 준비, 코드 미연결) | [고정 정답 구간 정의](projects/baro-help/guide/stt-fixed-reference-spans.md) |
+| STT 고정 정답 구간을 평가기에 연결·오류 상태 해석 | [STT 구간 진단 평가](projects/baro-help/guide/stt-field-evaluation.md) |
 
 ## 근거·참고 자료
 

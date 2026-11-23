@@ -775,3 +775,23 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 - 기존 평가 Kotlin/JNI·Unit 4개는 병합 전과 동일하다. main 대비 Android 차이도 원래 PR #29의 평가 소스 4개뿐이다. 제품 decoder·정규화·고정 정답·기기 실행 절차를 추가 수정하지 않았다.
 - 문서 10개의 상대 링크 180개·제목 링크 3개, 보고서 양쪽 본문 보존, 충돌 표식·공백 검사를 통과했다. 보조 스크립트·보고서 원본 사본·빌드 로그는 Git 제외 artifacts/stt-main-sync/에 보관했다.
 - App(E2E)·실제 JNI 호출·발화 재평가는 이번에 미실행이다. 기기 설치·모델 변경·원문 기록을 하지 않았다. 이전 4/7과 CUE 결과는 기존 APK의 기록이며 최신 main의 실제 동작 통과로 해석하지 않는다. 로컬 병합 커밋과 원격 PR 갱신은 사용자 승인 후 진행한다.
+
+## STT 구간 진단 평가기 연결 (2026-11-22)
+
+계획은 [stt-field-evaluation.md](../../../plan/stt-field-evaluation.md), 입력·결과는 [연결 안내](../guide/stt-field-evaluation.md)를 따른다. 착수 main `1612871`에 필요한 PR #29 `0b98daa`·PR #30 `84b3ff7` 구현을 재사용했고 PR #33의 고정 정의를 코드로 연결했다. 일반 앱 재확인으로 범위를 넓히지 않았다.
+
+- Unit: :app:testDebugUnitTest 307개, 실패·오류·생략 0. 기존 265개와 선행 분류기 28개, 새 연결 14개다. 고정 8회·정답 대안·UTF-16 구간, 손상 표기·짧은 답변·OTHER, legacy 생략, 잘못된 spec, null/blank/모호함/상한·원문 미포함을 확인했다.
+- Integration/빌드: Whisper 포함 :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest 성공, 2분 15초, 133태스크 중 108실행·25재사용. Lint 오류 0·경고 18·힌트 2. 정의된 SttContentProbe 및 평가 JNI export는 Debug 1개·Release 0개이고, 추가한 SttErrorClassifier·SttFieldEvaluation도 Release DEX에 없다.
+- Integration(JSON): S23+ SM-S916N / Android 15에서 #fieldDiagnosticsFromSyntheticText 1개 0.036초 통과. 마이크·모델 호출 없이 합성 오전→5전 치환 1회·이후→2요 치환 2회와 null·무발화 직렬화를 확인했다. 실제 손상된 발화를 수집한 결과가 아니다.
+- App(평가 경로): buildRef=0b98daa+dirty, referenceSet=fixed-eight-v1, nf-am-1 실제 발화 1회. 사용자가 준비 버튼과 안내에 따른 지정 문장 1회 발화를 확인했다. 대기 3995ms 후 COUNTDOWN→RECORDING→양쪽 DECODING, 16kHz 240000 samples·입력 불변을 확인했다. 양쪽 TEXT·accepted=true·fieldErrors MATCH/거리 0/빈 byField다. 모델 로딩 포함 시간은 Greedy 3486ms·후보 3364ms, 명시 테스트 전체 30.447초다.
+- 이 1회는 연결 확인이다. 고정 8회 전체 재평가·실제 오인식 상태의 구간 진단·입력 종료 비교·정확도 개선·제품 App(E2E)는 미검증이며 기존 4/7과 합산하지 않는다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 App 자동 검증).
+- 기존 앱·계측 APK로 복구하고 설치 파일 SHA-256 295e278b…9430f / eb3c380d…2f6ff, Whisper/VAD 해시 보존, 원문 OFF·Idle·RECORD_AUDIO 실행 종료를 확인했다. 실제 전사·음성·화면은 저장하지 않았고 원문 없는 결과·빌드 로그·APK 백업은 Git 제외 artifacts/stt-field-evaluation/에만 둔다.
+
+## 게시용 적용 자동 검증 (2026-11-23)
+
+최신 main `de1b8b5`에 선행 PR #29/#30/#33/#34의 변경과 첫 연결 `4489b2c`를 구분해 적용한 `codex/stt-field-publication-jinse`의 실제 작업 파일로 검증했다. 선행 PR은 조회 시 미병합이며 main 반영 완료가 아니다. 제품 main 소스·빌드 설정은 최신 main, Debug·Unit·계측 소스는 원본 `4489b2c`와 같다.
+
+- Whisper 포함 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, 3분 2초·133개 태스크 실행. Unit 307개 실패·오류·생략 0. Lint 오류 0·경고 18·힌트 2.
+- SttContentProbe·SttErrorClassifier·SttFieldEvaluation 정의는 Debug 각각 1개·Release 0개, 평가 JNI decode export는 Debug 1개·Release 0개. 양쪽 Whisper 포함과 APK 3개 해시를 확인했다.
+- 이번 APK의 기기 설치·합성 JSON·실제 발화는 실행하지 않았다. 기존 기기 결과를 이번 빌드의 기능 성공으로 대체하지 않는다. 모델·녹음·제품 설정 변경과 오인식 개선은 없다.
+- 상세 범위·미검증·게시 기준은 [게시용 계획](../../../plan/stt-field-publication.md), [일일 보고](../../../reports/2026-11-23.md)를 따른다. 빌드·XML·APK 원본은 Git 제외 artifacts/stt-field-publication에만 둔다.

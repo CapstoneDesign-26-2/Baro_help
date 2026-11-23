@@ -68,4 +68,6 @@ OCR 구현 초안과 인계·검증 상태는 [OCR·음성 연결 안내](docs/p
 
 명시 발화 평가는 기기에서 준비 버튼을 누른 뒤 시작한다. 마이크 없는 기존 JNI 호환 확인은 별도 명시 테스트로 실행하며 정확도 표본과 분리한다.
 
-고정 정답 구간의 삽입·삭제·치환과 모호함을 집계하는 Debug 독립 함수는 [STT 기준 구간 오류 분류](docs/projects/baro-help/guide/stt-error-classification.md)를 따른다. 현재 Unit에서만 호출하며 전사 교정·제품 인식 개선으로 기록하지 않는다.
+고정 정답 구간의 삽입·삭제·치환과 모호함을 집계하는 Debug 독립 함수는 [STT 기준 구간 오류 분류](docs/projects/baro-help/guide/stt-error-classification.md)를 따른다. Debug SttFieldEvaluation과 Unit에서 호출하며 전사 교정·제품 인식 개선으로 기록하지 않는다.
+
+고정 8회의 명시 정답 구간 진단은 [평가기 연결 안내](docs/projects/baro-help/guide/stt-field-evaluation.md)를 따른다. 기존 문장 판정에 원문 없는 field별 편집 수를 추가하며 제품 전사를 교정하지 않는다.

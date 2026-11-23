@@ -205,3 +205,10 @@ main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.
 - align/mergeCounts는 UTF-16 문자 비용과 구간별 편집 집계를 두 행으로 유지한다. 최적 경로의 집계가 다르거나 삽입 경계의 구간이 다르면 모호함을 전파하며 결과 집계를 비운다. 여러 명시 정답 중 최소 비용만 비교한다. 시간·역·인원을 의미 해석하지 않는다.
 - test/.../speech/SttErrorClassifierTest.kt는 고정 합성 사례로 명시 숫자 대안·오인식 표기·구간별 편집·모호함 전파·상한·원문 미보관을 검증한다. 실제 평가기·JNI·제품 호출은 없다.
 - 코드 → 문서 역방향 매핑: 위 Debug 함수와 Unit → guide/stt-error-classification.md, 이 코드맵, 엣지맵, verification/verification.md, 루트 README, guide/technical-direction.md. 문서 진입점은 docs/README.md·AGENTS.md에 둔다.
+
+## STT 구간 진단 평가기 연결
+
+- debug/.../speech/SttFieldEvaluation.kt의 referencesFor는 명시 fixed-eight-v1·고정 caseId·입력 종류·정답 대안을 녹음 전에 대조한다. summarize는 SttErrorClassifier의 고정 상태·거리·field별 편집 수를 JSON용 map으로 바꾸고 무발화는 SILENCE_SEPARATE, 분류 입력 상한 밖은 UNAVAILABLE로 분리한다.
+- SttErrorClassifier.kt와 해당 Unit은 PR #30 `84b3ff7`에서 그대로 재사용했다. 정규화는 기존 SttContentProbe.normalized이며 Span은 정규화된 정답의 UTF-16 위치다. 정답 구간을 받아 문자 편집을 집계하며 실제 의미를 추출하거나 교정하지 않는다.
+- androidTest/.../speech/SttContentProbeDeviceTest.kt는 referenceSet 생략 시 기존 결과를 유지하고 명시 시 fieldErrors를 추가한다. fieldDiagnosticsFromSyntheticText는 별도 sttFieldProbeSmoke 플래그의 JSON 연결 smoke이며 마이크·모델을 호출하지 않는다. test/.../speech/SttFieldEvaluationTest.kt는 고정 구간·spec·상태·원문 미포함을 검증한다.
+- 코드 → 문서 역방향 매핑: 위 Debug 함수·Unit·기기 테스트 → guide/stt-field-evaluation.md, guide/stt-content-evaluation.md, 이 코드맵, edges, verification, 루트 README, guide/technical-direction.md. 문서 진입점은 docs/README.md·AGENTS.md다. 제품 계약·JNI는 이번 연결에서 변경하지 않았다.

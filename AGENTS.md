@@ -48,6 +48,7 @@ Baro Help는 대학생 3인의 캡스톤디자인 프로젝트로, 고령층의 
 | 팀원 엔진을 앱에 연결·구성 교체 | `docs/projects/baro-help/guide/engine-handoff.md` |
 | STT greedy/beam 동일 입력 평가 | `docs/projects/baro-help/guide/stt-content-evaluation.md` |
 | STT 정답 구간별 불일치 분류(개발 평가용) | `docs/projects/baro-help/guide/stt-error-classification.md` |
+| STT 고정 정답 구간의 평가기 연결·결과 해석 | `docs/projects/baro-help/guide/stt-field-evaluation.md` |
 | debug 진단 로그·현재 상태 표시(HUD) 확인 | `docs/projects/baro-help/guide/diagnostics.md` |
 | 앱 구조 설명 | `docs/projects/baro-help/guide/architecture.html` |
 | 코드 수정·탐색 | `docs/projects/baro-help/code/baro-help.code.md` |

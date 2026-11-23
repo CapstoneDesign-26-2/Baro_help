@@ -2,7 +2,7 @@
 
 ## 목적·현재 범위
 
-SttErrorClassifier는 고정 정답 문장에서 지정한 구간별 삽입·삭제·치환 수를 메모리에서 계산하는 순수 함수다. Debug source set에만 있으며 현재 Unit에서 독립 호출한다. 녹음·JNI·앱 세션·AI에 연결하지 않았다. 정답 위치에 대한 진단이며 자연어 의미 해석이나 전사 교정, STT 정확도 개선 완료를 뜻하지 않는다.
+SttErrorClassifier는 고정 정답 문장에서 지정한 구간별 삽입·삭제·치환 수를 메모리에서 계산하는 순수 함수다. Debug source set에만 있으며 SttFieldEvaluation과 Unit에서 호출한다. 함수 자체는 녹음·JNI·앱 세션·AI를 호출하지 않는다. 정답 위치에 대한 진단이며 자연어 의미 해석이나 전사 교정, STT 정확도 개선 완료를 뜻하지 않는다.
 
 ## 입력
 
@@ -39,4 +39,4 @@ Result는 status, nullable distance, byField만 반환한다. byField는 고정 
 
 ## 검증·후속
 
-실행 명령·결과는 [검증 지침](../verification/verification.md)의 ‘STT 기준 구간 오류 분류’를, 구현 수용기준은 [계획](../../../plan/stt-error-classifier.md)을 따른다. 이번 함수의 기기 입력·평가기 연결·오류 분류 유용성은 미검증이다. 이후 평가기에 연결할 때도 기존 전체 문장 일치를 보존하고 보조 진단으로 사용한다.
+실행 명령·결과는 [검증 지침](../verification/verification.md)의 ‘STT 기준 구간 오류 분류’를, 구현 수용기준은 [계획](../../../plan/stt-error-classifier.md)을 따른다. 독립 함수 단계의 검증과 이후 Debug 평가기 연결 결과는 구분한다. 연결 경로와 원본 빌드의 검증 범위는 [평가기 연결 안내](stt-field-evaluation.md)를 따른다. 기존 전체 문장 일치를 보존하는 보조 진단이며 실제 오류 분류 유용성·인식 품질 개선은 미입증이다.

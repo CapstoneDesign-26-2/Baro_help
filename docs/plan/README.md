@@ -37,8 +37,10 @@
 | [korail-recovery-merge-fixes.md](korail-recovery-merge-fixes.md) | 복귀 중 전환 공백·이전 좌석 맥락 결함 수정 | 머지(2026-11-22). 실제 복귀 두 경로 갤탭 확인 남음 |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
 | [stt-fallback-evaluation.md](stt-fallback-evaluation.md) | STT 기본 Greedy와 온도 재시도 미적용 후보의 동일 녹음 비교 | [PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29) 리뷰 대기. 양쪽 발화 4/7·제품 적용 보류. 후속 CUE-01/02 검증 완료·추가 기록 미커밋 |
-| [stt-reference-spans.md](stt-reference-spans.md) | 고정 8회 허용 정답·숫자 대안별 UTF-16 구간 정의 | 문서 정의·보조 위치 검증 완료(정답 8·구간 24). PR #29·#30 미머지, 코드·기기 미연결 |
+| [stt-reference-spans.md](stt-reference-spans.md) | 고정 8회 허용 정답·숫자 대안별 UTF-16 구간 정의 | 문서 정의·보조 위치 검증 완료(정답 8·구간 24). Debug 연결 결과는 stt-field-evaluation 계획 참조. 선행 PR 미병합 |
 | [issue20-followup.md](issue20-followup.md) | main `300e829` 통합 후 음성 회귀·예외 행동 기록 | 부분 검증·앱 오류 인계. #20 전체 완료 아님(2026-11-22) |
+| [stt-field-evaluation.md](stt-field-evaluation.md) | 고정 정답 구간을 기존 STT 평가기에 연결 | 구현·Unit 307개·빌드/Lint·합성 기기 검증·실제 발화 1회 연결 확인. 정확도 개선 검증은 후속 |
+| [stt-field-publication.md](stt-field-publication.md) | 최신 main의 STT 첫 구간 진단 연결 적용·빌드 | de1b8b5+미병합 선행 변경에서 Unit 307개·빌드/Lint·APK 경계 확인. 새 기기 검증 전(2026-11-23) |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
 | [stt-error-classifier.md](stt-error-classifier.md) | STT 고정 정답 구간의 편집·모호함 분류 함수와 Unit | Debug 독립 구현·Unit 257개(신규 28)·빌드/Lint·APK 분리 확인 완료. 평가기·제품 미연결 |
 

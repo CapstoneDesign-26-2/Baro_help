@@ -48,6 +48,8 @@ class SttContentProbeDeviceTest {
         val accepted = List(acceptedJson.length()) { acceptedJson.getString(it) }
         val inputKind = spec.optString("inputKind", "speech")
         SttContentProbe.validateInput(inputKind, accepted)
+        val referenceSet = if (spec.has("referenceSet")) spec.getString("referenceSet") else null
+        val fieldReferences = SttFieldEvaluation.referencesFor(referenceSet, caseId, inputKind, accepted)
         val silence = inputKind == "silence"
         val comparison = spec.optString("comparison", "beam5")
         val order = SttContentProbe.comparisonModes(comparison,
@@ -141,14 +143,18 @@ class SttContentProbeDeviceTest {
                         SttContentProbe.normalized(text).contains(SttContentProbe.normalized(it))
                     })
                 }
-                results.put(mode, JSONObject().put("status", when {
+                val modeResult = JSONObject().put("status", when {
                     text == null -> "ERROR"
                     text.isEmpty() -> "EMPTY"
                     else -> "TEXT"
                 }).put("accepted", if (silence || text.isNullOrEmpty()) JSONObject.NULL
                     else SttContentProbe.matches(text, accepted))
                     .put("unexpectedText", if (!silence || text == null) JSONObject.NULL else text.isNotEmpty())
-                    .put("termPresence", termPresence).put("elapsedWithModelLoadMs", elapsed))
+                    .put("termPresence", termPresence).put("elapsedWithModelLoadMs", elapsed)
+                if (fieldReferences != null) {
+                    modeResult.put("fieldErrors", JSONObject(SttFieldEvaluation.summarize(text, fieldReferences)))
+                }
+                results.put(mode, modeResult)
             }
             val result = JSONObject().put("caseId", caseId).put("buildRef", buildRef)
                 .put("modelSha256", modelHash).put("samples", samples.size).put("sampleRate", 16000)
@@ -158,11 +164,42 @@ class SttContentProbeDeviceTest {
                 .put("promptSha256", promptHash ?: JSONObject.NULL)
                 .put("startTrigger", "user-button").put("startWaitMs", startWaitMs)
                 .put("vad", "not-applied-to-either-mode").put("samePcmUnchanged", true).put("results", results)
+            if (referenceSet != null) result.put("referenceSet", referenceSet)
             instrumentation.sendStatus(0, Bundle().apply { putString("probeResult", result.toString()) })
             // 테스트 완료는 인식 정확도 성공이 아니다. accepted=false/ERROR도 결과로 남긴다.
         } finally {
             instrumentation.runOnMainSync { cue.dismiss() }
         }
+    }
+
+    /** 명시 실행하는 합성 문자열 직렬화 검증. 마이크·모델·도움 세션을 사용하지 않는다. */
+    @Test fun fieldDiagnosticsFromSyntheticText() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("sttFieldProbeSmoke") == "true")
+        val accepted = listOf("내일 오전 아홉 시 반 이후 서울에서 부산 가는 기차표 찾아줘",
+            "내일 오전 9시 반 이후 서울에서 부산 가는 기차표 찾아줘")
+        val references = requireNotNull(SttFieldEvaluation.referencesFor(
+            SttFieldEvaluation.REFERENCE_SET, "nf-am-1", "speech", accepted))
+        val text = accepted.first().replace("오전", "5전").replace("이후", "2요")
+        val diagnostic = JSONObject(SttFieldEvaluation.summarize(text, references))
+        assertEquals("MISMATCH", diagnostic.getString("status"))
+        assertEquals(3, diagnostic.getInt("distance"))
+        val fields = diagnostic.getJSONObject("byField")
+        assertEquals(2, fields.length())
+        assertEquals(1, fields.getJSONObject("AM_PM").getInt("substitutions"))
+        assertEquals(2, fields.getJSONObject("RELATION").getInt("substitutions"))
+        assertFalse(diagnostic.toString().contains(text))
+        val failed = JSONObject(SttFieldEvaluation.summarize(null, references))
+        assertEquals("ERROR", failed.getString("status"))
+        assertTrue(failed.isNull("distance"))
+        val silence = JSONObject(SttFieldEvaluation.summarize("합성 무발화 출력", emptyList()))
+        assertEquals("SILENCE_SEPARATE", silence.getString("status"))
+        assertTrue(silence.isNull("distance"))
+        assertEquals(0, silence.getJSONObject("byField").length())
+        instrumentation.sendStatus(0, Bundle().apply {
+            putString("probeFieldCompatibility", JSONObject().put("schemaVerified", true)
+                .put("rawTextAbsent", true).put("microphoneUsed", false).toString())
+        })
     }
 
     /** 마이크 없이 기존 JNI 호출 형태만 확인한다. 인식 정확도 평가가 아니다. */
