@@ -739,3 +739,12 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18.
 - App(E2E): SM-X520(실제 Gemma GPU debug 빌드, debug 명령으로 요청 입력). 안내 중 카드를 접고 수정 전과 같은 좌표(2070,1271)를 눌렀다. 수정 전에는 카드 창이 터치를 받았고, 수정 후에는 코레일톡 창이 받아 전체메뉴가 열렸다. 이어서 `SCREEN_UNKNOWN` 복구 카드의 뒤로 가기로 첫 화면에 돌아와 안내가 재개됐다(`recovery.back SENT` → `recovery.resume by BACK`). 같은 날 '나의 티켓' → 로그인 화면(`LOGIN_BEFORE_BOOKING`, OFF_PATH)에서도 뒤로 가기 복귀를 확인했다. 예약·결제는 누르지 않았다.
 - 화면 변화: 카드 그림자 대신 2dp 테두리를 쓴다. 회전 시 창 폭을 다시 계산한다(회전 실기기 확인은 하지 않음).
+
+## 여러 유형 승객 무한 반복 수정 (2026-11-23)
+
+기준선 main `de1b8b5`. 팀장이 갤탭에서 발견한 결함이다. 어른 1·경로 1 요청에서 인원 화면 ↔ 조회 화면 안내가 끝없이 반복됐다(진단 로그 10:28~10:29: `passengers.evaluate`와 `form.evaluate`가 번갈아 반복). 화면 덤프로 확인한 원인은 이렇다. 여러 유형을 적용하면 조회 화면 인원 칸이 '인원, 2명, 버튼'처럼 합계만 보이는데, 규칙(`readCounts`)이 유형별 숫자를 찾지 못해 0명으로 읽었다. 그 결과 인원이 다르다고 보고 인원 화면을 다시 열었다.
+
+- Unit: `KorailFlowRulesTest`에 재현 사례를 추가했다. 수정 전 실패, 수정 후 통과. `:app:testDebugUnitTest` 265개 통과.
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18.
+- App(E2E): SM-X520(실제 Gemma GPU debug 빌드, debug 명령으로 '12월 10일 전주에서 울산 오후 1시 이후' 입력, 승객 어른 1·경로 1, 안내 모드)에서 확인했다. 조회 화면 '인원, 2명'에서 인원 화면 안내 → 어른 1·경로 1 확인 → '선택 완료' 안내 → 조회 화면으로 돌아와 인원 화면을 다시 열지 않고 '확인한 조건으로 열차 조회'로 진행했다. 조회·예약은 누르지 않았다.
+- 한계: 합계만 보이는 칸은 유형을 알 수 없다. 그래서 인원 화면을 확인하기 전의 합계는 인정하지 않는다(처음 한 번은 인원 화면을 연다).

@@ -206,6 +206,34 @@ class KorailFlowRulesTest {
         // 새 세션은 이전 인원 확인을 재사용하지 않고 인원 버튼부터 다시 읽는다(적용 버튼을 누르지 않음).
         assertEquals("TARGET_MISSING", (rules.step(c, screen("인원 선택", "선택 완료")) as RuleDecision.Unrecognized).code)
     }
+    @Test fun `여러 유형 승객은 조회 화면이 합계만 보여도 인원 화면에서 확인한 뒤에는 다시 열지 않는다`() {
+        // 실기기: 어른 1·경로 1을 적용하면 조회 화면 인원 칸은 '인원, 2명, 버튼'처럼 합계만 보인다(2026-11-23 SM-X520).
+        val rules = KorailFlowRules { now }
+        val mixed = TripConditionPolicy.plan(TripConditions("서울", "부산", "2026-11-07", "09:30",
+            PassengerCounts(adult = 1, senior = 1))).conditions
+        fun form(people: String) = screen("출발역 서울 선택됨", "도착역 부산 선택됨", "가는날, 2026년 11월 7일 (토) 9시 이후, 버튼",
+            people, "좌석, 일반 좌석, 버튼", "열차 조회")
+        // 인원 화면에서 확인하기 전에는 합계만으로 인정하지 않고 인원 화면을 연다.
+        assertEquals("인원, 2명, 버튼", (rules.step(mixed, form("인원, 2명, 버튼")) as RuleDecision.Next).step.target.label)
+        val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
+        val sheet = screen("인원 선택", "선택 완료").let { base ->
+            base.copy(nodes = base.nodes + names.flatMapIndexed { i, name ->
+                val y = 300 + i * 100
+                listOf(
+                    ObservedNode("$name 인원증가", null, true, true, ScreenBounds(180, y, 210, y + 30)),
+                    ObservedNode(if (name == "어른" || name == "경로") "1" else "0", null, false, true, ScreenBounds(140, y, 170, y + 30)),
+                )
+            })
+        }
+        val apply = (rules.step(mixed, sheet) as RuleDecision.Next).step
+        assertEquals("선택 완료", apply.target.label)
+        assertTrue(apply.expected.isMetBy(form("인원, 2명, 버튼")))
+        assertFalse(apply.expected.isMetBy(form("인원, 3명, 버튼")))
+        // 확인한 구성의 합계가 보이면 인원 화면을 다시 열지 않고 다음 단계로 간다(전에는 여기서 인원 화면을 끝없이 다시 열었다).
+        assertEquals("열차 조회", (rules.nextStep(mixed, form("인원, 2명, 버튼")) as RuleDecision.Next).step.target.label)
+        // 합계가 다르면 다시 인원 화면부터 확인한다.
+        assertEquals("인원, 3명, 버튼", (rules.nextStep(mixed, form("인원, 3명, 버튼")) as RuleDecision.Next).step.target.label)
+    }
     @Test fun `인원이 맞았는데 적용 버튼과 스크롤 대상이 모두 안 보이면 끝내지 않고 다시 읽는다`() {
         val rules = KorailFlowRules { now }
         val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
