@@ -59,6 +59,17 @@ class KorailReservationRulesTest {
             assertEquals("BOOKING_RESULT_UNKNOWN", (rules.nextStep(c, o) as RuleDecision.Unsupported).code)
         }
     }
+    @Test fun `예매 뒤 뜬 안내 창은 닫지 않고 결과 미확인으로 멈춘다`() {
+        val rules = primed()
+        val notice = ScreenObservation(2, KorailFlowRules.PACKAGE, listOf(
+            ObservedNode("이용 안내", null, false, true, ScreenBounds(0, 0, 500, 40)), line("확인", 0, 100), line("다시 보지 않기", 0, 140)))
+        assertEquals("notice_popup", rules.screenKind(notice))
+        val booking = (rules.nextStep(c, seatMap(true)) as RuleDecision.Next).step
+        // 예매의 기대 변화는 안내 창으로 채우지 않는다(결과 미확인 대기를 유지).
+        assertFalse(booking.expected.isMetBy(notice))
+        booking.onExecuted!!.invoke()
+        assertEquals("BOOKING_RESULT_UNKNOWN", (rules.nextStep(c, notice) as RuleDecision.Unsupported).code)
+    }
     @Test fun `선택 불가 좌석을 제외하고 위치와 방향에 맞는 좌석만 안내한다`() {
         val o = seatMap(false).let { it.copy(nodes = it.nodes +
             ObservedNode(null, "창측 순방향 8A", true, false, ScreenBounds(200, 500, 250, 550)) +
