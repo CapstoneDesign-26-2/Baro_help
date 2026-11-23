@@ -204,7 +204,7 @@ class KorailFlowRules(
         if (TripConditionPolicy.picksScheduleOnScreen(c)) return scheduleOnForm(date)
         if (!dateMatches(date.label(), c)) return step(date, "출발 날짜와 시간 설정", { it.hasText("가는날 선택") })
         val people = node(o) { it.label().startsWith("인원,") } ?: return missing("승객 버튼을 확인할 수 없어요.", "TARGET_MISSING")
-        if (readCounts(people.label()) != desiredCounts(c.passengers!!)) {
+        if (!passengersShown(people.label(), desiredCounts(c.passengers!!), verified = p.passengerCountsReady)) {
             p.passengerCountsReady = false
             return step(people, "승객 구성 설정", { it.hasText("인원 선택") })
         }
@@ -284,7 +284,10 @@ class KorailFlowRules(
         if (node(o) { it.label() == "선택 완료" } == null) return scroll(o, "인원 선택 완료 버튼 찾기", true).let {
             if (it is RuleDecision.Unsupported) RuleDecision.Unrecognized(it.reason, it.code) else it
         }
-        return click(o, "선택 완료", "승객 구성 적용", { n -> !n.hasText("인원 선택") && labels(n).any { it.startsWith("인원,") && readCounts(it) == wanted } })
+        // 이 단계는 인원 화면에서 요청 구성을 확인한 뒤에만 온다([passengers]). 그래서 합계만 보이는 적용 결과도 인정한다.
+        return click(o, "선택 완료", "승객 구성 적용", { n ->
+            !n.hasText("인원 선택") && labels(n).any { it.startsWith("인원,") && passengersShown(it, wanted, verified = true) }
+        })
     }
 
     private fun seatType(o: ScreenObservation): RuleDecision {
@@ -564,6 +567,19 @@ class KorailFlowRules(
         "경로" to counts.senior, "중증장애인" to counts.severeDisability, "경증장애인" to counts.mildDisability)
     private fun readCounts(label: String): Map<String, Int> = desiredCounts(PassengerCounts()).mapValues { (name, _) ->
         Regex("$name\\s*(\\d+)명").find(label)?.groupValues?.get(1)?.toInt() ?: 0
+    }
+
+    /**
+     * 조회 화면 인원 칸이 요청 구성과 맞는지. 한 유형이면 '인원, 어른 1명, 버튼'이지만 여러 유형이면 합계만
+     * '인원, 2명, 버튼'으로 보인다(2026-11-23 SM-X520). 합계만으로는 유형을 알 수 없으므로 이번 흐름에서
+     * 인원 화면의 구성을 확인했을 때([verified])만 합계로 인정한다. 전에는 합계 표시를 0명으로 읽어 인원 화면을 끝없이 다시 열었다.
+     */
+    private fun passengersShown(label: String, wanted: Map<String, Int>, verified: Boolean): Boolean {
+        val shown = readCounts(label)
+        if (shown == wanted) return true
+        if (!verified || shown.values.any { it > 0 }) return false
+        val total = Regex("^인원,\\s*(\\d+)명").find(label)?.groupValues?.get(1)?.toInt() ?: return false
+        return total == wanted.values.sum()
     }
 
     private fun click(o: ScreenObservation, label: String, title: String, expected: (ScreenObservation) -> Boolean): RuleDecision {
