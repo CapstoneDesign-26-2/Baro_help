@@ -206,6 +206,34 @@ class KorailFlowRulesTest {
         // 새 세션은 이전 인원 확인을 재사용하지 않고 인원 버튼부터 다시 읽는다(적용 버튼을 누르지 않음).
         assertEquals("TARGET_MISSING", (rules.step(c, screen("인원 선택", "선택 완료")) as RuleDecision.Unrecognized).code)
     }
+    @Test fun `여러 유형 승객은 조회 화면이 합계만 보여도 인원 화면에서 확인한 뒤에는 다시 열지 않는다`() {
+        // 실기기: 어른 1·경로 1을 적용하면 조회 화면 인원 칸은 '인원, 2명, 버튼'처럼 합계만 보인다(2026-11-23 SM-X520).
+        val rules = KorailFlowRules { now }
+        val mixed = TripConditionPolicy.plan(TripConditions("서울", "부산", "2026-11-07", "09:30",
+            PassengerCounts(adult = 1, senior = 1))).conditions
+        fun form(people: String) = screen("출발역 서울 선택됨", "도착역 부산 선택됨", "가는날, 2026년 11월 7일 (토) 9시 이후, 버튼",
+            people, "좌석, 일반 좌석, 버튼", "열차 조회")
+        // 인원 화면에서 확인하기 전에는 합계만으로 인정하지 않고 인원 화면을 연다.
+        assertEquals("인원, 2명, 버튼", (rules.step(mixed, form("인원, 2명, 버튼")) as RuleDecision.Next).step.target.label)
+        val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
+        val sheet = screen("인원 선택", "선택 완료").let { base ->
+            base.copy(nodes = base.nodes + names.flatMapIndexed { i, name ->
+                val y = 300 + i * 100
+                listOf(
+                    ObservedNode("$name 인원증가", null, true, true, ScreenBounds(180, y, 210, y + 30)),
+                    ObservedNode(if (name == "어른" || name == "경로") "1" else "0", null, false, true, ScreenBounds(140, y, 170, y + 30)),
+                )
+            })
+        }
+        val apply = (rules.step(mixed, sheet) as RuleDecision.Next).step
+        assertEquals("선택 완료", apply.target.label)
+        assertTrue(apply.expected.isMetBy(form("인원, 2명, 버튼")))
+        assertFalse(apply.expected.isMetBy(form("인원, 3명, 버튼")))
+        // 확인한 구성의 합계가 보이면 인원 화면을 다시 열지 않고 다음 단계로 간다(전에는 여기서 인원 화면을 끝없이 다시 열었다).
+        assertEquals("열차 조회", (rules.nextStep(mixed, form("인원, 2명, 버튼")) as RuleDecision.Next).step.target.label)
+        // 합계가 다르면 다시 인원 화면부터 확인한다.
+        assertEquals("인원, 3명, 버튼", (rules.nextStep(mixed, form("인원, 3명, 버튼")) as RuleDecision.Next).step.target.label)
+    }
     @Test fun `인원이 맞았는데 적용 버튼과 스크롤 대상이 모두 안 보이면 끝내지 않고 다시 읽는다`() {
         val rules = KorailFlowRules { now }
         val names = listOf("어른", "어린이", "유아", "경로", "중증장애인", "경증장애인")
@@ -312,6 +340,73 @@ class KorailFlowRulesTest {
         assertEquals("OPTIONS_STATE_CONFLICT", (decision as RuleDecision.Unrecognized).code)
     }
 
+    @Test fun `안내 창은 문구가 아니라 버튼 구성으로 알아보고 보지 않기가 아닌 확인을 누른다`() {
+        val rules = KorailFlowRules { now }
+        assertEquals("notice_popup", rules.screenKind(JEONJU_NOTICE))
+        val step = (rules.nextStep(c, JEONJU_NOTICE) as RuleDecision.Next).step
+        assertEquals("확인", step.target.label)
+        assertEquals("코레일톡 안내 확인", step.title)
+        assertFalse(step.expected.isMetBy(JEONJU_NOTICE))
+        assertTrue(step.expected.isMetBy(screen("출발 빠른 순", "가는날", "수정")))
+        // 닫은 뒤 다른 안내 창이 이어 떠도 이 창은 닫힌 것이다.
+        assertTrue(step.expected.isMetBy(notice("오늘의 이벤트", "확인")))
+        // 확인이 없으면 닫기를 누른다. 배너처럼 이름 없는 눌림 항목은 판단에서 빼고 누르지 않는다.
+        val event = notice("이벤트 안내", "오늘 하루 보지 않기", "닫기").let {
+            it.copy(nodes = it.nodes + ObservedNode(null, null, true, true, ScreenBounds(0, 300, 500, 600)))
+        }
+        assertEquals("닫기", (rules.nextStep(c, event) as RuleDecision.Next).step.target.label)
+    }
+    @Test fun `고르는 창과 닫기만 보이는 화면과 기존 안내는 일반 안내 창으로 보지 않는다`() {
+        val rules = KorailFlowRules { now }
+        for (o in listOf(notice("변경 안내", "확인", "취소"), notice("변경 안내", "닫기"), notice("변경 안내", "다시 보지 않기"),
+                notice("변경 안내", "확인").let { it.copy(nodes = it.nodes + ObservedNode("", null, true, true, ScreenBounds(0, 0, 10, 10), editable = true)) })) {
+            assertEquals("unknown", rules.screenKind(o))
+            assertTrue(rules.nextStep(c, o) is RuleDecision.Unrecognized)
+        }
+        // 2026-11-23 SM-X520: 제목이 같은 '이용 안내'여도 아니오·네가 있는 질문 창(직통 없음 → 환승 조회)은 누르지 않는다.
+        val transfer = ScreenObservation(1, KorailFlowRules.PACKAGE, listOf(
+            ObservedNode("이용 안내", null, false, true, ScreenBounds(98, 556, 215, 594)),
+            ObservedNode(null, "닫기", true, true, ScreenBounds(2148, 535, 2232, 617)),
+            ObservedNode("직통 열차는 없습니다. 환승 열차로 조회하시겠습니까?", null, false, true, ScreenBounds(91, 621, 672, 655)),
+            ObservedNode("아니오", null, true, true, ScreenBounds(84, 778, 1148, 862)),
+            ObservedNode("네", null, true, true, ScreenBounds(1155, 778, 2220, 862)),
+        ))
+        assertEquals("unknown", rules.screenKind(transfer))
+        assertTrue(rules.nextStep(c, transfer) is RuleDecision.Unrecognized)
+        assertEquals("notice_companion", rules.screenKind(notice("이 좌석은 4인 동반석 입니다.", "닫기", "확인")))
+        assertEquals("notice_train", rules.screenKind(notice("서대구정차 열차입니다.", "확인")))
+    }
+    @Test fun `열차 조회 뒤 안내 창이 뜨면 조회를 확정하고 닫은 뒤 결과 목록을 이어 처리한다`() {
+        val rules = KorailFlowRules { now }
+        val search = (rules.nextStep(c, QUERY_FORM) as RuleDecision.Next).step
+        assertEquals("확인한 조건으로 열차 조회", search.title)
+        // 안내 모드에서는 기대 화면이 처음 보일 때 확정한다. 안내 창이 기대 화면 대신 떠도 조회한 것으로 확정해야 한다.
+        assertTrue(search.expected.isMetBy(JEONJU_NOTICE))
+        search.onExecuted!!.invoke()
+        assertEquals("확인", (rules.step(c, JEONJU_NOTICE) as RuleDecision.Next).step.target.label)
+        val results = screen("출발 빠른 순", "가는날", "2026년 11월 7일 (토) 9시 이후", "열차 종류")
+        assertEquals("열차와 조회 옵션 설정", (rules.step(c, results) as RuleDecision.Next).step.title)
+    }
+    @Test fun `같은 안내 창은 새 조회를 거쳐도 두 번까지만 닫고 세 번째는 사용자에게 넘긴다`() {
+        val rules = KorailFlowRules { now }
+        repeat(2) {
+            assertEquals("열차 조회", (rules.step(c, QUERY_FORM) as RuleDecision.Next).step.target.label)
+            assertEquals("확인", (rules.step(c, JEONJU_NOTICE) as RuleDecision.Next).step.target.label)
+        }
+        assertEquals("열차 조회", (rules.step(c, QUERY_FORM) as RuleDecision.Next).step.target.label)
+        val stop = rules.step(c, JEONJU_NOTICE) as RuleDecision.Recover
+        assertEquals(RecoveryReason.SCREEN_UNKNOWN, stop.reason)
+        assertEquals("NOTICE_REPEATED", stop.code)
+        // 다른 안내 창은 따로 센다. 새 도움 실행(reset)은 처음부터 센다.
+        assertTrue(rules.step(c, notice("오늘의 이벤트", "확인")) is RuleDecision.Next)
+        rules.reset()
+        assertTrue(rules.step(c, JEONJU_NOTICE) is RuleDecision.Next)
+    }
+    @Test fun `안내 창 닫기를 제안만 한 판단은 횟수에 남지 않는다`() {
+        val rules = KorailFlowRules { now }
+        repeat(3) { assertTrue(rules.nextStep(c, JEONJU_NOTICE) is RuleDecision.Next) }
+    }
+
     private fun withOptionSummary(
         tab: ScreenObservation, type: String = "전체 열차", direct: String = "직통",
         adjacent: String = "인접역 미포함", suseo: String = "서울·용산 - 수서 함께 보기 미포함",
@@ -323,6 +418,28 @@ class KorailFlowRulesTest {
         ObservedNode("선택 완료", null, true, true, ScreenBounds(0, 600, 300, 650)),
     ))
 
+    private val QUERY_FORM get() = scheduleForm("2026년 11월 7일 (토) 9시 이후")
+    /** 2026-11-23 SM-X520 전주 출발 '열차 조회' 뒤 덤프(노드 12개). 본문은 줄였다. 버튼마다 같은 영역의 이름 없는 눌림 틀이 있다. */
+    private val JEONJU_NOTICE get() = ScreenObservation(60, KorailFlowRules.PACKAGE, listOf(
+        ObservedNode("이용 안내", null, false, true, ScreenBounds(98, 408, 215, 446)),
+        ObservedNode(null, null, true, true, ScreenBounds(2148, 387, 2232, 469)),
+        ObservedNode(null, null, true, true, ScreenBounds(84, 927, 2220, 1011)),
+        ObservedNode(null, "닫기", true, true, ScreenBounds(2148, 387, 2232, 469)),
+        ObservedNode(null, null, true, true, ScreenBounds(2148, 387, 2232, 469)),
+        ObservedNode("<전주역 주차장 운영변경 안내>\n\n전주역 증축공사로 인해 역사 전면 주차장 이용이 중단됩니다.", null, false, true,
+            ScreenBounds(91, 469, 1082, 785)),
+        ObservedNode(null, null, true, true, ScreenBounds(91, 822, 306, 906)),
+        ObservedNode("확인", null, true, true, ScreenBounds(84, 927, 2220, 1011)),
+        ObservedNode(null, null, true, true, ScreenBounds(84, 927, 2220, 1011)),
+        ObservedNode(null, null, true, true, ScreenBounds(91, 822, 306, 906)),
+        ObservedNode("다시 보지 않기", null, true, true, ScreenBounds(91, 822, 306, 906)),
+        ObservedNode(null, null, true, true, ScreenBounds(91, 822, 306, 906)),
+    ), 11855, ScreenBounds(0, 53, 2304, 1356))
+    /** 제목·본문(누르지 않음)과 버튼들로 된 창. */
+    private fun notice(body: String, vararg buttons: String) = ScreenObservation(1, KorailFlowRules.PACKAGE,
+        listOf(ObservedNode(body, null, false, true, ScreenBounds(0, 0, 500, 200))) + buttons.mapIndexed { i, s ->
+            ObservedNode(s, null, true, true, ScreenBounds(i * 200, 220, i * 200 + 180, 260))
+        })
     private fun scheduleForm(date: String) = screen("출발역 서울 선택됨", "도착역 부산 선택됨", "가는날, $date, 버튼",
         "인원, 어른 1명, 버튼", "좌석, 일반 좌석, 버튼", "열차 조회")
     private val CALENDAR get() = screen("가는날 선택", "2026년 11월", "11월 7일 (토)", "9시", "선택 완료")

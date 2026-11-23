@@ -68,6 +68,17 @@ class CheckTravelDateTest {
     }
 
     @Test
+    fun stationNameAfterNumberedDateIsNotADuration() {
+        // 2026-11-23 SM-X520: '10일 전주에서'의 '전'(전주역)을 '3일 전' 같은 기간으로 오인해 계산을 건너뛰었다.
+        assertEquals("2026-12-10", check("12월 10일 전주에서 울산 오후 1시 이후", null))
+        assertEquals("2026-11-22", check("22일 전주 가요", null))
+        assertEquals("2026-11-12", check("12일 후포에서 출발", null))
+        assertNull(check("3일 전에 갈게요", null))
+        assertNull(check("3일 후에 출발", null))
+        assertNull(check("2일간 여행", null))
+    }
+
+    @Test
     fun numberedDateCrossesYearEnd() {
         val result = checkTravelDate("3일이요", "2026-12-20T09:00:00+09:00", null, dated(null))
         assertEquals("2027-01-03", result.conditions.travelDate)
