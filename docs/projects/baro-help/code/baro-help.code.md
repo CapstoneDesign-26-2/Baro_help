@@ -193,4 +193,22 @@ main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.
 
 - SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
 
+- compareSameRecording은 준비 창에서 합성 정답을 표시하고 CountDownLatch로 사용자 시작 버튼을 기다린다(120초). 준비 버튼을 누르면 COUNTDOWN으로 넘어가며 취소하거나 창이 포커스를 잃으면 CANCELLED로 끝낸다. 녹음 직전 메인 스레드에서 창의 포커스와 Idle 상태를 확인한다. AudioRecord 시작 후에만 RECORDING을 보낸다. 결과의 startTrigger/startWaitMs는 준비 시점만 설명하며 decoder 시간에 합산하지 않는다. legacyModesDecodeSyntheticPcm은 별도 명시 sttLegacyProbe 실행으로 마이크 없는 기존 JNI 호출·버퍼 불변·복합 설정 거부를 확인한다. 두 테스트는 메서드 이름으로 선택 실행한다.
+
 - 어휘 힌트 후보는 SttContentProbe.RAIL_PROMPT_ID/RAIL_PROMPT, comparisonModes/promptFor/validateInput이 고정 설정과 입력 종류를 검증한다. decode의 nullable prompt는 Debug JNI에서 호출 동안 보존하고 initial_prompt에만 연결한다. comparison 생략 시 기존 beam5 비교를 유지한다. SttContentProbeDeviceTest는 설정 ID/힌트 해시와 무발화 unexpectedText를 별도 출력한다. 세부 spec은 기존 평가 guide를 따른다. 위 역방향 매핑을 그대로 적용하며 CMake·제품 경로는 변경하지 않는다.
+
+- 재시도 비교 후보는 SttContentProbe.NO_FALLBACK_ID(`greedy-no-fallback-v1`)다. 기기 테스트가 해당 모드에서만 decode의 noFallback을 켜고 Debug JNI가 temperature_inc=0을 지정한다. 기본 호출은 false로 기존 설정을 유지한다. native는 이 후보와 Beam/힌트의 동시 적용을 거부한다. 동일 평가 소스의 역방향 매핑을 적용하며 제품 transcribe는 바꾸지 않는다.
+
+## STT 기준 구간 오류 분류
+
+- debug/.../speech/SttErrorClassifier.kt의 classify는 고정 Reference/Span과 nullable 전사를 받아 상태·최소 비용·고정 Field별 EditCounts만 반환한다. prepare는 기존 SttContentProbe.normalized를 재사용하고 정답 개수·길이·정규화 위치·겹침을 검증한다. 입력 문자열을 Result에 보관하지 않는다.
+- align/mergeCounts는 UTF-16 문자 비용과 구간별 편집 집계를 두 행으로 유지한다. 최적 경로의 집계가 다르거나 삽입 경계의 구간이 다르면 모호함을 전파하며 결과 집계를 비운다. 여러 명시 정답 중 최소 비용만 비교한다. 시간·역·인원을 의미 해석하지 않는다.
+- test/.../speech/SttErrorClassifierTest.kt는 고정 합성 사례로 명시 숫자 대안·오인식 표기·구간별 편집·모호함 전파·상한·원문 미보관을 검증한다. 실제 평가기·JNI·제품 호출은 없다.
+- 코드 → 문서 역방향 매핑: 위 Debug 함수와 Unit → guide/stt-error-classification.md, 이 코드맵, 엣지맵, verification/verification.md, 루트 README, guide/technical-direction.md. 문서 진입점은 docs/README.md·AGENTS.md에 둔다.
+
+## STT 구간 진단 평가기 연결
+
+- debug/.../speech/SttFieldEvaluation.kt의 referencesFor는 명시 fixed-eight-v1·고정 caseId·입력 종류·정답 대안을 녹음 전에 대조한다. validateProtocol은 실제 비교 방식·녹음 길이·실행 순서를 확인한다. summarize는 SttErrorClassifier의 고정 상태·거리·field별 편집 수를 JSON용 map으로 바꾸고 무발화는 SILENCE_SEPARATE, 분류 입력 상한 밖은 UNAVAILABLE로 분리한다.
+- SttErrorClassifier.kt와 해당 Unit은 PR #30 `84b3ff7`에서 그대로 재사용했다. 정규화는 기존 SttContentProbe.normalized이며 Span은 정규화된 정답의 UTF-16 위치다. 정답 구간을 받아 문자 편집을 집계하며 실제 의미를 추출하거나 교정하지 않는다.
+- androidTest/.../speech/SttContentProbeDeviceTest.kt는 referenceSet 생략 시 기존 결과를 유지하고 명시 시 fieldErrors를 추가한다. fieldDiagnosticsFromSyntheticText는 별도 sttFieldProbeSmoke 플래그의 JSON 연결 smoke이며 마이크·모델을 호출하지 않는다. test/.../speech/SttFieldEvaluationTest.kt는 고정 구간·spec·상태·원문 미포함을 검증한다.
+- 코드 → 문서 역방향 매핑: 위 Debug 함수·Unit·기기 테스트 → guide/stt-field-evaluation.md, guide/stt-content-evaluation.md, 이 코드맵, edges, verification, 루트 README, guide/technical-direction.md. 문서 진입점은 docs/README.md·AGENTS.md다. 제품 계약·JNI는 이번 연결에서 변경하지 않았다.

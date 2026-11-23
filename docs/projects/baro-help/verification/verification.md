@@ -595,7 +595,34 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 
 후속 S23+ Android 15 실기기: 무발화 3/3에서 NO_SPEECH·임의 문장 미확정, 정상/작은 목소리 각 2/2 정상 확정, 처리 중 취소·즉시 재시작과 준비 중 종료 버튼 숨김을 확인했다. 모델 부재는 BYPASS_MISSING_MODEL 후 정상 인식, 잘못된 헤더의 테스트 파일은 LOAD_FAILED/VAD_FAILED와 기존 실패 안내, 정상 파일 복원 후 해시 일치·VAD OK·정상 인식을 확인했다. 현재 기기는 정상 모델 배치 상태다. 배경 소음·모든 저음량 음성·준비 중 취소·양 모드 전체 흐름은 미검증이다. Release와 VAD 모델 부재에서는 무음 차단이 동작하지 않는 선택적 Debug 보완이다.
 
+## STT 기준 구간 오류 분류 (2026-11-22)
+
+계획은 [stt-error-classifier.md](../../../plan/stt-error-classifier.md), 입력·출력은 [기준 구간 오류 분류 안내](../guide/stt-error-classification.md)를 따른다. 기준 main 712214f에서 Debug 순수 함수와 합성 Unit만 독립 구현했다. SttContentProbe.normalized를 재사용하고 기존 matches/spec/JNI/제품은 변경하지 않았다.
+
+```powershell
+$env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
+$env:ANDROID_HOME='C:/Android/Sdk'
+./android/gradlew.bat -p android '-Pandroid.overridePathCheck=true' :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug --console=plain
+```
+
+- 최초 Unit 254개·Debug/Release·Lint 성공(1분 32초). review에서 정상 접미부 이후 모호함 전파·동시 두 구간 변경·5전/2요 분류의 3개 사례를 추가해 :app:testDebugUnitTest를 재실행했다(4초). 최종 257개, 신규 분류 28개 모두 실패·오류·생략 0이다. 테스트 소스 변경 후 :app:lintDebug 재실행도 성공(8초), 오류 0·기존 경고 18·힌트 2다.
+- whisperCppDir 없는 빌드로 순수 함수의 native 독립성을 확인했다. APK DEX의 SttErrorClassifier descriptor는 Debug 1개·Release 0개다. 기존 SttContentProbeTest도 포함한 전체 Unit 결과이며 제품 실제 인식·Whisper 연동 검증이 아니다.
+- review: 두 행 DP의 최소 비용·집계 동률·경계 모호함, 정규화 위치, 입력 불변, enum/숫자만 가진 Result와 고정 예외 메시지, 제품·기존 판정 미변경을 확인했다. 검증 보강 외 런타임 함수 수정은 없었다.
+- App(E2E): 이번 함수의 평가기 연결·마이크·기기 입력·실제 오류 분류·정확도 개선은 미실행이다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 자동 검증). 기기에 APK를 설치하거나 기존 모델을 변경하지 않았다.
+
 ## STT 내용 A/B 평가
+
+### 온도 재시도 후보 평가 (2026-11-22)
+
+계획은 [stt-fallback-evaluation.md](../../../plan/stt-fallback-evaluation.md), 상세 실행 근거는 [2026-11-22 보고](../../../reports/2026-11-22.md)를 따른다. 최신 main `712214f` 기준 Debug 평가에만 greedy-no-fallback-v1 후보를 추가했다. Unit 230개 실패·오류·생략 0, Whisper 포함 Debug/Release/Lint/androidTest APK 생성 성공(3분 2초), Lint 오류 0·경고 18·힌트 2다. APK DEX/JNI 평가 코드의 Debug 포함·Release 제외도 확인했다. 기기 평가·정확도 개선·제품 적용과는 구분한다. 기기 실행·복구 여부는 일일 보고의 진행 상태를 따른다.
+
+최초 실제 입력 10회 중 사용자 정정에 따라 3회를 제외했다. 시작 버튼 보완 뒤 오전 첫 회차를 보충해 총 11회 실행 중 고정 유효 표본 8회(발화 7·무발화 1)를 확보했다. 발화는 양쪽 4/7 일치이며 무발화는 양쪽 임의 TEXT다. 동일 PCM 불변과 기존 앱·테스트 APK·모델의 해시 보존·최종 복구를 확인했다. 제품 적용 보류이며 기존 과거 평가와 합산하지 않는다.
+
+후속 안내 창·합성 테스트 변경 후 Whisper 포함 Debug/Release/Lint/androidTest APK 재검증 성공(8초, Unit 대상 불변으로 기존 230개 결과 재사용). nf-am-1에서 사용자 시작 버튼 대기 14264ms 뒤 COUNTDOWN→RECORDING, 양쪽 accepted=true·사용자 실제 발화 확인을 마쳤다. 별도 sttLegacyProbe의 legacyModesDecodeSyntheticPcm은 마이크 없이 Greedy·Beam·힌트 기본 JNI 호출·PCM 불변·복합 설정 3개 거부를 확인해 1개 50.117초 통과했다. 합성 TEXT는 정확도 표본에 포함하지 않는다.
+
+PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE-01은 미입력 120초 준비 실패·녹음/추론/결과 없음·창 정리를 확인했다(JUnit 121.175초, 예상 AssertionError로 1 failure). 버튼을 눌렀던 첫 시도는 조건 미충족으로 제외했다. CUE-02는 ADB로 준비 버튼·녹음 중 HOME·약 2초 뒤 복귀를 조작해 PCM 불변·평가 완료·마이크 사용 종료, 사용자 실제 화면 확인을 마쳤다(명시 테스트 1개 105.009초 통과). 둘 다 고정 품질 표본·제품 세션 이탈 검증에는 합산하지 않는다. 배경 실제 음성 보존·모든 화면 이탈 경로는 미검증이다. 상세는 일일 보고의 CUE-01/02를 따른다.
+
+### 기존 Beam·힌트 평가 기록
 
 계획은 docs/plan/archive/stt-content-evaluation.md, 준비·실행은 [평가 안내](../guide/stt-content-evaluation.md)를 따른다. Unit은 SttContentProbeTest, 빌드는 Whisper 포함 Debug/Release/Lint/androidTest APK 생성이다. App 계층은 명시 sttContentProbe와 합성 spec을 준 기기 실행이며 실사용 음성 정확도 자동 검증과 다르다. 통과/오류/빈 전사·허용 전사형 불일치를 구분하고 원문은 출력하지 않는다. 초기 준비 단계 이후 빌드·실기기 평가를 진행했다. 최신 결과는 아래 2026-11-20 기기 평가 기록을 따른다.
 
@@ -740,6 +767,35 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - App(E2E): SM-X520(실제 Gemma GPU debug 빌드, debug 명령으로 요청 입력). 안내 중 카드를 접고 수정 전과 같은 좌표(2070,1271)를 눌렀다. 수정 전에는 카드 창이 터치를 받았고, 수정 후에는 코레일톡 창이 받아 전체메뉴가 열렸다. 이어서 `SCREEN_UNKNOWN` 복구 카드의 뒤로 가기로 첫 화면에 돌아와 안내가 재개됐다(`recovery.back SENT` → `recovery.resume by BACK`). 같은 날 '나의 티켓' → 로그인 화면(`LOGIN_BEFORE_BOOKING`, OFF_PATH)에서도 뒤로 가기 복귀를 확인했다. 예약·결제는 누르지 않았다.
 - 화면 변화: 카드 그림자 대신 2dp 테두리를 쓴다. 회전 시 창 폭을 다시 계산한다(회전 실기기 확인은 하지 않음).
 
+## PR #29 최신 main 반영 검증 (2026-11-22)
+
+- 기존 평가 브랜치 `7e315e3`와 main `1612871`을 커밋 없이 로컬 병합했다. 충돌은 같은 날짜 보고서의 add/add 1개였다. AI 보고 133줄과 STT 보고 97줄을 본문 변경 없이 보존하고 제목 계층만 맞췄다. main의 앱·AI 코드와 문서는 그대로 반영했다.
+- 기존 보고의 Whisper 포함 전체 명령(`:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest`) 재실행: BUILD SUCCESSFUL 1분 39초, 133태스크 중 32실행·101재사용. Unit 265개 실패·오류·생략 0, Lint 오류 0·경고 18·힌트 2.
+- SDK dexdump의 정의된 SttContentProbe 클래스는 Debug 1개·Release 0개다. readelf로 확인한 평가 JNI 동적 export도 각각 1개·0개이며 양쪽 APK에 Whisper native 라이브러리가 포함됐다. DEX 안의 이름 문자열 출현 수는 클래스 정의 수로 세지 않았다.
+- 기존 평가 Kotlin/JNI·Unit 4개는 병합 전과 동일하다. main 대비 Android 차이도 원래 PR #29의 평가 소스 4개뿐이다. 제품 decoder·정규화·고정 정답·기기 실행 절차를 추가 수정하지 않았다.
+- 문서 10개의 상대 링크 180개·제목 링크 3개, 보고서 양쪽 본문 보존, 충돌 표식·공백 검사를 통과했다. 보조 스크립트·보고서 원본 사본·빌드 로그는 Git 제외 artifacts/stt-main-sync/에 보관했다.
+- App(E2E)·실제 JNI 호출·발화 재평가는 이번에 미실행이다. 기기 설치·모델 변경·원문 기록을 하지 않았다. 이전 4/7과 CUE 결과는 기존 APK의 기록이며 최신 main의 실제 동작 통과로 해석하지 않는다. 로컬 병합 커밋과 원격 PR 갱신은 사용자 승인 후 진행한다.
+
+## STT 구간 진단 평가기 연결 (2026-11-22)
+
+계획은 [stt-field-evaluation.md](../../../plan/stt-field-evaluation.md), 입력·결과는 [연결 안내](../guide/stt-field-evaluation.md)를 따른다. 착수 main `1612871`에 필요한 PR #29 `0b98daa`·PR #30 `84b3ff7` 구현을 재사용했고 PR #33의 고정 정의를 코드로 연결했다. 일반 앱 재확인으로 범위를 넓히지 않았다.
+
+- Unit: :app:testDebugUnitTest 307개, 실패·오류·생략 0. 기존 265개와 선행 분류기 28개, 새 연결 14개다. 고정 8회·정답 대안·UTF-16 구간, 손상 표기·짧은 답변·OTHER, legacy 생략, 잘못된 spec, null/blank/모호함/상한·원문 미포함을 확인했다.
+- Integration/빌드: Whisper 포함 :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest 성공, 2분 15초, 133태스크 중 108실행·25재사용. Lint 오류 0·경고 18·힌트 2. 정의된 SttContentProbe 및 평가 JNI export는 Debug 1개·Release 0개이고, 추가한 SttErrorClassifier·SttFieldEvaluation도 Release DEX에 없다.
+- Integration(JSON): S23+ SM-S916N / Android 15에서 #fieldDiagnosticsFromSyntheticText 1개 0.036초 통과. 마이크·모델 호출 없이 합성 오전→5전 치환 1회·이후→2요 치환 2회와 null·무발화 직렬화를 확인했다. 실제 손상된 발화를 수집한 결과가 아니다.
+- App(평가 경로): buildRef=0b98daa+dirty, referenceSet=fixed-eight-v1, nf-am-1 실제 발화 1회. 사용자가 준비 버튼과 안내에 따른 지정 문장 1회 발화를 확인했다. 대기 3995ms 후 COUNTDOWN→RECORDING→양쪽 DECODING, 16kHz 240000 samples·입력 불변을 확인했다. 양쪽 TEXT·accepted=true·fieldErrors MATCH/거리 0/빈 byField다. 모델 로딩 포함 시간은 Greedy 3486ms·후보 3364ms, 명시 테스트 전체 30.447초다.
+- 이 1회는 연결 확인이다. 고정 8회 전체 재평가·실제 오인식 상태의 구간 진단·입력 종료 비교·정확도 개선·제품 App(E2E)는 미검증이며 기존 4/7과 합산하지 않는다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 App 자동 검증).
+- 기존 앱·계측 APK로 복구하고 설치 파일 SHA-256 295e278b…9430f / eb3c380d…2f6ff, Whisper/VAD 해시 보존, 원문 OFF·Idle·RECORD_AUDIO 실행 종료를 확인했다. 실제 전사·음성·화면은 저장하지 않았고 원문 없는 결과·빌드 로그·APK 백업은 Git 제외 artifacts/stt-field-evaluation/에만 둔다.
+
+## 게시용 적용 자동 검증 (2026-11-23)
+
+최신 main `de1b8b5`에 선행 PR #29/#30/#33/#34의 변경과 첫 연결 `4489b2c`를 구분해 적용한 `codex/stt-field-publication-jinse`의 실제 작업 파일로 검증했다. 선행 PR은 조회 시 미병합이며 main 반영 완료가 아니다. 제품 main 소스·빌드 설정은 최신 main, Debug·Unit·계측 소스는 원본 `4489b2c`와 같다.
+
+- Whisper 포함 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, 3분 2초·133개 태스크 실행. Unit 307개 실패·오류·생략 0. Lint 오류 0·경고 18·힌트 2.
+- SttContentProbe·SttErrorClassifier·SttFieldEvaluation 정의는 Debug 각각 1개·Release 0개, 평가 JNI decode export는 Debug 1개·Release 0개. 양쪽 Whisper 포함과 APK 3개 해시를 확인했다.
+- 이번 APK의 기기 설치·합성 JSON·실제 발화는 실행하지 않았다. 기존 기기 결과를 이번 빌드의 기능 성공으로 대체하지 않는다. 모델·녹음·제품 설정 변경과 오인식 개선은 없다.
+- 상세 범위·미검증·게시 기준은 [게시용 계획](../../../plan/stt-field-publication.md), [일일 보고](../../../reports/2026-11-23.md)를 따른다. 빌드·XML·APK 원본은 Git 제외 artifacts/stt-field-publication에만 둔다.
+
 ## 여러 유형 승객 무한 반복 수정 (2026-11-23)
 
 기준선 main `de1b8b5`. 팀장이 갤탭에서 발견한 결함이다. 어른 1·경로 1 요청에서 인원 화면 ↔ 조회 화면 안내가 끝없이 반복됐다(진단 로그 10:28~10:29: `passengers.evaluate`와 `form.evaluate`가 번갈아 반복). 화면 덤프로 확인한 원인은 이렇다. 여러 유형을 적용하면 조회 화면 인원 칸이 '인원, 2명, 버튼'처럼 합계만 보이는데, 규칙(`readCounts`)이 유형별 숫자를 찾지 못해 0명으로 읽었다. 그 결과 인원이 다르다고 보고 인원 화면을 다시 열었다.
@@ -748,6 +804,24 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
 - Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0·경고 18.
 - App(E2E): SM-X520(실제 Gemma GPU debug 빌드, debug 명령으로 '12월 10일 전주에서 울산 오후 1시 이후' 입력, 승객 어른 1·경로 1, 안내 모드)에서 확인했다. 조회 화면 '인원, 2명'에서 인원 화면 안내 → 어른 1·경로 1 확인 → '선택 완료' 안내 → 조회 화면으로 돌아와 인원 화면을 다시 열지 않고 '확인한 조건으로 열차 조회'로 진행했다. 조회·예약은 누르지 않았다.
 - 한계: 합계만 보이는 칸은 유형을 알 수 없다. 그래서 인원 화면을 확인하기 전의 합계는 인정하지 않는다(처음 한 번은 인원 화면을 연다).
+
+## STT 게시용 브랜치 main b298d11 반영 (2026-11-23)
+
+기준은 첫 연결 cf278a8과 main b298d11의 미커밋 병합 작업 파일이다. main의 승객 화면 반복 수정(#36)·AI 보고 수치를 반영하고 검증 문서 한 곳의 충돌에서 양쪽 기록을 보존했다. 평가 코드는 원본 4489b2c, 제품 main·승객 Unit은 b298d11과 같음을 Git blob으로 확인했다.
+
+- Whisper 포함 Unit·Debug/Release/Lint/androidTest APK 빌드 성공, 41초·133태스크 중 29실행·104재사용. Unit 308개 실패·오류·생략 0. main의 새 승객 회귀 1개를 포함한다.
+- Lint 오류 0·경고 18·힌트 2. SttContentProbe·SttErrorClassifier·SttFieldEvaluation 클래스는 Debug 각각 1개·Release 0개, 평가 decode JNI export는 Debug 1개·Release 0개. Whisper 양쪽 포함·APK 3개 해시 확인.
+- 기기 설치·발화·모델 교체는 하지 않았다. 합성 JSON·실제 발화는 새 APK에서 미검증이다. 첫 연결의 과거 기기 결과와 구분한다.
+- 상세는 [11월 23일 보고](../../../reports/2026-11-23.md#최신-main-b298d11-반영-후-자동-검증-2026-11-23)를 따른다. 병합 커밋·push·PR 게시는 별도 승인·요청을 따른다.
+
+## 기존 PR #29 통합 준비 (2026-11-23)
+
+새 PR을 만들지 않고 기존 #29에 분류기(#30)·정답 구간 정의(#33)·첫 연결을 모으는 변경안이다. 통합 회귀·앱 오류 인계(#34)는 STT main diff에서 분리하고 관련 PR로 연결한다.
+
+- #29 원래 head 0b98daa를 커밋 없이 병합하고, 충돌 해결 직후 전체 추적 트리가 기존 검증된 d934611과 같음을 확인했다. 이후 변경은 문서 분리·현황 정리뿐이며 Android 전체 소스와 빌드 입력은 그대로다.
+- 기존 Unit 308개·Whisper 포함 Debug/Release/Lint/androidTest APK 및 평가 코드의 Debug 포함·Release 제외 결과를 유지한다. APK 3개 SHA-256과 실제 소스 불변을 대조한다. 새 Unit·빌드·기기 테스트를 실행한 것으로 기록하지 않는다.
+- main AI 보고와 STT 관찰을 보존하고 #34에 속한 계획·통합 관찰만 제외한다. 현황판의 중복 #20 행과 현재 PR 관리 설명을 정리한다.
+- #29 실제 갱신 후 #30/#33의 코드·정의 포함을 확인하고 대체 관계를 기록하는 순서다. 아직 다른 PR을 닫거나 원격을 변경하지 않았다. 계획은 [PR 통합](../../../plan/stt-pr-consolidation.md), 기록은 [일일 보고](../../../reports/2026-11-23.md#pr-29-통합-준비-2026-11-23)를 따른다.
 
 ## 숫자 날짜 뒤 역 이름을 기간으로 오인하던 결함 수정 (2026-11-23)
 
@@ -781,3 +855,21 @@ S23+ SM-S916N에서 debug 세션 명령으로 실제 마이크 녹음·Whisper �
   - 같은 창의 반복 상한 2번은 정한 값이다.
   - 아래 화면과 같은 접근성 창에 겹쳐 그려지는 안내 창은 알아보지 못한다.
   - 회전·다른 역 공지·이벤트 창의 실기기 확인은 하지 않았다.
+
+## PR #29 main 649014e 충돌 정리 (2026-11-23)
+
+게시 head 771f3c3에 고정 main 649014e를 커밋 없이 반영하고, verification 충돌 한 곳에서 양쪽 기록을 보존했다. 제품 main·AI 날짜 Unit은 649014e, STT 평가·speech·JNI·빌드 설정은 기존 #29와 같다. AI 담당의 main 수정을 별도 보정하지 않았다.
+
+- Whisper 포함 `:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. 35초·133태스크 중 28실행·105재사용. Unit 309개 실패·오류·생략 0이며 기존 308개에 AI 날짜 회귀 1개를 포함한다.
+- Lint 오류 0·경고 18·힌트 2. SttContentProbe·SttErrorClassifier·SttFieldEvaluation 정의는 Debug 각각 1개·Release 0개, 평가 decode JNI export는 Debug 1개·Release 0개. Whisper 양쪽 포함·APK 3개 해시 확인.
+- 기기 설치·합성 JSON·실제 발화는 미수행이다. 모델·STT 설정·평가 정답·원문 수집 정책을 바꾸지 않았다. 새 인식 품질 검증으로 일반화하지 않는다.
+- 현재 PR은 #29·#34를 유지하고 #30/#33은 통합 대체 기록 후 종료됐다. 상세는 [일일 보고](../../../reports/2026-11-23.md#pr-29-고정-main-649014e-충돌-정리-2026-11-23)를 따른다. 이 절은 고정 649014e의 검증이며 이후 main을 계속 추적한 결과가 아니다.
+
+## PR #29 평가 준비 취소와 고정 회차 설정 (2026-11-23)
+
+- 기준: #29 `0ebb368`에 main `0676bce`를 반영한 로컬 검토본. 제품 소스·제품 JNI·권한은 main과 같다. [후속 계획](../../../plan/stt-probe-review-followup.md)
+- Unit 317개 실패·오류·생략 0. 고정 8회 정상 설정과 Beam·힌트·녹음 길이·순서 불일치 거부를 확인했다.
+- Whisper 포함 Debug·Release·androidTest APK 빌드 및 Lint 성공. Lint 오류 0·경고 18·힌트 2. 평가 클래스 3개와 평가 JNI는 Debug에서만 확인했고 제품 Whisper JNI는 양쪽에 있다.
+- Android 16 에뮬레이터에 임시 앱 ID로 설치했다. 준비 창 취소, 카운트다운 중 뒤로 가기 및 홈 이동이 `CANCELLED`로 끝났다. 녹음·결과 없이 종료했고 AppOps에서도 해당 패키지의 RECORD_AUDIO 접근을 관찰하지 않았다. 비교 방식·녹음 길이·순서가 다른 설정은 창을 열기 전에 각각 거부됐고, 별도 합성 JSON 계측 1개가 통과했다.
+- 같은 에뮬레이터의 1초 합성 입력은 COUNTDOWN → RECORDING → 두 비교 단계에 도달했고 PCM 16000샘플이 유지됐다. 이 시험에 사용한 빈 모델 파일은 예상대로 디코딩 ERROR를 반환했다. 대체 음성·해석의 `HelpFlowTest` 7개도 통과했다.
+- 실기기 정상 발화와 새 설치본의 Whisper 디코딩 품질은 미검증이다. 검증 명령 미정의(제품 STT 정확도·코레일톡 전체 App 자동 검증).
