@@ -2,9 +2,9 @@
 
 ## 공유 범위와 기준
 
-2026-11-24 기준 원격 main은 bb03aa5이며 STT 평가 기반 [PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29)와 통합 검증/앱 오류 인계 [PR #34](https://github.com/CapstoneDesign-26-2/Baro_help/pull/34)가 병합돼 있다. 중복 PR #30·#33은 종료됐고 [이슈 #20](https://github.com/CapstoneDesign-26-2/Baro_help/issues/20)은 Open이다. 로그인된 GitHub 화면에서 이슈 본문·활동과 PR #29의 병합을 확인하고 원격 Git 병합 기록과 대조했다. 완료 승인이나 잔여 STT 과제 분리 결정은 확인되지 않았다.
+최초 공유 시점인 2026-11-24에 원격 main bb03aa5와 STT 평가 기반 [PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29)·통합 검증/앱 오류 인계 [PR #34](https://github.com/CapstoneDesign-26-2/Baro_help/pull/34)의 병합을 확인했다. 당시 로그인된 GitHub 화면에서 중복 PR #30·#33 종료와 [이슈 #20](https://github.com/CapstoneDesign-26-2/Baro_help/issues/20) Open도 확인했다. 완료 승인이나 잔여 STT 과제 분리 결정은 확인되지 않았다. 이번 Beam5 문서 갱신 준비에서도 fetch로 main bb03aa5·게시 브랜치 1f5106f를 재확인했지만, 웹은 로그아웃/404여서 최신 PR 리뷰·이슈 상태는 확인하지 못했다.
 
-이번 공유는 **로컬 5c0c581까지 수행한 후속 실험의 결과·한계·검토 사항을 담은 문서**다. 그 실험 소스/APK를 최신 main에서 실행한 결과가 아니다. 미게시 누적 평가 코드·원음 수집 도구·모델 준비 기능은 이 문서 PR에 포함하지 않는다. 문서만으로 main에 새 평가 기능이 생겼다고 해석하지 않는다.
+이번 공유는 **로컬 5c0c581의 BASE·SMALL 비교와 921882e의 시간·관계 실패 Beam5 비교 결과·한계·검토 사항을 담은 문서**다. 그 실험 소스/APK를 최신 main에서 실행한 결과가 아니다. 미게시 누적 평가 코드·원음 수집 도구·모델 준비 기능은 이 문서 PR에 포함하지 않는다. 문서만으로 main에 새 평가 기능이 생겼다고 해석하지 않는다.
 
 ## 같은 실패 원음의 비교 결과
 
@@ -24,9 +24,24 @@
 
 판정은 **HOLD_REGRESSION**이다. 목표 실패 회복 1건과 정상 정답 손실 1건을 함께 기록하며 제품 BASE 유지·SMALL 일괄 교체 보류를 제안한다. 고정 5개 원본·모델별 한 번·총 native 10회에서 종료했고 새 발화나 추가 모델을 시험하지 않았다. SMALL은 모두 현행 기본 처리 예산 30000ms 미만이었지만 더 느렸고, 예산 미만이 제품 적합성이나 메모리 검증은 아니다. 과거 Android 예제 앱의 로딩 제외 시간·다른 녹음/설정의 점수와 합산하지 않는다.
 
+## 같은 시간·관계 실패의 Beam5 추가 비교
+
+로컬 커밋 921882e에서 기존 repro-pm-03의 전체 PCM·BASE·정답·현재 변환·한국어/CPU 4·무힌트·VAD 미적용·새 context를 유지하고 탐색 방식만 Greedy/Beam5로 바꿨다. 이전 5.12초 일반 요청 Beam5 시험과 다른 입력이며 점수·시간을 합산하지 않는다. 새 녹음·모델 다운로드·전처리·제품 설정 변경은 없다.
+
+| 설정 | 전체 허용 정답 | 구간 판정/거리 | 로딩 포함(ms) |
+|---|---|---|---:|
+| BASE Greedy | 불일치 | MISMATCH / 6 | 4364 |
+| BASE Beam5 | 불일치 | MISMATCH / 6 | 4630 |
+
+양쪽 모두 TIME 삭제 1·RELATION 삭제 1·OTHER 삭제 1/치환 3, pm=true/time=false/relation=false/badRelation=false였다. 기준선에서 오류를 재현했으나 후보가 전체 정답을 회복하지 못해 **NO_GAIN**으로 종료했다. 실제 전사를 저장하지 않아 두 출력의 모든 문자 동일성은 알 수 없다. native 시작/완료 각 2회만 실행했고, 후보 회복·지연 기준 통과를 전제로 한 정상 3쌍은 미실행이다. 정상 보존/전반 개선을 주장하지 않는다.
+
+이 실험 소스에서 Unit 456개(신규 3개) 실패/오류/생략 0·Whisper 포함 Debug/Release/계측 빌드·Lint 오류 0/경고 18/힌트 2를 확인했다. 기존 평가 helper/JNI의 Debug 포함·Release 제외와 APK WAV/모델 미포함, PC 분기·2배/30000ms 경계, 실제 USB 합성 수신/형식 거부 각 1회도 확인했다. 실측 후 원래 앱/계측 APK 쌍을 복구·재추출해 백업 해시를 대조했고 모델·원문 OFF·Idle·기기 WAV 수·원본/메타데이터·포트 정리를 확인했다. 원음/전사·APK·원시 결과는 게시하지 않는다. 이번 문서 준비 자체에서 새 빌드·기기 시험을 한 것은 아니다.
+
+이번 고정 입력에서 Beam5의 개선 근거를 얻지 못했으며, 기존 SMALL의 HOLD_REGRESSION과 제품 BASE 유지 제안은 그대로다. 오류 원인·오전/역명·다른 화자/소음·제품 VAD/큐/UI·전체 App은 이번 후보에서 미검증이다. #20의 내용 보완은 여전히 미완료이며 실험 종료를 이슈 완료로 처리하지 않는다.
+
 ## 실제 확인과 미확인
 
-- 위 로컬 실험 소스에서 Unit 453개(신규 5개) 실패/오류/생략 0, 고정 Whisper 포함 Debug/Release/계측 APK 빌드·Lint 오류 0/경고 18/힌트 2를 확인했다. 명령은 로컬 whisperCppDir를 지정한 :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest다.
+- 아래 항목은 앞선 BASE·SMALL 비교의 기록이다. 그 로컬 실험 소스에서 Unit 453개(신규 5개) 실패/오류/생략 0, 고정 Whisper 포함 Debug/Release/계측 APK 빌드·Lint 오류 0/경고 18/힌트 2를 확인했다. 명령은 로컬 whisperCppDir를 지정한 :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest다. Beam5의 456개·native 2회와 합산하지 않는다.
 - Debug helper/기존 평가 JNI 정의는 Debug 각 1/Release 0, APK WAV/가중치 미포함·제품/JNI·기존 정답 불변을 확인했다. 동일 APK의 실제 USB 합성 수신/형식 거부 각 1회도 완료했다. PC 분기·기술 실패와 29999/30000ms 경계를 합성 수치로 검산했다.
 - S23+ SM-S916N/Android 15에서 실제 비교 10회·모델/입력 해시·PCM/사본 불변을 확인했다. 준비의 Windows 표준입력 전송 절단/해시 실패는 인식 표본과 분리하고, ADB sync 합성 바이트 및 전체 모델 해시 일치 뒤에만 설치/추론했다.
 - 원래 앱/계측 APK 백업·복구/재추출 해시, 기존 Whisper/VAD 모델·원문 OFF·Idle·기기 WAV 수·원본/메타데이터·포트 제거를 확인했다. 이번 실행의 별도 SMALL/임시 파일은 제거했다. 새 원음·실제 전사 저장은 없고 기존 원음의 보관 기한을 연장하지 않았다. 원음·가중치·APK·진단 원본은 저장소에 올리지 않는다.
