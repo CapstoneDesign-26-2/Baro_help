@@ -83,4 +83,4 @@
 | [screen-reasoning-eval-issues](archive/screen-reasoning-eval-issues.md) | 화면 추론 이슈 #17·#18·#20 초안과 게시 기록 | PR #19, #21 |
 | [korail-notice-popup](archive/korail-notice-popup.md) | 코레일톡 안내 창(역 공지 등)을 버튼 구성으로 알아보고 앱이 닫기 | PR #38 |
 | [issue20-accessibility-recovery](archive/issue20-accessibility-recovery.md) | S23+ 실제 서비스 해제·복구: 안내 및 자동 수행 복구 대기 | 2026-11-27 main bb03aa5에서 안전 종료·비재개·명시적 새 입력 확인. 실제 클릭 도중 해제는 미검증 |
-| [issue20-incoming-call](archive/issue20-incoming-call.md) | 안내 중 실제 상단 수신 표시·미응답 종료 | 2026-11-27 같은 APK에서 전화 버튼 가림 없음·수신 표시 소멸 후 날짜 안내 유지 확인. 통화 연결·직접 거절·전체 화면·자동 수행 수신은 미검증 |
+| [issue20-incoming-call](archive/issue20-incoming-call.md) | 안내 중 실제 상단 수신 표시·미응답 종료 | 2026-11-27 안내에서 가림 없음·소멸 후 안내 유지 확인. 후속 자동 수행은 상단 수신 표시 중 조작 지속을 사용자가 확인해 앱 담당 정책 검토 필요로 기록([보고](../reports/2026-11-27.md)). 통화 연결·직접 거절·전체 화면은 미검증 |
