@@ -17,6 +17,7 @@ import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.engine.TripTask
 import com.barohelp.app.session.SessionTiming
 import com.barohelp.app.speech.WhisperNative
 import com.barohelp.app.speech.WhisperSpeechRecognitionEngine
@@ -59,6 +60,7 @@ fun createAppComponents(context: Context): AppComponents {
             override fun nextStep(conditions: TripConditions, observation: ScreenObservation) =
                 if (observation.packageName == TEST_TARGET_PACKAGE) TestTargetRules.nextStep(conditions, observation)
                 else korail.nextStep(conditions, observation)
+            override fun nextStep(task: TripTask, observation: ScreenObservation) = korail.nextStep(task, observation)
             override fun needsOcr(observation: ScreenObservation) = korail.needsOcr(observation)
             override fun reset() = korail.reset()
             override fun commit() = korail.commit()

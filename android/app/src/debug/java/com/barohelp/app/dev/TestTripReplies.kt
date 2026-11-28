@@ -4,6 +4,7 @@ import com.barohelp.app.engine.PassengerCounts
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.barohelp.app.engine.TripTask
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -18,6 +19,11 @@ object TestTripReplies {
     val NO_DATE = listOf("날짜 미정", "nodate")
 
     fun next(request: TripInterpretationRequest): TripInterpretation {
+        when (request.userText) {
+            "내 표 보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
+            "결제한 승차권을 반환하고 싶어요" -> return TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET)
+            "표 좀 봐줘" -> return TripInterpretation(TripConditions(), task = null)
+        }
         val previous = request.currentInterpretation ?: return TripInterpretation(
             TripConditions(departureStation = "서울", arrivalStation = "부산",
                 travelDate = if (NO_DATE.any { request.userText.contains(it) }) null else fixtureDate(request, 1)),

@@ -9,6 +9,7 @@ import com.barohelp.app.diagnostics.DiagnosticEvent
 import com.barohelp.app.diagnostics.DiagnosticPhase
 import com.barohelp.app.diagnostics.SessionDiagnostics
 import com.barohelp.app.engine.*
+import com.barohelp.app.korail.KorailFlowRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +32,77 @@ import java.util.TimeZone
 class HelpSessionControllerTest {
     private val timing = SessionTiming(1_000, 1_000, 1_000, 100, 500, 5, screenReadRetryDelayMillis = 100,
         speechPreparationTimeoutMillis = 1_000, speechProcessingTimeoutMillis = 1_000)
+
+    @Test
+    fun `내 티켓은 예매 조건 없이 두 모드에서 진입하고 로그인은 직접 기다린다`() = runTest {
+        val home = observation("어디로 떠나볼까요?", "열차 조회", "나의 티켓").copy(packageName = KorailFlowRules.PACKAGE)
+        val login = observation("로그인", "비밀번호").copy(packageName = KorailFlowRules.PACKAGE)
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(home.copy(nodes = home.nodes.map { it.copy(clickable = it.text == "나의 티켓") }))
+            screen.onPerform = { screen.show(login) }
+            val session = controller(ScriptedInterpreter { TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS) },
+                screen, KorailFlowRules())
+            session.begin()
+            session.submitText("내 표 보여줘")
+            runCurrent()
+            assertTrue(session.state.value is HelpSessionState.ConfirmGoal)
+            session.confirmGoal(true)
+            assertEquals(HelpSessionState.ChooseMode, session.state.value)
+            session.chooseMode(mode)
+            runCurrent()
+            if (mode == HelpMode.GUIDE) {
+                assertEquals("나의 티켓", (session.state.value as HelpSessionState.Guiding).step.target.label)
+                screen.show(login)
+            } else {
+                advanceTimeBy(timing.actionDelayMillis + 1)
+            }
+            runCurrent()
+            assertEquals(mode, (session.state.value as HelpSessionState.WaitingForUser).mode)
+            assertEquals(if (mode == HelpMode.GUIDE) emptyList() else listOf("나의 티켓"), screen.commands.map { it.label })
+            screen.show(observation("확인").copy(packageName = KorailFlowRules.PACKAGE))
+            runCurrent()
+            assertFalse(session.state.value is HelpSessionState.Completed)
+            assertEquals(if (mode == HelpMode.GUIDE) 0 else 1, screen.commands.size)
+            session.stop()
+        }
+    }
+
+    @Test
+    fun `모호한 작업은 예매 조건보다 작업을 먼저 묻고 확정 뒤 새 목표를 확인한다`() = runTest {
+        val interpreter = ScriptedInterpreter { request ->
+            val task = if (request.answeringField == "task") TripTask.CHECK_TICKETS else null
+            TripInterpretation(TripConditions(), task = task)
+        }
+        val session = controller(interpreter)
+        session.begin()
+        session.submitText("표 좀 봐줘")
+        runCurrent()
+        assertEquals("task", (session.state.value as HelpSessionState.Question).question.field)
+        session.submitText("내 표 보여줘")
+        runCurrent()
+        assertTrue(session.state.value is HelpSessionState.ConfirmGoal)
+        assertEquals("task", interpreter.requests.last().answeringField)
+        session.confirmGoal(true)
+        assertEquals(HelpSessionState.ChooseMode, session.state.value)
+    }
+
+    @Test
+    fun `결제한 승차권 반환 요청에서 확인되지 않은 예약 취소 메뉴를 조작하지 않는다`() = runTest {
+        val menu = observation("전체 서비스", "기차 예매", "예약 승차권 조회 ∙ 취소", "확인").let { observation ->
+            observation.copy(packageName = KorailFlowRules.PACKAGE, nodes = observation.nodes.map { it.copy(clickable = true) })
+        }
+        val screen = FakeScreen(menu)
+        val session = controller(ScriptedInterpreter { TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET) },
+            screen, KorailFlowRules())
+        session.begin()
+        session.submitText("결제한 승차권을 반환하고 싶어요")
+        runCurrent()
+        session.confirmGoal(true)
+        session.chooseMode(HelpMode.AUTOMATE)
+        runCurrent()
+        assertEquals(FailureReason.UNSUPPORTED_REQUEST, (session.state.value as HelpSessionState.Failed).reason)
+        assertTrue(screen.commands.isEmpty())
+    }
 
     @Test
     fun `질문은 앱이 만들고 추가 답변에는 원래 해석과 필드 경로를 보낸다`() = runTest {

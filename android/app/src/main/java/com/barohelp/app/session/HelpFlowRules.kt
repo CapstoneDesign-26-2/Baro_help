@@ -4,6 +4,7 @@ import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TargetRef
 import com.barohelp.app.accessibility.ScreenAction
 import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.engine.TripTask
 
 enum class HelpMode { GUIDE, AUTOMATE }
 
@@ -14,6 +15,9 @@ enum class HelpMode { GUIDE, AUTOMATE }
  */
 fun interface HelpFlowRules {
     fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision
+    /** 예매 조건이 없는 승차권 작업 경로. */
+    fun nextStep(task: TripTask, observation: ScreenObservation): RuleDecision =
+        RuleDecision.Unsupported("이 화면에서는 요청하신 도움을 제공할 수 없어요.", "TICKET_TASK_UNAVAILABLE")
     fun needsOcr(observation: ScreenObservation): Boolean = false
     fun reset() = Unit
 

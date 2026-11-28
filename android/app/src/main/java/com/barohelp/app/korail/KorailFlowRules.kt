@@ -108,6 +108,37 @@ class KorailFlowRules(
         return decision.copy(step = decision.step.copy(onExecuted = { committed = executed.copy() }))
     }
 
+    override fun nextStep(task: TripTask, observation: ScreenObservation): RuleDecision {
+        if (observation.packageName != PACKAGE) return unsupported("코레일톡 화면을 열어 주세요.", "OTHER_APP")
+        if (task != TripTask.CHECK_TICKETS) {
+            return unsupported("결제한 승차권의 반환 경로를 확인할 수 없어 도움을 멈췄어요.", "RETURN_PATH_UNVERIFIED")
+        }
+        if (isTicketLogin(observation)) {
+            return RuleDecision.UserAction(
+                "코레일톡에 직접 로그인해 주세요",
+                "로그인이 끝나면 승차권 화면을 다시 확인할게요.",
+                ExpectedChange("로그인 화면 닫힘") { next ->
+                    next.packageName == PACKAGE && next.nodes.isNotEmpty() &&
+                        !isTicketLogin(next) && !hasTicketEntry(next)
+                },
+            )
+        }
+        if (!hasTicketEntry(observation)) {
+            return missing("이용 가능한 승차권 화면을 확인하지 못했어요.", "SCREEN_UNKNOWN")
+        }
+        val entry = observation.findUnique(TargetRef("나의 티켓"))?.takeIf { it.clickable }
+            ?: return missing("‘나의 티켓’ 버튼을 확인할 수 없어요.", "TICKET_ENTRY_MISSING")
+        // 현재 관찰 근거는 미로그인 진입까지다. 로그인이나 알려지지 않은 화면을 목록 도착으로 처리하지 않는다.
+        return step(entry, "나의 티켓 열기", ::isTicketLogin, acceptNotice = false)
+    }
+
+    private fun hasTicketEntry(o: ScreenObservation): Boolean =
+        (o.hasText("어디로 떠나볼까요?") && o.hasText("열차 조회")) ||
+            (o.hasText("전체 서비스") && o.hasText("기차 예매"))
+
+    private fun isTicketLogin(o: ScreenObservation): Boolean =
+        o.packageName == PACKAGE && o.hasText("로그인") && o.hasText("비밀번호")
+
     /** 이전 판단이 확정되지 않았으면 버린다. */
     private fun draftFromCommitted() {
         p = committed.copy()

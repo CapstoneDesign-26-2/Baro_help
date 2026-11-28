@@ -1,7 +1,7 @@
 package com.barohelp.app.engine
 
 /**
- * 자연어를 요청 조건으로 변환한다. 화면·모드·클릭 대상은 전달하지 않는다.
+ * 자연어를 코레일톡 작업과 예매 조건으로 변환한다. 화면·모드·클릭 대상은 전달하지 않는다.
  * 조건 검증·추가 질문·기본값 확인·정상 흐름 실행은 앱이 맡는다.
  * 취소는 코루틴 취소로 전달하고 늦은 결과는 호출자가 폐기한다.
  */
@@ -14,15 +14,23 @@ data class TripInterpretationRequest(
     /** 오프셋을 포함한 ISO 8601 기준 시각. 상대 날짜는 이 값으로 해석한다. */
     val referenceDateTime: String,
     val currentInterpretation: TripInterpretation? = null,
-    /** arrivalStation, passengers 등 질문 중인 필드 경로. */
+    /** task, arrivalStation, passengers 등 질문 중인 필드 경로. */
     val answeringField: String? = null,
 )
 
-/** 미지정은 null, 모호하거나 표현할 수 없는 조건은 [unresolved]에 의미를 보존한다. */
+/**
+ * 작업이 모호하면 [task]는 null이다. 예매 외 작업에는 빈 [conditions]와 [unresolved]를 반환한다.
+ * 예매에서 미지정 조건은 null, 모호하거나 표현할 수 없는 조건은 [unresolved]에 보존한다.
+ * 기본 작업은 기존 예매 엔진과 호출자를 위한 호환 값이다.
+ */
 data class TripInterpretation(
     val conditions: TripConditions,
     val unresolved: List<String> = emptyList(),
+    val task: TripTask? = TripTask.BOOK,
 )
+
+/** RETURN_TICKET은 결제한 승차권 반환 안내다. 결제 전 예약 취소는 지원하지 않는다. */
+enum class TripTask { BOOK, CHECK_TICKETS, RETURN_TICKET, UNSUPPORTED }
 
 /**
  * AI가 해석한 원래 조건. 앱의 기본값·조회용 파생값으로 덮어쓰지 않는다.

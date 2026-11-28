@@ -16,14 +16,28 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 |---|---|---|
 | `userText` | String | 이번 사용자 입력. STT 확정문 또는 글 입력 |
 | `referenceDateTime` | String | 앱이 정한 기준 시각. 오프셋 포함 ISO 8601, 예: `2026-11-04T09:00:00+09:00` |
-| `currentInterpretation` | TripInterpretation? | 이전 conditions와 unresolved. 첫 요청은 null |
+| `currentInterpretation` | TripInterpretation? | 이전 task, conditions와 unresolved. 첫 요청은 null |
 | `answeringField` | String? | 앱이 질문 중인 필드 경로. 예: `arrivalStation`, `passengers`. 첫 요청은 null |
 
 ‘내일’ 등 상대 날짜는 전달받은 기준 시각의 날짜를 기준으로 해석한다. 추가 답변은 질문과 기존 조건을 함께 해석하고, 사용자가 바꾸지 않은 조건은 유지한 전체 조건을 반환한다. 명시적으로 조건을 철회하면 해당 값을 null로 돌린다. 이전 `unresolved`도 답변으로 해소하거나 철회한 경우에만 제거한다.
 
 ## AI → 앱
 
-`TripInterpretation`은 `conditions: TripConditions`와 `unresolved: List<String>`을 가진다. 모든 키를 반환하며, 언급하지 않았거나 해석을 확정할 수 없는 값은 null이다. 임의의 기본값을 채우지 않는다. 처리 자체가 실패하면 기존 `EngineResult.Failure`를 반환한다.
+`TripInterpretation.task`는 앱이 실행할 작업을 나타낸다. 아래 값은 앱 계약에 적용됐다. Gemma의 새 작업 출력 구현과 평가는 담당 이슈에서 진행한다.
+
+| 사용자 발화 예시 | `task` | 조건과 앱 처리 |
+|---|---|---|
+| 서울에서 부산 가는 표 예매해 줘 | `BOOK` | 예매 조건을 반환한다. 기존 호출자는 작업을 생략하면 이 값을 사용한다. |
+| 내 표 보여줘 | `CHECK_TICKETS` | 빈 `TripConditions`, 빈 `unresolved`. 앱의 티켓 확인 흐름으로 진입한다. |
+| 결제한 승차권을 반환하고 싶어요 | `RETURN_TICKET` | 빈 조건과 미해결 목록. 앱이 반환 안내를 맡으며 이번 구현은 화면 근거 확인 전 무조작 종료한다. |
+| 결제 전 예약을 취소해 줘 | `UNSUPPORTED` | 빈 조건과 미해결 목록. 앱이 지원 범위를 안내한다. |
+| 표 좀 봐줘 | `null` | 빈 조건과 미해결 목록. 앱이 작업을 묻고 추가 요청에 `answeringField="task"`를 전달한다. |
+
+작업을 정정하면 새 `task`를 반환한다. 예매에서 티켓 확인이나 반환으로 바뀌면 빈 조건을 반환하고 앱은 새 목표를 확인한다. 같은 예매 작업의 추가 답변은 기존 조건 유지 규칙을 따른다.
+
+Gemma의 현재 파싱과 보정은 예매 응답을 전제로 한다. 새 작업을 연결할 때 실제 모델 출력의 `task`를 파싱하고, 예매 조건 병합·검증은 예매에 적용하며, 해석 결과를 다시 만들 때 작업이 예매 기본값으로 돌아가지 않는지 검증한다.
+
+예매 작업의 `conditions: TripConditions`에는 해석한 조건을 담고 미언급·미확정 값은 null로 둔다. 모호하거나 표현할 수 없는 조건은 `unresolved: List<String>`에 담는다. 앱이 기본값을 정한다. 처리 자체가 실패하면 기존 `EngineResult.Failure`를 반환한다.
 
 | TripConditions 필드 | 자료형·값 | 의미 |
 |---|---|---|

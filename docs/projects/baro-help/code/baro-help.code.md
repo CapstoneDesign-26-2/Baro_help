@@ -47,6 +47,11 @@
 
 앱 ID/namespace는 `com.barohelp.app`이다. `AppComponents`의 네 엔진과 앱 규칙을 `AppContainer`에 수동 주입한다. debug는 자체 테스트 화면/코레일톡을, release는 코레일톡을 허용하되 실제 엔진은 NOT_AVAILABLE다. 실제 마이크를 쓰는 구성만 `speechRequiresMicrophone=true`다. 요청 해석과 기본값 사본은 세션/정책, 정상 화면 판단은 `rules` 소유다. 코레일톡 종료 지점은 예약 완료 팝업이며 결제 버튼을 누르지 않는다. 담당자 연결과 시간/OS 제한은 `guide/engine-handoff.md`를 따른다. 자체 테스트 화면의 날짜/승객/열차/좌석 검증 한계는 유지된다. OCR 원본은 입력 이미지 좌표, 검증 사본은 창의 실제 화면 좌표다. SDK 경로·IDE·캐시·APK는 Git 제외다.
 
+## 승차권 작업 분기
+
+- 승차권 작업 분기 (2026-11-28). `TripInterpretation.task`를 `HelpSessionController`가 확인하고, 예매 외 작업은 예매 조건 검증을 거치지 않고 `HelpFlowRules.nextStep(TripTask, ScreenObservation)`으로 전달한다. Debug `TestTripReplies`는 새 작업과 모호한 요청의 고정 응답을 제공한다.
+- `KorailFlowRules.nextStep(TripTask, ScreenObservation)`은 관찰된 홈·전체메뉴의 '나의 티켓'과 직접 로그인 대기 경로를 판단한다. 로그인 후 티켓 목록·반환 경로는 화면 근거 확인 필요다. 반환 요청은 `RETURN_PATH_UNVERIFIED`로 종료한다.
+
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 
 - 2026-11-17 머지 리뷰 보완: `HelpSessionController.recover`는 뒤로 가기 후 `null` 전환 공백을 완료로 보지 않고 기존 `progressTimeoutMillis` 안에 다음 실제 관찰을 기다린다. 그동안 `backExpected`·`backTarget`을 보존하고 공백 지속은 ACTION_UNCERTAIN으로 멈춘다. `KorailFlowRules.results`의 열차 선택 판단은 좌석·호차 탐색을 비운 사본을 만들고 실행 확정 때만 반영한다. 버린 제안은 기존 좌석 맥락을 유지한다. 두 테스트 파일에 공백/만료/중단·새 열차 선택/제안 폐기 회귀를 추가했다.

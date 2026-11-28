@@ -33,7 +33,7 @@
 |---|---|
 | `raw.interpret.input` | 요청·답변 글(`text`), 질문 항목(`answeringField`) |
 | `raw.interpret.model` | 모델 출력 전문(`output`). 고정 선택지 지름길·실패처럼 모델을 부르지 않으면 남지 않는다. |
-| `raw.interpret.result` | 앱이 받은 조건 전체(미언급은 `"null"`)와 `unresolved` |
+| `raw.interpret.result` | 앱이 받은 작업 종류(`task`), 조건 전체(미언급은 `"null"`)와 `unresolved` |
 | `raw.display` | 요청 단계 패널 문구: 첫 확인(`ConfirmGoal`) 문장, 질문·안내·선택지, 최종 확인 rows |
 
 - 화면·OCR 글자, 안내 단계 문구, 실패 문구는 스위치를 켜도 남기지 않는다. 값 하나는 4,000자에서 자른다. release는 진단 sink가 없어 켜도 기록하지 않는다.
