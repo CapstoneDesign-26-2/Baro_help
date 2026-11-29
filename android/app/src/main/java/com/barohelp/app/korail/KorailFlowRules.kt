@@ -113,18 +113,22 @@ class KorailFlowRules(
         if (task != TripTask.CHECK_TICKETS) {
             return unsupported("결제한 승차권의 반환 경로를 확인할 수 없어 도움을 멈췄어요.", "RETURN_PATH_UNVERIFIED")
         }
+        draftFromCommitted()
         if (isTicketLogin(observation)) {
+            p.loginSeen = true
             return RuleDecision.UserAction(
                 "코레일톡에 직접 로그인해 주세요",
                 "로그인이 끝나면 승차권 화면을 다시 확인할게요.",
                 ExpectedChange("로그인 화면 닫힘") { next ->
-                    next.packageName == PACKAGE && next.nodes.isNotEmpty() &&
-                        !isTicketLogin(next) && !hasTicketEntry(next)
+                    next.packageName == PACKAGE && next.nodes.isNotEmpty() && !isTicketLogin(next)
                 },
             )
         }
         if (!hasTicketEntry(observation)) {
             return missing("이용 가능한 승차권 화면을 확인하지 못했어요.", "SCREEN_UNKNOWN")
+        }
+        if (p.loginSeen) {
+            return unsupported("로그인 화면이 닫혔어요. 내 티켓을 확인하려면 도움을 다시 시작해 주세요.", "TICKET_LOGIN_RETURNED_TO_ENTRY")
         }
         val entry = observation.findUnique(TargetRef("나의 티켓"))?.takeIf { it.clickable }
             ?: return missing("‘나의 티켓’ 버튼을 확인할 수 없어요.", "TICKET_ENTRY_MISSING")

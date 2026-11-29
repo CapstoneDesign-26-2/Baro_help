@@ -60,7 +60,7 @@
 | 요청 해석 진단(`interpret.model`·`raw.interpret.*`) | debug `TracingTripInterpreter`, `GemmaTripInterpreter`의 공개 속성, 세션 `interpretText`, Unit | AI 담당이 `lastRawOutput`·`backendName`의 이름·의미를 바꾸면 debug 구성이 깨지거나 잘못 기록한다. `lastRawOutput`이 같은 객체면 모델을 부르지 않은 요청(고정 선택지·실패)으로 본다. |
 | 프로토타입 색·문구 | 앱의 `Palette`, 오버레이의 `OverlayColors`, HTML 원본 | Compose와 View가 같은 값을 따로 갖는다. |
 | 요청 해석 계약 | 대체 구현·release 미연결 구현·세션 조건 수집·AI 담당 구현 | 같은 입출력·취소 계약을 사용한다. 조건 지원 범위와 확인은 앱 책임이다. |
-| 승차권 목록 진입·반환 | `HelpSessionController`, `HelpFlowRules`, `KorailFlowRules`, Debug 구성과 고정 응답 | 티켓 작업은 예매 팝업 규칙을 실행하지 않는다. 미확인 반환 경로는 조작 없이 종료한다. |
+| 승차권 목록 진입·반환 | `HelpSessionController`, `HelpFlowRules`, `KorailFlowRules`, Debug 구성과 고정 응답 | 티켓 작업은 예매 팝업 규칙을 실행하지 않는다. 로그인에서 홈·전체메뉴로 돌아오면 이를 목록 도착으로 보지 않고 티켓 재진입 없이 종료한다. 미확인 반환 경로는 조작 없이 종료한다. |
 | 새 해석·OCR·TTS 계약 | `AppComponents`·`AppContainer`·양 빌드 팩토리·대체 엔진·Unit/기기 테스트 | 해석·OCR·STT·TTS 소비부를 작성했고 실제 담당 엔진을 연결한 최종 검증은 남아 있다. 담당자는 앱의 계약으로 구현하고 문제가 있으면 변경을 요청한다. |
 | 접근성 읽기 방식 | 진척 확인·강조 좌표·주기 읽기 비용 | 관찰 버전과 기대 조건이 이 값으로 판정된다. |
 | 코레일톡 라벨·checked·호차/좌석·예약 안내 | KorailFlowRules·KorailCandidates·KorailSeats·프레임 검증·수동 관찰·합성 테스트 | 로딩 화면 소멸만으로 완료하지 않고 새 기대 상태를 확인한다. 무진척 예매는 재시도하지 않는다. |

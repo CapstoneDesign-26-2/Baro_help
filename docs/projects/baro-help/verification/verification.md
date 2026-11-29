@@ -8,6 +8,13 @@
 - Integration/화면-세션: 읽기 전용 API 36 에뮬레이터에서 `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.barohelp.app.HelpFlowTest` 7개 통과, 실패·오류·생략 0. 기존 개발 구성 UI의 회귀 검증이다.
 - App(E2E) 코레일톡 실기기 미연결로 미실행. 로그인 이후 티켓 목록·빈 목록·결제한 승차권 반환의 실제 화면을 확인해야 한다. 검증 명령 미정의(App(E2E) 코레일톡 전체 자동 검증).
 
+### 커밋 `1253159` 자체 리뷰 후속
+
+- 회귀 2건을 수정 전 재현했다. 로그인 화면을 닫고 홈으로 돌아오면 내 티켓 세션이 로그인 대기에 남았고, Debug 고정 응답에서 결제 전 예약 취소 예시가 `BOOK`으로 분류됐다.
+- Unit `:app:testDebugUnitTest` 324개 통과, 실패·오류·생략 0. 홈으로 돌아오면 두 모드 모두 대기를 종료하는 동안 티켓 재진입 클릭은 0회였다. Debug의 결제 전 취소 예시는 빈 예매 조건과 `UNSUPPORTED`를 반환했다.
+- Integration/빌드 `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18·힌트 2. 다음 코레일톡 실기기 관찰 항목은 [계획서](../../../plan/korail-ticket-help.md#다음-구현에-필요한-화면-관찰)에 있다.
+- Integration/화면-세션: 읽기 전용 API 36 에뮬레이터에서 `HelpFlowTest` 7개 재실행, 실패·오류·생략 0. 코레일톡 실기기 E2E는 미실행이다.
+
 ## 2026-11-19 말하지 않은 날짜·시간의 코레일톡 달력 고르기
 
 - Unit `:app:testDebugUnitTest` 218개 실패·오류·생략 0(기존 208 + 정책 2·세션 3·코레일톡 규칙 4·테스트 화면 1, 시간 질문을 전제한 기존 4개는 새 동작으로 수정). 질문 생략·최종 확인 문구, 빠진 필드만 채우기와 지난 날짜·형식 오류 거부, 같은 실행에서 새 조건 사용과 해석 사본 갱신·진단 값 미기록, 채울 필드가 없을 때 온 값 거부(반복 판단 없음), 달력 열기→사용자 대기(날짜만 있으면 날짜를 맞춘 뒤 시간만 대기), 열기 전과 비교해 바뀐 `N시 이후` 표시만 바로 반영, 그대로인 표시·이전 표시 모름은 두 번 더 읽은 뒤 확인 카드, 고르지 않고 닫으면 다시 확인 뒤 달력 안내, reset 뒤 미반영을 확인했다. 자체 리뷰 지적(이전 표시 오인·반복 판단·자동 재열기·안내 재확인)을 반영한 결과다.

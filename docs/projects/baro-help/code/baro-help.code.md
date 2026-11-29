@@ -50,7 +50,7 @@
 ## 승차권 작업 분기
 
 - 승차권 작업 분기 (2026-11-28). `TripInterpretation.task`를 `HelpSessionController`가 확인하고, 예매 외 작업은 예매 조건 검증을 거치지 않고 `HelpFlowRules.nextStep(TripTask, ScreenObservation)`으로 전달한다. Debug `TestTripReplies`는 새 작업과 모호한 요청의 고정 응답을 제공한다.
-- `KorailFlowRules.nextStep(TripTask, ScreenObservation)`은 관찰된 홈·전체메뉴의 '나의 티켓'과 직접 로그인 대기 경로를 판단한다. 로그인 후 티켓 목록·반환 경로는 화면 근거 확인 필요다. 반환 요청은 `RETURN_PATH_UNVERIFIED`로 종료한다.
+- `KorailFlowRules.nextStep(TripTask, ScreenObservation)`은 관찰된 홈·전체메뉴의 '나의 티켓'과 직접 로그인 대기 경로를 판단한다. 로그인 화면을 벗어나 홈·전체메뉴가 보이면 `TICKET_LOGIN_RETURNED_TO_ENTRY`로 종료한다. 로그인 후 티켓 목록·반환 경로는 화면 근거 확인 필요다. 반환 요청은 `RETURN_PATH_UNVERIFIED`로 종료한다.
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 

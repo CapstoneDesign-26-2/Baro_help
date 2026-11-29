@@ -22,6 +22,7 @@ object TestTripReplies {
         when (request.userText) {
             "내 표 보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
             "결제한 승차권을 반환하고 싶어요" -> return TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET)
+            "결제 전 예약을 취소해 줘" -> return TripInterpretation(TripConditions(), task = TripTask.UNSUPPORTED)
             "표 좀 봐줘" -> return TripInterpretation(TripConditions(), task = null)
         }
         val previous = request.currentInterpretation ?: return TripInterpretation(

@@ -87,6 +87,32 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `내 티켓 로그인 화면을 닫고 홈으로 돌아오면 대기를 끝내고 티켓을 다시 열지 않는다`() = runTest {
+        val home = observation("어디로 떠나볼까요?", "열차 조회", "나의 티켓").let { home ->
+            home.copy(packageName = KorailFlowRules.PACKAGE, nodes = home.nodes.map { it.copy(clickable = it.text == "나의 티켓") })
+        }
+        val login = observation("로그인", "비밀번호").copy(packageName = KorailFlowRules.PACKAGE)
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(login)
+            val session = controller(ScriptedInterpreter { TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS) },
+                screen, KorailFlowRules())
+            session.begin()
+            session.submitText("내 표 보여줘")
+            runCurrent()
+            session.confirmGoal(true)
+            session.chooseMode(mode)
+            runCurrent()
+            assertEquals(mode, (session.state.value as HelpSessionState.WaitingForUser).mode)
+
+            screen.show(home)
+            runCurrent()
+            assertEquals("로그인 화면이 닫혔어요. 내 티켓을 확인하려면 도움을 다시 시작해 주세요.",
+                (session.state.value as? HelpSessionState.Failed)?.detail)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test
     fun `결제한 승차권 반환 요청에서 확인되지 않은 예약 취소 메뉴를 조작하지 않는다`() = runTest {
         val menu = observation("전체 서비스", "기차 예매", "예약 승차권 조회 ∙ 취소", "확인").let { observation ->
             observation.copy(packageName = KorailFlowRules.PACKAGE, nodes = observation.nodes.map { it.copy(clickable = true) })
