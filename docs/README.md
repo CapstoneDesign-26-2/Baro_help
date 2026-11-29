@@ -18,6 +18,7 @@
 | 목적 | 문서 |
 |---|---|
 | 지원 후보·자동 수행 경계·MVP 결정 항목 | [서비스 범위](projects/baro-help/guide/scope.md) |
+| 코레일톡 다음 구현 순서와 팀원 인계 범위 | [결제 전 예약 취소·내 티켓 확인 계획](plan/korail-ticket-help.md) |
 | 접근성·OCR·모델 후보·안내 방식과 미결정 기술 | [기술 방향](projects/baro-help/guide/technical-direction.md) |
 
 ## 앱과 엔진 사이 계약·연결
