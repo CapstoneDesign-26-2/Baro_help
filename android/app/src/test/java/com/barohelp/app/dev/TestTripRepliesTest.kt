@@ -14,7 +14,9 @@ class TestTripRepliesTest {
         val examples = mapOf(
             "결제 전 예약을 취소해 줘" to TripTask.CANCEL_RESERVATION,
             "결제한 승차권을 환불하고 싶어요" to TripTask.RETURN_TICKET,
+            "결제 전 예약을 취소해줘" to TripTask.CANCEL_RESERVATION,
             "표 취소해 줘" to null,
+            "내가 예약한 티켓 확인해줘" to null,
         )
         for ((text, task) in examples) {
             val result = TestTripReplies.next(TripInterpretationRequest(text, now))

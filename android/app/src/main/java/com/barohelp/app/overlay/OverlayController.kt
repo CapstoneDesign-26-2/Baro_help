@@ -73,7 +73,9 @@ class OverlayController(
         val stopped = state is HelpSessionState.Stopped
 
         val userAction = state as? HelpSessionState.WaitingForUser
-        val showHelp = floatingButtonEnabled && onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
+        // 대상 맞은편에 놓는 직접 조작 카드에는 중단 버튼이 있다. B가 그 카드나 대상 조작을 가리지 않게 숨긴다.
+        val allowFloatingHelp = assisting == null || (userAction != null && userAction.avoidBounds == null)
+        val showHelp = floatingButtonEnabled && onTargetScreen && allowFloatingHelp && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
         // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
@@ -85,7 +87,7 @@ class OverlayController(
         val content = if (assisting != null) assistingCard(assisting) else result
         when {
             keepCard -> Unit
-            onTargetScreen && content != null -> showCard(content, targetOf(state), atTop = userAction != null)
+            onTargetScreen && content != null -> showCard(content, targetOf(state), atTop = userAction != null && userAction.avoidBounds == null)
             else -> removeCard()
         }
 
@@ -142,6 +144,7 @@ class OverlayController(
     private fun targetOf(state: HelpSessionState): ScreenBounds? = when (state) {
         is HelpSessionState.Guiding -> state.targetBounds
         is HelpSessionState.Automating -> state.targetBounds
+        is HelpSessionState.WaitingForUser -> state.avoidBounds
         else -> null
     }
 

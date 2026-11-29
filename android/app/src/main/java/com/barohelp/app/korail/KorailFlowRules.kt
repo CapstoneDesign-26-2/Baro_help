@@ -148,26 +148,37 @@ class KorailFlowRules(
     private fun cancelReservation(o: ScreenObservation): RuleDecision {
         val list = reservationList(o)
         val handedOffList = p.cancellationList
-        if (o.hasText(RESERVATION_CANCEL_PROMPT)) {
-            if (o.findUnique(TargetRef("아니오"))?.clickable != true || o.findUnique(TargetRef("네"))?.clickable != true) {
+        if (hasReservationCancelPrompt(o)) {
+            val promptList = ReservationList.entries.singleOrNull { o.hasText(it.confirmPrompt) }
+                ?: return missing("예약 취소 확인 창을 구분할 수 없어요.", "RESERVATION_CONFIRM_MISSING")
+            val no = o.findUnique(TargetRef("아니오"))?.takeIf { it.clickable }
+            val yes = o.findUnique(TargetRef("네"))?.takeIf { it.clickable }
+            if (no == null || yes == null) {
                 return missing("예약 취소 확인 버튼을 확인할 수 없어요.", "RESERVATION_CONFIRM_MISSING")
             }
-            if (handedOffList == null) {
+            val choices = actionBounds(listOf(no, yes))
+            if (handedOffList != promptList) {
+                p.cancellationList = null
+                p.cancellationConfirmationSeen = false
                 return RuleDecision.UserAction("예약 목록으로 돌아가 주세요",
                     "‘아니오’를 누르면 목록에서 취소할 예약을 다시 확인할 수 있어요.",
-                    ExpectedChange("예약 목록") { it.version != o.version && reservationList(it) != null })
+                    ExpectedChange("예약 목록") { it.version != o.version && reservationList(it) == promptList },
+                    avoidBounds = choices)
             }
             p.cancellationConfirmationSeen = true
             return RuleDecision.UserAction("취소할 예약이 맞으면 ‘네’를 눌러 주세요",
                 "예약이 맞는지 먼저 확인해 주세요. 목록이 바뀌면 취소 결과를 확인할게요.",
-                ExpectedChange("취소 후 예약 목록") { it.version != o.version && reservationList(it) == handedOffList })
+                ExpectedChange("취소 후 예약 목록") { it.version != o.version && reservationList(it) == promptList },
+                avoidBounds = choices)
         }
         if (p.cancellationConfirmationSeen) {
-            return if (list != null && list == handedOffList && list.isEmpty(o)) {
-                RuleDecision.Finished("예약 취소 후 목록이 비었어요.")
-            } else {
-                missing("예약 취소 결과를 확인하지 못했어요. 코레일톡에서 예약 목록을 확인해 주세요.", "RESERVATION_CANCEL_RESULT_PENDING")
+            if (list == null || list != handedOffList) {
+                return missing("예약 취소 결과를 확인하지 못했어요. 코레일톡에서 예약 목록을 확인해 주세요.", "RESERVATION_CANCEL_RESULT_PENDING")
             }
+            if (list.isEmpty(o)) return RuleDecision.Finished("예약 취소 후 목록이 비었어요.")
+            // 실제로 누른 응답은 알 수 없다. 다음 취소 결과에는 새 확인 창이 필요하다.
+            p.cancellationConfirmationSeen = false
+            return reservationSelection(o, list, afterConfirmation = true)
         }
         if (list != null) {
             if (list.isEmpty(o)) {
@@ -180,19 +191,11 @@ class KorailFlowRules(
                     "‘전체메뉴’의 ‘예약 승차권 조회 ∙ 취소’에서 다른 결제 전 예약을 확인할 수 있어요.",
                     ExpectedChange("전체 예약 목록 경로") { next ->
                         next.version != o.version &&
-                            (isTicketHome(next) || isReservationMenu(next) || reservationList(next) == ReservationList.RESERVATIONS)
+                            (hasReservationMenuEntry(next) || isReservationMenu(next) || reservationList(next) == ReservationList.RESERVATIONS)
                     })
             }
             p.cancellationList = list
-            return RuleDecision.UserAction("취소할 예약을 확인해 주세요",
-                "날짜, 구간, 좌석을 확인한 뒤 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요.",
-                ExpectedChange("예약 취소 확인") { next ->
-                    val nextList = reservationList(next)
-                    next.packageName == PACKAGE && next.version != o.version &&
-                        (next.hasText(RESERVATION_CANCEL_PROMPT) ||
-                            (nextList != null && (nextList != list || nextList.isEmpty(next))) ||
-                            isTicketLogin(next) || reservationComplete(next) || isReservationMenu(next) || isTicketHome(next))
-                })
+            return reservationSelection(o, list)
         }
         // 창 전환 중 읽기가 비어도 이전 목록을 잊지 않는다. 확인된 다른 경로에서만 연결을 끊는다.
         if (isTicketLogin(o)) {
@@ -210,12 +213,12 @@ class KorailFlowRules(
                 "‘장바구니 담기’를 누른 뒤 ‘장바구니 확인’을 눌러 주세요.",
                 ExpectedChange("장바구니 또는 예약 목록") { next ->
                     next.packageName == PACKAGE && next.version != o.version &&
-                        (reservationList(next) != null || isReservationMenu(next) || isTicketHome(next))
+                        (reservationList(next) != null || isReservationMenu(next) || hasReservationMenuEntry(next))
                 })
         }
         val entryLabel = when {
             isReservationMenu(o) -> RESERVATION_MENU
-            isTicketHome(o) -> "전체메뉴"
+            hasReservationMenuEntry(o) -> "전체메뉴"
             else -> return missing("결제 전 예약 목록을 찾지 못했어요. 코레일톡 홈이나 예약 목록을 열어 주세요.", "SCREEN_UNKNOWN")
         }
         p.cancellationList = null
@@ -232,21 +235,51 @@ class KorailFlowRules(
         }
     }
 
-    private enum class ReservationList(val title: String, val cancelButton: String, val emptyText: String) {
-        RESERVATIONS("예약 승차권 조회 · 취소", "예약 취소", "예약된 승차권이 없어요"),
-        CART("장바구니", "예약취소", "장바구니에 담은 티켓이 없어요");
+    private fun reservationSelection(o: ScreenObservation, list: ReservationList, afterConfirmation: Boolean = false): RuleDecision {
+        val title = if (afterConfirmation) "목록에 예약이 남아 있어요" else "취소할 예약을 확인해 주세요"
+        val body = if (afterConfirmation) {
+            "취소할 예약이 남아 있다면 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요. 마치려면 ‘그만하기’를 눌러 주세요."
+        } else {
+            "날짜, 구간, 좌석을 확인한 뒤 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요."
+        }
+        return RuleDecision.UserAction(title, body, ExpectedChange("예약 취소 확인") { next ->
+            if (next.packageName != PACKAGE || next.version == o.version) return@ExpectedChange false
+            val nextList = reservationList(next)
+            hasReservationCancelPrompt(next) || (nextList != null && (nextList != list || nextList.isEmpty(next))) ||
+                isTicketLogin(next) || reservationComplete(next) || isReservationMenu(next) || hasReservationMenuEntry(next)
+        }, avoidBounds = actionBounds(cancelButtons(o, list)))
+    }
+
+    private enum class ReservationList(
+        val title: String, val cancelButton: String, val emptyText: String, val confirmPrompt: String,
+    ) {
+        RESERVATIONS("예약 승차권 조회 · 취소", "예약 취소", "예약된 승차권이 없어요", "예약된 승차권을 취소 하시겠습니까?"),
+        CART("장바구니", "예약취소", "장바구니에 담은 티켓이 없어요", "예약을 취소하시겠습니까?");
 
         fun isEmpty(o: ScreenObservation) = o.hasText(emptyText) && !o.hasText(cancelButton)
     }
 
+    private fun hasReservationCancelPrompt(o: ScreenObservation) = ReservationList.entries.any { o.hasText(it.confirmPrompt) }
+
+    private fun cancelButtons(o: ScreenObservation, list: ReservationList): List<ObservedNode> =
+        o.nodes.filter { it.enabled && it.clickable && TargetRef(list.cancelButton).matches(it) }
+
+    private fun actionBounds(nodes: List<ObservedNode>): ScreenBounds? = if (nodes.isEmpty()) null else ScreenBounds(
+        nodes.minOf { it.bounds.left }, nodes.minOf { it.bounds.top },
+        nodes.maxOf { it.bounds.right }, nodes.maxOf { it.bounds.bottom },
+    )
+
     private fun reservationList(o: ScreenObservation): ReservationList? {
-        if (o.packageName != PACKAGE || o.hasText(RESERVATION_CANCEL_PROMPT) || isTicketLogin(o) || reservationComplete(o)) return null
+        if (o.packageName != PACKAGE || hasReservationCancelPrompt(o) || isTicketLogin(o) || reservationComplete(o)) return null
         return ReservationList.entries.singleOrNull { list ->
             o.hasText(list.title) && (list.isEmpty(o) || (!o.hasText(list.emptyText) &&
-                labels(o).any { it.startsWith("결제 기한") } &&
-                o.nodes.any { it.enabled && it.clickable && TargetRef(list.cancelButton).matches(it) }))
+                labels(o).any { it.startsWith("결제 기한") } && cancelButtons(o, list).isNotEmpty()))
         }
     }
+
+    private fun hasReservationMenuEntry(o: ScreenObservation) =
+        isTicketHome(o) || (o.packageName == PACKAGE && o.hasText("홈") && o.hasText("나의 티켓") &&
+            o.nodes.any { it.checked && TargetRef("여행").matches(it) })
 
     private fun hasTicketEntry(o: ScreenObservation): Boolean = isTicketHome(o) || isTicketMenu(o)
 
@@ -324,7 +357,7 @@ class KorailFlowRules(
     /** 화면 분류만 한다. 진행 상태를 바꾸지 않으며 nextStep과 진단이 같은 우선순위를 쓴다. */
     private fun classify(o: ScreenObservation): Screen = when {
         o.packageName != PACKAGE -> Screen.OTHER_APP
-        o.hasText(RESERVATION_CANCEL_PROMPT) -> Screen.RESERVATION_CANCEL_CONFIRMATION
+        hasReservationCancelPrompt(o) -> Screen.RESERVATION_CANCEL_CONFIRMATION
         reservationComplete(o) -> Screen.RESERVATION_COMPLETE
         o.hasText("로그인") && o.hasText("비밀번호") -> Screen.LOGIN
         labels(o).any { it.contains("4인 동반석") || it.contains("4인동반석") } -> Screen.COMPANION_NOTICE
@@ -835,7 +868,6 @@ class KorailFlowRules(
     companion object {
         const val PACKAGE = "com.korail.talk"
         private const val RESERVATION_MENU = "예약 승차권 조회 ∙ 취소"
-        private const val RESERVATION_CANCEL_PROMPT = "예약된 승차권을 취소 하시겠습니까?"
         /** 같은 안내 창을 한 실행에서 닫는 최대 횟수. 정한 값이며 실기기에서 정상 재등장 횟수는 확인하지 않았다. */
         private const val NOTICE_REPEAT_LIMIT = 2
         private val NOT_AGAIN = Regex("(?:보지|열지)\\s*않기|그만\\s*보기")

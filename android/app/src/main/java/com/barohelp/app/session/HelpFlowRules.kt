@@ -1,5 +1,6 @@
 package com.barohelp.app.session
 
+import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TargetRef
 import com.barohelp.app.accessibility.ScreenAction
@@ -41,7 +42,13 @@ sealed interface RuleDecision {
         val backTarget: ((ScreenObservation) -> TargetRef?)? = null,
     ) : RuleDecision
     data class Reconfirm(val question: ConditionQuestion) : RuleDecision
-    data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
+    data class UserAction(
+        val title: String,
+        val body: String,
+        val expected: ExpectedChange,
+        /** 사용자 조작을 위해 안내 카드가 비울 화면 영역이다. */
+        val avoidBounds: ScreenBounds? = null,
+    ) : RuleDecision
     /**
      * 사용자가 대상 앱에서 직접 고르고 적용한 출발 날짜(yyyy-MM-dd)·시각(HH:mm). 화면에서 읽은 값이며 조작이 아니다.
      * 세션이 말하지 않은 필드만 채운 사본으로 바꾸고 같은 화면을 다시 판단한다.

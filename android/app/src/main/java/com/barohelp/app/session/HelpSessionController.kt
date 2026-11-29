@@ -597,7 +597,7 @@ class HelpSessionController(
                 }
                 is RuleDecision.UserAction -> {
                     if (steps++ >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }
-                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body))
+                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body, decision.avoidBounds))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
                     if (userWaitTitle != decision.title) { userWaitTitle = decision.title; userWaitStartedAt = null }

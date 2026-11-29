@@ -37,7 +37,7 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 
 ### 결제 전 예약 취소 입출력 예시
 
-다음 예시를 앱의 Debug 고정 응답에 연결했다. 실제 Gemma의 작업 분류·파싱과 자연어 평가는 AI 담당 범위다. 모든 예시에서 요청의 `referenceDateTime`은 앱이 제공한 동일한 기준 시각(예: `2026-11-29T15:00:00+09:00`)이다. 반환은 모두 `EngineResult.Success(TripInterpretation(TripConditions(), emptyList(), task))`이고 표에는 `task`를 적는다.
+다음 예시를 앱의 Debug 고정 응답에 연결했다. 고정 응답에서 작업 예시의 띄어쓰기는 무시하며 미등록 첫 요청에는 빈 조건과 `task=null`을 반환한다. 실제 Gemma의 작업 분류·파싱과 자연어 평가는 AI 담당 범위다. 모든 예시에서 요청의 `referenceDateTime`은 앱이 제공한 동일한 기준 시각(예: `2026-11-29T15:00:00+09:00`)이다. 반환은 모두 `EngineResult.Success(TripInterpretation(TripConditions(), emptyList(), task))`이고 표에는 `task`를 적는다.
 
 | `userText` | `currentInterpretation` / `answeringField` | 반환 `task`와 앱 처리 |
 |---|---|---|

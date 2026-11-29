@@ -19,18 +19,25 @@ object TestTripReplies {
     val NO_DATE = listOf("날짜 미정", "nodate")
 
     fun next(request: TripInterpretationRequest): TripInterpretation {
-        when (request.userText) {
-            "내 표 보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
-            "결제한 승차권을 반환하고 싶어요", "결제한 승차권을 환불하고 싶어요" ->
+        val taskText = request.userText.filterNot(Char::isWhitespace)
+        when (taskText) {
+            "내표보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
+            "결제한승차권을반환하고싶어요", "결제한승차권을환불하고싶어요" ->
                 return TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET)
-            "결제 전 예약을 취소해 줘", "아직 결제 안 한 기차 예약 취소해 줘", "예매 말고 아직 결제 안 한 예약을 취소해 줘" ->
+            "결제전예약을취소해줘", "아직결제안한기차예약취소해줘", "예매말고아직결제안한예약을취소해줘" ->
                 return TripInterpretation(TripConditions(), task = TripTask.CANCEL_RESERVATION)
-            "표 좀 봐줘", "표 취소해 줘" -> return TripInterpretation(TripConditions(), task = null)
+            "표좀봐줘", "표취소해줘" -> return TripInterpretation(TripConditions(), task = null)
         }
-        val previous = request.currentInterpretation ?: return TripInterpretation(
-            TripConditions(departureStation = "서울", arrivalStation = "부산",
-                travelDate = if (NO_DATE.any { request.userText.contains(it) }) null else fixtureDate(request, 1)),
-        )
+        val previous = request.currentInterpretation
+        if (previous?.task != TripTask.BOOK) {
+            val picksDateOnScreen = NO_DATE.any { request.userText.contains(it) }
+            if (!picksDateOnScreen && taskText !in BOOKING_EXAMPLES) return TripInterpretation(TripConditions(), task = null)
+            return TripInterpretation(TripConditions(
+                departureStation = "서울",
+                arrivalStation = "부산",
+                travelDate = if (picksDateOnScreen) null else fixtureDate(request, 1),
+            ))
+        }
         val c = previous.conditions
         val text = request.userText
         val changed = when (request.answeringField) {
@@ -60,6 +67,10 @@ object TestTripReplies {
         return if (changed != null) previous.copy(conditions = changed)
         else previous.copy(unresolved = previous.unresolved + "개발용 응답표에 없는 답변: $text")
     }
+
+    private val BOOKING_EXAMPLES = setOf(
+        "부산표", "부산표찾아줘", "부산가는표찾아줘", "서울에서부산으로가는12시열차", "busan",
+    )
 
     private fun fixtureDate(request: TripInterpretationRequest, days: Int): String {
         val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {

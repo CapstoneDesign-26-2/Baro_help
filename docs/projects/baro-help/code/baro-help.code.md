@@ -51,7 +51,9 @@
 
 - 승차권 작업 분기 (2026-11-28). `TripInterpretation.task`를 `HelpSessionController`가 확인하고, 예매 외 작업은 예매 조건 검증을 거치지 않고 `HelpFlowRules.nextStep(TripTask, ScreenObservation)`으로 전달한다. Debug `TestTripReplies`는 새 작업과 모호한 요청의 고정 응답을 제공한다.
 - `KorailFlowRules.nextStep(TripTask, ScreenObservation)`은 홈·전체메뉴의 '나의 티켓', 직접 로그인 대기, `isEmptyTicketList`(선택된 '나의 티켓' 및 빈 목록 문구)를 판단한다. 로그인 화면을 벗어나 홈·전체메뉴가 보이면 `TICKET_LOGIN_RETURNED_TO_ENTRY`로 종료한다. 현재 미연결인 반환 요청은 `RETURN_PATH_UNVERIFIED`로 종료한다.
-- `TripTask.CANCEL_RESERVATION`은 `cancelReservation`으로 진입한다. 자동 수행 대상은 홈과 전체메뉴의 확인된 버튼이다. 예약 완료 팝업의 장바구니 이동, 로그인, 취소 대상과 최종 확정은 `UserAction`으로 기다린다. `ReservationList`는 화면 종류마다 제목·취소 버튼·빈 문구를 구분한다. `Progress`는 목록 인계와 취소 확인 창을 기억하고 새 관찰의 같은 종류 목록이 비어야 완료한다. 예매의 알림 닫기 규칙은 예약 취소 확인 창을 별도로 분류한다.
+- `TripTask.CANCEL_RESERVATION`은 `cancelReservation`으로 진입한다. 홈과 확인된 여행 탭에서 전체메뉴를 열 수 있다. `ReservationList`는 제목, 취소 버튼, 확인 창 문구와 빈 문구를 출처별로 구분한다. 사용자가 확인 창을 닫은 뒤 예약이 남으면 다시 고르도록 안내하고 앞선 확인 창의 완료 근거를 폐기한다. 같은 출처의 새 확인 창과 새 빈 목록이 차례로 관찰돼야 완료한다.
+- 취소 버튼과 최종 확인의 실제 관찰 영역은 `UserAction.avoidBounds` → `WaitingForUser.avoidBounds`로 전달한다. 오버레이는 해당 영역의 반대편에 배치하고 이 단계에는 플로팅 B 대신 카드의 멈추기 버튼을 표시한다.
+- Debug `TestTripReplies`의 작업 예시는 공백을 제거해 비교한다. 미등록 첫 요청은 빈 작업과 빈 조건으로 되묻고, 정해진 예매 예시와 날짜 미정 표식 및 예매 후속 답변은 유지한다.
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 
