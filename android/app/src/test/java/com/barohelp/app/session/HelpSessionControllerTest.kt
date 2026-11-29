@@ -161,6 +161,119 @@ class HelpSessionControllerTest {
     }
 
     @Test
+    fun `두 모드에서 전체메뉴로 예약 목록을 열고 사용자 확인 후 빈 목록을 완료로 처리한다`() = runTest {
+        val home = korailObservation("어디로 떠나볼까요?", "열차 조회", "전체메뉴", clickable = setOf("전체메뉴"))
+        val menu = korailObservation("전체 서비스", "기차 예매", RESERVATION_MENU, clickable = setOf(RESERVATION_MENU))
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(home)
+            screen.onPerform = {
+                screen.show(if (screen.commands.last().label == "전체메뉴") menu else reservationList())
+            }
+            val session = startCancellation(screen, mode)
+            if (mode == HelpMode.GUIDE) {
+                assertEquals("전체메뉴", (session.state.value as HelpSessionState.Guiding).step.target.label)
+                screen.show(menu); runCurrent()
+                assertEquals(RESERVATION_MENU, (session.state.value as HelpSessionState.Guiding).step.target.label)
+                screen.show(reservationList()); runCurrent()
+            } else {
+                repeat(2) { advanceTimeBy(timing.actionDelayMillis + 1); runCurrent() }
+            }
+            assertEquals("취소할 예약을 확인해 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+            screen.show(korailObservation("불러오는 중")); runCurrent()
+            screen.show(reservationConfirmation()); runCurrent()
+            assertEquals("취소할 예약이 맞으면 ‘네’를 눌러 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+
+            screen.show(korailObservation("예약된 승차권이 없어요")); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.WaitingForUser)
+            screen.show(korailObservation("장바구니", "장바구니에 담은 티켓이 없어요")); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.WaitingForUser)
+            screen.show(emptyReservationList()); runCurrent()
+
+            assertEquals(HelpSessionState.Completed("예약 취소 후 목록이 비었어요."), session.state.value)
+            assertEquals(if (mode == HelpMode.GUIDE) emptyList() else listOf("전체메뉴", RESERVATION_MENU), screen.commands.map { it.label })
+            assertEquals(0, screen.ocrReads)
+        }
+    }
+
+    @Test
+    fun `예약 완료 팝업에서 명시적으로 시작한 취소는 두 모드에서 장바구니와 취소 조작을 사용자에게 맡긴다`() = runTest {
+        val complete = korailObservation("승차권 예약이 완료되었습니다.", "닫기", "장바구니 담기", "결제",
+            clickable = setOf("닫기", "장바구니 담기", "결제"))
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(complete)
+            val session = startCancellation(screen, mode)
+            assertTrue((session.state.value as HelpSessionState.WaitingForUser).body.contains("장바구니 담기"))
+            screen.show(korailObservation("장바구니 확인", clickable = setOf("장바구니 확인"))); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.WaitingForUser)
+            screen.show(korailObservation("장바구니", "결제 기한", "예약취소", "결제", clickable = setOf("예약취소", "결제"))); runCurrent()
+            assertTrue((session.state.value as HelpSessionState.WaitingForUser).body.contains("‘예약취소’"))
+            screen.show(reservationConfirmation()); runCurrent()
+            assertEquals("취소할 예약이 맞으면 ‘네’를 눌러 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+            screen.show(korailObservation("장바구니", "장바구니에 담은 티켓이 없어요")); runCurrent()
+            assertEquals(HelpSessionState.Completed("예약 취소 후 목록이 비었어요."), session.state.value)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `처음 빈 장바구니를 보더라도 전체 예약 목록에서 취소할 예약을 확인한다`() = runTest {
+        val screen = FakeScreen(korailObservation("장바구니", "장바구니에 담은 티켓이 없어요"))
+        val session = startCancellation(screen, HelpMode.AUTOMATE)
+        assertEquals("장바구니가 비었어요. 예약 목록을 확인해 주세요", (session.state.value as? HelpSessionState.WaitingForUser)?.title)
+        screen.show(reservationList()); runCurrent()
+        assertEquals("취소할 예약을 확인해 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test
+    fun `이미 열려 있던 확인 창은 취소 근거로 사용하지 않고 처음 본 빈 목록은 예약 없음으로 표시한다`() = runTest {
+        val screen = FakeScreen(reservationConfirmation())
+        val session = startCancellation(screen, HelpMode.AUTOMATE)
+        assertEquals("예약 목록으로 돌아가 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+        screen.show(emptyReservationList()); runCurrent()
+        assertEquals(HelpSessionState.Completed("취소할 결제 전 예약이 없어요."), session.state.value)
+        assertTrue(screen.commands.isEmpty())
+    }
+
+    @Test
+    fun `확인 화면을 놓쳤거나 목록에 예약이 남으면 완료를 말하거나 취소를 다시 보내지 않는다`() = runTest {
+        for (confirmationSeen in listOf(false, true)) {
+            val screen = FakeScreen(reservationList(twoReservations = true))
+            val session = startCancellation(screen, HelpMode.AUTOMATE)
+            assertEquals("취소할 예약을 확인해 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+            if (confirmationSeen) screen.show(reservationConfirmation())
+            runCurrent()
+            screen.show(if (confirmationSeen) reservationList() else emptyReservationList()); runCurrent()
+            advanceTimeBy(timing.transitionWaitMillis + 1); runCurrent()
+            assertTrue(session.state.value is HelpSessionState.Recovering)
+            session.stop()
+            screen.show(emptyReservationList()); runCurrent()
+            assertEquals(HelpSessionState.Stopped, session.state.value)
+            assertTrue(screen.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `예약 조회에서 로그인 뒤 예약 목록을 받거나 홈으로 돌아오면 메뉴 조작을 반복하지 않는다`() = runTest {
+        val menu = korailObservation("전체 서비스", "기차 예매", RESERVATION_MENU, clickable = setOf(RESERVATION_MENU))
+        for (loggedIn in listOf(false, true)) {
+            val screen = FakeScreen(menu)
+            screen.onPerform = { screen.show(korailObservation("로그인", "비밀번호")) }
+            val session = startCancellation(screen, HelpMode.AUTOMATE)
+            advanceTimeBy(timing.actionDelayMillis + 1); runCurrent()
+            assertEquals("코레일톡에 직접 로그인해 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
+
+            screen.show(if (loggedIn) emptyReservationList() else menu); runCurrent()
+            if (loggedIn) {
+                assertEquals(HelpSessionState.Completed("취소할 결제 전 예약이 없어요."), session.state.value)
+            } else {
+                assertEquals(FailureReason.UNSUPPORTED_REQUEST, (session.state.value as HelpSessionState.Failed).reason)
+            }
+            assertEquals(listOf(RESERVATION_MENU), screen.commands.map { it.label })
+        }
+    }
+
+    @Test
     fun `질문은 앱이 만들고 추가 답변에는 원래 해석과 필드 경로를 보낸다`() = runTest {
         val interpreter = ScriptedInterpreter { r ->
             // 형식이 틀린 시각만 앱이 다시 묻는다. 말하지 않은 시각(null)은 코레일톡에서 고른다.
@@ -1312,6 +1425,20 @@ class HelpSessionControllerTest {
         return session
     }
 
+    private fun TestScope.startCancellation(screen: FakeScreen, mode: HelpMode): HelpSessionController {
+        val session = controller(ScriptedInterpreter { TripInterpretation(TripConditions(), task = TripTask.CANCEL_RESERVATION) },
+            screen, KorailFlowRules())
+        session.begin()
+        session.submitText("결제 전 예약을 취소해 줘")
+        runCurrent()
+        assertEquals("결제 전 예약 취소를 도와드릴까요?", (session.state.value as HelpSessionState.ConfirmGoal).summary.summary)
+        session.confirmGoal(true)
+        assertEquals(HelpSessionState.ChooseMode, session.state.value)
+        session.chooseMode(mode)
+        runCurrent()
+        return session
+    }
+
     private fun TestScope.settle() { advanceTimeBy(10_000); runCurrent() }
     private fun normalRules() = HelpFlowRules { _, observation ->
         if (observation.hasText("도착역: 부산")) RuleDecision.Finished("끝") else RuleDecision.Next(STEP)
@@ -1367,6 +1494,20 @@ class HelpSessionControllerTest {
         private fun observation(vararg labels: String) = ScreenObservation(1, "test", labels.mapIndexed { i, label ->
             ObservedNode(label, null, label == "부산" || label == "대전", true, ScreenBounds(i * 10, 0, i * 10 + 5, 5))
         })
+        private const val RESERVATION_MENU = "예약 승차권 조회 ∙ 취소"
+        private const val RESERVATION_TITLE = "예약 승차권 조회 · 취소"
+        private fun korailObservation(vararg labels: String, clickable: Set<String> = emptySet()) =
+            observation(*labels).let {
+                it.copy(packageName = KorailFlowRules.PACKAGE, nodes = it.nodes.map { n -> n.copy(clickable = n.text in clickable) })
+            }
+        private fun reservationList(twoReservations: Boolean = false) = korailObservation(
+            RESERVATION_TITLE, "결제 기한 15:00", "예약 취소",
+            *(if (twoReservations) arrayOf("결제 기한 16:00", "예약 취소") else emptyArray()),
+            clickable = setOf("예약 취소"),
+        )
+        private fun reservationConfirmation() = korailObservation("예약된 승차권을 취소 하시겠습니까?", "아니오", "네",
+            clickable = setOf("아니오", "네"))
+        private fun emptyReservationList() = korailObservation(RESERVATION_TITLE, "예약된 승차권이 없어요")
         private fun emptyTicketList() = observation("나의 티켓", "이용 가능한 티켓이 없어요").let {
             it.copy(packageName = KorailFlowRules.PACKAGE, nodes = it.nodes.map { node -> node.copy(checked = node.text == "나의 티켓") })
         }

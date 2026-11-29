@@ -10,11 +10,18 @@ import org.junit.Test
 class TestTripRepliesTest {
     private val now = "2026-11-08T10:00:00+09:00"
 
-    @Test fun `결제 전 예약 취소 예시는 예매 조건을 채우지 않고 지원 밖으로 응답한다`() {
-        val result = TestTripReplies.next(TripInterpretationRequest("결제 전 예약을 취소해 줘", now))
-        assertEquals(TripTask.UNSUPPORTED, result.task)
-        assertEquals(TripConditions(), result.conditions)
-        assertTrue(result.unresolved.isEmpty())
+    @Test fun `정해진 취소 발화에서 결제 전과 결제 후를 구분하고 결제 여부가 모호하면 작업을 비운다`() {
+        val examples = mapOf(
+            "결제 전 예약을 취소해 줘" to TripTask.CANCEL_RESERVATION,
+            "결제한 승차권을 환불하고 싶어요" to TripTask.RETURN_TICKET,
+            "표 취소해 줘" to null,
+        )
+        for ((text, task) in examples) {
+            val result = TestTripReplies.next(TripInterpretationRequest(text, now))
+            assertEquals(task, result.task)
+            assertEquals(TripConditions(), result.conditions)
+            assertTrue(result.unresolved.isEmpty())
+        }
     }
 
     @Test fun `날짜 미정 표식이면 날짜를 비워 화면에서 고르게 하고 답변 표대로 채운다`() {

@@ -29,8 +29,8 @@ data class TripInterpretation(
     val task: TripTask? = TripTask.BOOK,
 )
 
-/** RETURN_TICKET은 결제한 승차권 반환 안내다. 결제 전 예약 취소는 지원하지 않는다. */
-enum class TripTask { BOOK, CHECK_TICKETS, RETURN_TICKET, UNSUPPORTED }
+/** CANCEL_RESERVATION은 결제 전 예약, RETURN_TICKET은 결제한 승차권에 대한 작업이다. */
+enum class TripTask { BOOK, CHECK_TICKETS, CANCEL_RESERVATION, RETURN_TICKET, UNSUPPORTED }
 
 /**
  * AI가 해석한 원래 조건. 앱의 기본값·조회용 파생값으로 덮어쓰지 않는다.

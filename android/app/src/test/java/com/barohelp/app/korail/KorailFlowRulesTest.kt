@@ -22,6 +22,13 @@ class KorailFlowRulesTest {
             assertTrue(decision is RuleDecision.Unsupported || decision is RuleDecision.Unrecognized)
         }
     }
+    @Test fun `예약 취소 확인 창을 일반 안내로 닫지 않는다`() {
+        val rules = KorailFlowRules { now }
+        val partial = screen("예약된 승차권을 취소 하시겠습니까?", "확인")
+        assertEquals("reservation_cancel_confirmation", rules.screenKind(partial))
+        assertTrue(rules.step(c, partial) is RuleDecision.Unrecognized)
+        assertTrue(rules.nextStep(TripTask.CANCEL_RESERVATION, partial) is RuleDecision.Unrecognized)
+    }
     @Test fun `실제 폼과 요청의 역이 다르면 역 선택부터 진행한다`() {
         val o = screen("출발역 부산 선택됨", "도착역 서울 선택됨", "좌석, 일반 좌석, 버튼", "인원, 어른 1명, 버튼", "열차 조회")
         val step = (KorailFlowRules { now }.step(c, o) as RuleDecision.Next).step

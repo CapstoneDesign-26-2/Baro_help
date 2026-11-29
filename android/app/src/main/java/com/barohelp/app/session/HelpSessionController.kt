@@ -414,16 +414,17 @@ class HelpSessionController(
                     interpretation = value
                     val goal = when (value.task) {
                         null -> {
-                            requestConditions(ConditionQuestion("task", "기차표 예매, 내 티켓 확인, 승차권 반환 중 어떤 도움이 필요하세요?"))
+                            requestConditions(ConditionQuestion("task", "기차표 예매, 내 티켓 확인, 결제 전 예약 취소, 결제한 승차권 반환 중 어떤 도움이 필요하세요?"))
                             return@launchWork
                         }
                         TripTask.UNSUPPORTED -> {
-                            fail(FailureReason.UNSUPPORTED_REQUEST, "지원하는 도움은 기차표 예매, 내 티켓 확인, 결제한 승차권 반환이에요.",
+                            fail(FailureReason.UNSUPPORTED_REQUEST, "지원하는 도움은 기차표 예매, 내 티켓 확인, 결제 전 예약 취소예요.",
                                 duringAssistance = false, code = "TASK_UNSUPPORTED")
                             return@launchWork
                         }
                         TripTask.BOOK -> TripConditionPolicy.summary(value.conditions)
                         TripTask.CHECK_TICKETS -> GoalSummary("이용할 수 있는 승차권을 확인할까요?")
+                        TripTask.CANCEL_RESERVATION -> GoalSummary("결제 전 예약 취소를 도와드릴까요?")
                         TripTask.RETURN_TICKET -> GoalSummary("결제한 승차권의 반환 방법을 안내할까요?")
                     }
                     if (goalConfirmed) collectConditions()
