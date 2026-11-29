@@ -124,6 +124,7 @@ class KorailFlowRules(
                 },
             )
         }
+        if (isEmptyTicketList(observation)) return RuleDecision.Finished("이용 가능한 승차권이 없어요.")
         if (!hasTicketEntry(observation)) {
             return missing("이용 가능한 승차권 화면을 확인하지 못했어요.", "SCREEN_UNKNOWN")
         }
@@ -132,8 +133,7 @@ class KorailFlowRules(
         }
         val entry = observation.findUnique(TargetRef("나의 티켓"))?.takeIf { it.clickable }
             ?: return missing("‘나의 티켓’ 버튼을 확인할 수 없어요.", "TICKET_ENTRY_MISSING")
-        // 현재 관찰 근거는 미로그인 진입까지다. 로그인이나 알려지지 않은 화면을 목록 도착으로 처리하지 않는다.
-        return step(entry, "나의 티켓 열기", ::isTicketLogin, acceptNotice = false)
+        return step(entry, "나의 티켓 열기", { isTicketLogin(it) || isEmptyTicketList(it) }, acceptNotice = false)
     }
 
     private fun hasTicketEntry(o: ScreenObservation): Boolean =
@@ -142,6 +142,10 @@ class KorailFlowRules(
 
     private fun isTicketLogin(o: ScreenObservation): Boolean =
         o.packageName == PACKAGE && o.hasText("로그인") && o.hasText("비밀번호")
+
+    private fun isEmptyTicketList(o: ScreenObservation): Boolean =
+        o.packageName == PACKAGE && o.hasText("이용 가능한 티켓이 없어요") &&
+            o.nodes.any { it.checked && TargetRef("나의 티켓").matches(it) }
 
     /** 이전 판단이 확정되지 않았으면 버린다. */
     private fun draftFromCommitted() {

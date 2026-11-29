@@ -59,11 +59,41 @@ class HelpSessionControllerTest {
             runCurrent()
             assertEquals(mode, (session.state.value as HelpSessionState.WaitingForUser).mode)
             assertEquals(if (mode == HelpMode.GUIDE) emptyList() else listOf("나의 티켓"), screen.commands.map { it.label })
-            screen.show(observation("확인").copy(packageName = KorailFlowRules.PACKAGE))
+            screen.show(observation("이용 가능한 티켓이 없어요").copy(packageName = KorailFlowRules.PACKAGE))
             runCurrent()
             assertFalse(session.state.value is HelpSessionState.Completed)
+            screen.show(emptyTicketList())
+            runCurrent()
+            assertEquals(HelpSessionState.Completed("이용 가능한 승차권이 없어요."), session.state.value)
             assertEquals(if (mode == HelpMode.GUIDE) 0 else 1, screen.commands.size)
-            session.stop()
+        }
+    }
+
+    @Test
+    fun `이미 로그인한 사용자는 두 모드에서 빈 티켓 목록에 바로 도착해 완료한다`() = runTest {
+        val home = observation("어디로 떠나볼까요?", "열차 조회", "나의 티켓").let {
+            it.copy(packageName = KorailFlowRules.PACKAGE, nodes = it.nodes.map { node -> node.copy(clickable = node.text == "나의 티켓") })
+        }
+        for (mode in HelpMode.entries) {
+            val screen = FakeScreen(home)
+            screen.onPerform = { screen.show(emptyTicketList()) }
+            val session = controller(ScriptedInterpreter { TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS) },
+                screen, KorailFlowRules())
+            session.begin()
+            session.submitText("내 표 보여줘")
+            runCurrent()
+            session.confirmGoal(true)
+            session.chooseMode(mode)
+            runCurrent()
+            if (mode == HelpMode.GUIDE) {
+                assertTrue(session.state.value is HelpSessionState.Guiding)
+                screen.show(emptyTicketList())
+            } else {
+                advanceTimeBy(timing.actionDelayMillis + 1)
+            }
+            runCurrent()
+            assertEquals(HelpSessionState.Completed("이용 가능한 승차권이 없어요."), session.state.value)
+            assertEquals(if (mode == HelpMode.GUIDE) emptyList() else listOf("나의 티켓"), screen.commands.map { it.label })
         }
     }
 
@@ -1337,5 +1367,8 @@ class HelpSessionControllerTest {
         private fun observation(vararg labels: String) = ScreenObservation(1, "test", labels.mapIndexed { i, label ->
             ObservedNode(label, null, label == "부산" || label == "대전", true, ScreenBounds(i * 10, 0, i * 10 + 5, 5))
         })
+        private fun emptyTicketList() = observation("나의 티켓", "이용 가능한 티켓이 없어요").let {
+            it.copy(packageName = KorailFlowRules.PACKAGE, nodes = it.nodes.map { node -> node.copy(checked = node.text == "나의 티켓") })
+        }
     }
 }
