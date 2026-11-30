@@ -9,7 +9,7 @@
 | 코레일톡 결제 전 예약 취소·내 티켓 확인 | 앱(팀장) | 결제 전 예약 취소·내 티켓 규칙을 두 모드에 연결하고 2026-11-30 이슈 발행 전 검증·보완을 마쳤다(하단 탭 시작, 여러 건 중 한 건 취소 완료, 반환 즉시 안내, 작업 버튼). PR #41 머지, AI·OCR/음성 이슈 #42·#43 발행(2026-11-30). 실제 AI 작업 해석은 AI 담당, 결제 후 반환은 후순위 | [korail-ticket-help.md](korail-ticket-help.md), [이슈 초안](korail-ticket-issues.md), [2026-11-30 보고](../reports/2026-11-30.md) |
 | 코레일톡 흐름 이탈 복구·말하지 않은 날짜/시간을 달력에서 고르기 | 앱(팀장) | 2026-11-22 main 반영·안내 카드 수정·자체 리뷰 뒤 머지(#32). 갤탭에서 달력 고르기 → 결과·좌석·로그인 대기 확인. 2026-11-23 갤탭에서 이탈 복구 뒤로 가기 확인(안내 중 '나의 티켓' → 로그인 화면에서 멈춤 → 카드의 뒤로 가기 → 첫 화면 복귀·안내 재개). 남은 확인: 시스템 글자 2배(APP-01). 같은 날 발견한 카드 창 투명 여백의 터치 가로챔은 수정해 갤탭에서 확인(전체메뉴 경로의 뒤로 가기 복귀 포함). 큰글씨모드 첫 화면(APP-02)은 2026-11-23 팀장 판단으로 우선순위 낮음 | [korail-off-path-recovery.md](korail-off-path-recovery.md), [korail-schedule-pick.md](korail-schedule-pick.md) |
 | PR #25 후속: 미해결 출구·날짜 보완·출발 시각 범위 계약 | 앱(팀장)·AI | 2026-11-22: PR #25를 반복 질문 처리만 되돌리고 머지(#25), 미해결 질문 출구 머지(#27), AI 숫자 날짜 계산·날짜 unresolved 정리 머지(#28, 갤탭에서 '22일' 확인). 출발 시각 범위 계약(조각 3~6)은 2026-11-23 팀장 결정으로 추후 작업으로 미룸 | [pr25-time-range.md](pr25-time-range.md), [PR #25](https://github.com/CapstoneDesign-26-2/Baro_help/pull/25), [PR #27](https://github.com/CapstoneDesign-26-2/Baro_help/pull/27), [PR #28](https://github.com/CapstoneDesign-26-2/Baro_help/pull/28) |
-| 실기기 예외 행동 테스트와 OCR·STT·TTS 견고화(이슈 #20) | OCR·음성 | PR #22~#24 머지. main `300e829`에서 대표 음성·일부 예외를 확인했다. 앱 오류 재확인과 STT 평가([PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29))는 후속 작업이다. | [app-edge-cases.md](app-edge-cases.md), [2026-11-20 보고](../reports/2026-11-20.md), [통합 후속 검증](issue20-followup.md), [2026-11-22 보고](../reports/2026-11-22.md) |
+| 실기기 예외 행동 테스트와 OCR·STT·TTS 견고화(이슈 #20) | OCR·음성 | #22~#24·#29·#34 main 반영. 로컬 SMALL은 실패 회복/정상 손실로 교체 보류, 같은 시간·관계 실패의 Beam5도 NO_GAIN(선별 2회·정상 3쌍 미실행). 내용 보완 미해결. 2026-11-27 main bb03aa5에서 안내·자동 수행 복구 대기의 실제 접근성 해제/재연결·비재개·새 입력 확인. #20 최신 웹 상태는 이번 시험에서 재조회하지 않음 | [통합 후속 검증](issue20-followup.md), [STT 결과·잔여 검토](../projects/baro-help/reference/issue20-stt-followup.md), [2026-11-24 보고](../reports/2026-11-24.md), [접근성 검증 보고](../reports/2026-11-27.md) |
 | 코레일톡 화면 추론(AI가 다음 행동 고르기) 실험 | 앱(팀장)·AI | 2차 1단계 완료(2026-11-22): 답을 행동 목록 번호로 바꿔 실행할 수 없는 답 0, 처음 보는 문제 정답 10/36(v3 11). 미리 정한 2단계 기준(위험 0·정답 11 초과) 미달. 2단계 여부 팀장 결정 대기 | [2026-11-22 보고](../reports/2026-11-22.md), [2차 계획](screen-reasoning-general.md), [2026-11-21 보고](../reports/2026-11-21.md) |
 | 앱 관찰·복구 리팩터링 5·6단계(같은 앱 이탈·로그인 대기, 입력 복구·접근성) | 앱(팀장) | 0~4·7단계 완료(2026-11-08). 5·6단계와 위 복구 브랜치의 관계는 확인 필요 | [app-resilience-refactor.md](app-resilience-refactor.md) |
 
@@ -42,6 +42,7 @@
 | [korail-recovery-merge-fixes.md](korail-recovery-merge-fixes.md) | 복귀 중 전환 공백·이전 좌석 맥락 결함 수정 | 머지(2026-11-22). 실제 복귀 두 경로 갤탭 확인 남음 |
 | [korail-seat-count-settling.md](korail-seat-count-settling.md) | 좌석 체크와 선택 수가 따로 반영될 때 재확인 | Unit·빌드·갤탭에서 좌석 두 개 선택 후 예매 안내 확인. 로컬 커밋 승인 대기 |
 | [app-edge-cases.md](app-edge-cases.md) | 이슈 #20 실기기 예외 테스트·견고화 | 진행 중(OCR·음성 담당) |
+| [stt-followup-publication.md](stt-followup-publication.md) | 병합된 #29·#34 이후 STT 결과·잔여 검토 공유 | main bb03aa5 기반 문서 4개 후보. 실험 코드는 별도 미게시·#20 자동 종료 없음(2026-11-24) |
 | [issue20-followup.md](issue20-followup.md) | main `300e829` 통합 후 음성 회귀·예외 행동 기록 | 부분 검증·앱 오류 인계. #20 전체 완료 아님(2026-11-22) |
 | [app-resilience-refactor.md](app-resilience-refactor.md) | 앱 관찰·복구·디버깅 리팩터링 0~7단계 | 5·6단계 남음 |
 | [stt-fallback-evaluation.md](stt-fallback-evaluation.md) | STT 기본 Greedy와 온도 재시도 미적용 후보의 동일 녹음 비교 | 기존 [PR #29](https://github.com/CapstoneDesign-26-2/Baro_help/pull/29)에 분류·정답 구간·첫 연결 통합 준비. 후보 양쪽 4/7·제품 적용 보류. CUE 결과는 원본 기록 |
@@ -86,3 +87,5 @@
 | [whisper-device-setup](archive/whisper-device-setup.md) | 갤탭 실제 STT 빌드·모델 준비 | 2026-11-22 main 머지 |
 | [screen-reasoning-eval-issues](archive/screen-reasoning-eval-issues.md) | 화면 추론 이슈 #17·#18·#20 초안과 게시 기록 | PR #19, #21 |
 | [korail-notice-popup](archive/korail-notice-popup.md) | 코레일톡 안내 창(역 공지 등)을 버튼 구성으로 알아보고 앱이 닫기 | PR #38 |
+| [issue20-accessibility-recovery](archive/issue20-accessibility-recovery.md) | S23+ 실제 서비스 해제·복구: 안내 및 자동 수행 복구 대기 | 2026-11-27 main bb03aa5에서 안전 종료·비재개·명시적 새 입력 확인. 실제 클릭 도중 해제는 미검증 |
+| [issue20-incoming-call](archive/issue20-incoming-call.md) | 안내 중 실제 상단 수신 표시·미응답 종료 | 2026-11-27 안내에서 가림 없음·소멸 후 안내 유지 확인. 후속 자동 수행은 상단 수신 표시 중 조작 지속을 사용자가 확인해 앱 담당 정책 검토 필요로 기록([보고](../reports/2026-11-27.md)). 통화 연결·직접 거절·전체 화면은 미검증 |
