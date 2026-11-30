@@ -61,6 +61,28 @@ object TripConditionPolicy {
         )
     }
 
+    /**
+     * 취소할 표를 사용자가 말한 값으로 부른다. 예: '12월 1일 오전 11시 서울에서 부산 가는'.
+     * 화살표 같은 기호는 음성 안내가 읽기 어려워 쓰지 않는다. 특정한 값이 없으면 null이다.
+     */
+    fun ticketLabel(c: TripConditions): String? {
+        val date = parseDate(c.travelDate)?.let { formatter("M월 d일").format(it) }
+        val time = c.departureAfter?.takeIf { validTime(it) && it != "00:00" }?.let { value ->
+            val hour = value.take(2).toInt()
+            val minute = value.takeLast(2).toInt()
+            "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}시" + if (minute == 0) "" else " ${minute}분"
+        }
+        val from = c.departureStation?.trim()?.takeIf { it.isNotEmpty() }
+        val to = c.arrivalStation?.trim()?.takeIf { it.isNotEmpty() }
+        val route = when {
+            from != null && to != null -> "${from}에서 $to 가는"
+            to != null -> "$to 가는"
+            from != null -> "${from}에서 출발하는"
+            else -> null
+        }
+        return listOfNotNull(date, time, route).joinToString(" ").ifEmpty { null }
+    }
+
     /** 원래 해석값을 수정하지 않고 확인 화면에 사용할 사본을 만든다. */
     fun plan(c: TripConditions): ConfirmedPlan {
         val effective = c.copy(

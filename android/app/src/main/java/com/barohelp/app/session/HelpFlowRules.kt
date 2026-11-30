@@ -1,9 +1,11 @@
 package com.barohelp.app.session
 
+import com.barohelp.app.accessibility.ScreenBounds
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.accessibility.TargetRef
 import com.barohelp.app.accessibility.ScreenAction
 import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.engine.TripTask
 
 enum class HelpMode { GUIDE, AUTOMATE }
 
@@ -14,6 +16,9 @@ enum class HelpMode { GUIDE, AUTOMATE }
  */
 fun interface HelpFlowRules {
     fun nextStep(conditions: TripConditions, observation: ScreenObservation): RuleDecision
+    /** 예매가 아닌 승차권 작업 경로. [ticket]은 사용자가 특정한 표(취소 작업)이며 특정하지 않았으면 빈 값이다. */
+    fun nextStep(task: TripTask, ticket: TripConditions, observation: ScreenObservation): RuleDecision =
+        RuleDecision.Unsupported("이 화면에서는 요청하신 도움을 제공할 수 없어요.", "TICKET_TASK_UNAVAILABLE")
     fun needsOcr(observation: ScreenObservation): Boolean = false
     fun reset() = Unit
 
@@ -37,7 +42,15 @@ sealed interface RuleDecision {
         val backTarget: ((ScreenObservation) -> TargetRef?)? = null,
     ) : RuleDecision
     data class Reconfirm(val question: ConditionQuestion) : RuleDecision
-    data class UserAction(val title: String, val body: String, val expected: ExpectedChange) : RuleDecision
+    data class UserAction(
+        val title: String,
+        val body: String,
+        val expected: ExpectedChange,
+        /** 사용자 조작을 위해 안내 카드가 비울 화면 영역이다. */
+        val avoidBounds: ScreenBounds? = null,
+        /** 참이면 [avoidBounds]가 사용자가 누를 하나의 대상이라 안내처럼 강조한다. 강조 막은 터치를 받지 않는다. */
+        val highlight: Boolean = false,
+    ) : RuleDecision
     /**
      * 사용자가 대상 앱에서 직접 고르고 적용한 출발 날짜(yyyy-MM-dd)·시각(HH:mm). 화면에서 읽은 값이며 조작이 아니다.
      * 세션이 말하지 않은 필드만 채운 사본으로 바꾸고 같은 화면을 다시 판단한다.

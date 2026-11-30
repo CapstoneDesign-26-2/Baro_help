@@ -47,6 +47,21 @@
 
 앱 ID/namespace는 `com.barohelp.app`이다. `AppComponents`의 네 엔진과 앱 규칙을 `AppContainer`에 수동 주입한다. debug는 자체 테스트 화면/코레일톡을, release는 코레일톡을 허용하되 실제 엔진은 NOT_AVAILABLE다. 실제 마이크를 쓰는 구성만 `speechRequiresMicrophone=true`다. 요청 해석과 기본값 사본은 세션/정책, 정상 화면 판단은 `rules` 소유다. 코레일톡 종료 지점은 예약 완료 팝업이며 결제 버튼을 누르지 않는다. 담당자 연결과 시간/OS 제한은 `guide/engine-handoff.md`를 따른다. 자체 테스트 화면의 날짜/승객/열차/좌석 검증 한계는 유지된다. OCR 원본은 입력 이미지 좌표, 검증 사본은 창의 실제 화면 좌표다. SDK 경로·IDE·캐시·APK는 Git 제외다.
 
+## 승차권 작업 분기
+
+- 승차권 작업 분기 (2026-11-28). `TripInterpretation.task`를 `HelpSessionController`가 확인하고, 예매 외 작업은 예매 조건 검증을 거치지 않고 `HelpFlowRules.nextStep(TripTask, ScreenObservation)`으로 전달한다. Debug `TestTripReplies`는 새 작업과 모호한 요청의 고정 응답을 제공한다.
+- `KorailFlowRules.nextStep(TripTask, ScreenObservation)`은 홈·전체메뉴의 '나의 티켓', 직접 로그인 대기, `isEmptyTicketList`(선택된 '나의 티켓' 및 빈 목록 문구)를 판단한다. 로그인 화면을 벗어나 홈·전체메뉴가 보이면 `TICKET_LOGIN_RETURNED_TO_ENTRY`로 종료한다. 현재 미연결인 반환 요청은 `RETURN_PATH_UNVERIFIED`로 종료한다.
+- `TripTask.CANCEL_RESERVATION`은 `cancelReservation`으로 진입한다. 홈과 확인된 여행 탭에서 전체메뉴를 열 수 있다. `ReservationList`는 제목, 취소 버튼, 확인 창 문구와 빈 문구를 출처별로 구분한다. 사용자가 확인 창을 닫은 뒤 예약이 남으면 다시 고르도록 안내하고 앞선 확인 창의 완료 근거를 폐기한다. 같은 출처의 새 확인 창과 새 빈 목록이 차례로 관찰돼야 완료한다.
+- 취소 버튼과 최종 확인의 실제 관찰 영역은 `UserAction.avoidBounds` → `WaitingForUser.avoidBounds`로 전달한다. 오버레이는 해당 영역의 반대편에 배치하고 이 단계에는 플로팅 B 대신 카드의 멈추기 버튼을 표시한다.
+- Debug `TestTripReplies`의 작업 예시는 공백을 제거해 비교한다. 미등록 첫 요청은 빈 작업과 빈 조건으로 되묻고, 정해진 예매 예시와 날짜 미정 표식 및 예매 후속 답변은 유지한다.
+- 2026-11-30 검증 보완. `HelpSessionController`는 `RETURN_TICKET`을 해석 직후 `RETURN_TICKET_UNSUPPORTED`로 끝내 목표 확인·모드 선택을 거치지 않는다. `task=null`이면 세 선택지(`TASK_OPTIONS`)가 있는 작업 질문을 보이고, `answerQuestion`의 작업 선택은 `chooseTask`가 AI 없이 해석을 만들고 바로 조건 수집·모드 선택으로 간다(`request.taskChosen`). 예매가 아닌 목표를 부정하면 해석을 비우고 처음 입력으로 돌아간다. `task` 속성은 패널의 모드 설명(`mode_automate_detail_cancel`)에만 쓴다. 입력 상태의 음성 안내는 '무엇을 도와드릴까요?'다.
+- `KorailFlowRules.nextStep(TripTask, …)`은 예매 경로처럼 실행 단계에 `onExecuted` 확정을 붙인다. `hasTabBar`는 하단 탭(홈·나의 티켓·전체메뉴와 선택된 탭)을 인식해 어느 탭에서도 '전체메뉴'·'나의 티켓'으로 간다. `ticketTaskDetour`는 시작·이동 화면이 아니면 코레일톡 안내 창을 예매와 같은 `notice`로 닫고, 예매 진행 화면(조회 결과·좌석 등)에서는 `Recover(SCREEN_UNKNOWN, TICKET_TASK_OFF_PATH)`로 바로 뒤로 가기 복구를 안내한다. 내 티켓 작업에서 예약 목록·장바구니를 보면 같은 복구를 쓴다. 빈 '나의 티켓'의 완료 문구(`EMPTY_TICKETS`)는 결제 전 예약을 보는 위치를 함께 알린다.
+- 결제 전 예약 취소는 대상 선택을 넘길 때 카드의 구간·시각 설명(`reservationCards`, `RESERVATION_CARD`)을 `cancellationCards`로 기억한다. 확인 창 뒤 같은 목록에서 기억한 카드 중 일부만 사라지면(`removedOnly`) 선택한 예약의 취소 완료로 끝낸다. 같은 목록에서 보이는 카드가 바뀌면(스크롤) 다시 판단해 기준을 새 화면으로 바꾼다. 카드가 그대로거나 새 카드가 보이면 기존처럼 다시 고르게 한다.
+- Debug `DebugCommandReceiver`에 `fixed-replies`(모델 파일이 있어도 요청 해석만 `TestTripReplies`로)와 패널·카드 버튼과 같은 세션 명령(`confirm-goal`·`confirm-plan`·`answer`·`choose-mode`·`stop`·`resume`·`recovery-back`·`reset`)을 두었다. Debug `AppComponentsFactory`는 스위치 값을 보고 Gemma와 고정 응답 중 하나를 부르는 해석 엔진을 주입한다. `state` 결과는 직접 조작 단계의 대상 강조를 `:highlight`로 붙인다.
+- 결제 여부 질문(2026-11-30 팀장 결정). `TripTask.CANCEL_TICKET`(결제 여부를 말하지 않은 취소)이면 세션의 `routeTask`가 `paymentQuestion`(‘취소하실 표를 이미 결제하셨나요?’, 표를 특정했으면 `TripConditionPolicy.ticketLabel`로 표 이름을 넣음)과 `PAYMENT_OPTIONS`를 묻는다. 작업 질문 선택지는 '기차표 예매·내 티켓 확인·표 취소'다. 버튼 선택(`chooseTask`)은 AI 해석과 같은 `routeTask`를 쓰고 표 정보를 유지한다. `RETURN_TICKET`은 결제한 표 반환 갈래로, 세션이 '결제한 표 반환은 아직 지원하지 않아요.'로 끝내며 `KorailFlowRules`의 `RETURN_TICKET`은 나중에 채울 진입점이다.
+- `KorailFlowRules.noticeButton`은 여러 줄 설명이 붙은 눌림 항목(안내 이미지)을 버튼 판단에서 뺀다(2026-11-30 첫 화면 안내 창). 예매와 승차권 작업이 같은 판별을 쓴다.
+- `HelpFlowRules.nextStep(task, ticket, observation)`은 사용자가 특정한 표를 규칙에 넘긴다. `KorailFlowRules.ticketCards`는 결제 전 예약 카드마다 구간 설명(`RESERVATION_ROUTE`)·카드 안 날짜(`CARD_DATE`)·취소 버튼을 묶고, 날짜·역·출발 시각(정시 단위)이 맞는 카드가 하나면 그 취소 버튼을 `UserAction.highlight`로 강조한다. 없으면 '말씀하신 표가 목록에 없어요', 여럿이거나 카드를 읽지 못하면 기존처럼 고르게 한다. `WaitingForUser.highlight`이면 `OverlayController`가 안내 단계와 같은 강조 막(터치를 받지 않음)을 그 영역에 둔다.
+
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 
 - 2026-11-17 머지 리뷰 보완: `HelpSessionController.recover`는 뒤로 가기 후 `null` 전환 공백을 완료로 보지 않고 기존 `progressTimeoutMillis` 안에 다음 실제 관찰을 기다린다. 그동안 `backExpected`·`backTarget`을 보존하고 공백 지속은 ACTION_UNCERTAIN으로 멈춘다. `KorailFlowRules.results`의 열차 선택 판단은 좌석·호차 탐색을 비운 사본을 만들고 실행 확정 때만 반영한다. 버린 제안은 기존 좌석 맥락을 유지한다. 두 테스트 파일에 공백/만료/중단·새 열차 선택/제안 폐기 회귀를 추가했다.

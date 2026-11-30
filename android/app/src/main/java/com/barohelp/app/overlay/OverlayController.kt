@@ -73,19 +73,23 @@ class OverlayController(
         val stopped = state is HelpSessionState.Stopped
 
         val userAction = state as? HelpSessionState.WaitingForUser
-        val showHelp = floatingButtonEnabled && onTargetScreen && (assisting == null || userAction != null) && result == null && !stopped
+        // 대상 맞은편에 놓는 직접 조작 카드에는 중단 버튼이 있다. B가 그 카드나 대상 조작을 가리지 않게 숨긴다.
+        val allowFloatingHelp = assisting == null || (userAction != null && userAction.avoidBounds == null)
+        val showHelp = floatingButtonEnabled && onTargetScreen && allowFloatingHelp && result == null && !stopped
         if (showHelp) showHelpButton(onSupportedScreen) else removeHelpButton()
 
         // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
         val recovering = state is HelpSessionState.Recovering
-        if (onTargetScreen && assisting != null && userAction == null && !recovering) showSpotlight(assisting) else removeSpotlight()
+        // 직접 조작은 기본적으로 덮지 않는다. 규칙이 누를 대상 하나를 정한 경우(특정한 예약 표)만 안내처럼 강조한다.
+        val spotlightOn = assisting != null && !recovering && (userAction == null || (userAction.highlight && userAction.avoidBounds != null))
+        if (onTargetScreen && spotlightOn) showSpotlight(assisting!!) else removeSpotlight()
 
         // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
         val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null
         val content = if (assisting != null) assistingCard(assisting) else result
         when {
             keepCard -> Unit
-            onTargetScreen && content != null -> showCard(content, targetOf(state), atTop = userAction != null)
+            onTargetScreen && content != null -> showCard(content, targetOf(state), atTop = userAction != null && userAction.avoidBounds == null)
             else -> removeCard()
         }
 
@@ -142,6 +146,7 @@ class OverlayController(
     private fun targetOf(state: HelpSessionState): ScreenBounds? = when (state) {
         is HelpSessionState.Guiding -> state.targetBounds
         is HelpSessionState.Automating -> state.targetBounds
+        is HelpSessionState.WaitingForUser -> state.avoidBounds
         else -> null
     }
 

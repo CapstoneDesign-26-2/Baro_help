@@ -4,6 +4,7 @@ import com.barohelp.app.engine.PassengerCounts
 import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.barohelp.app.engine.TripTask
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -18,10 +19,37 @@ object TestTripReplies {
     val NO_DATE = listOf("날짜 미정", "nodate")
 
     fun next(request: TripInterpretationRequest): TripInterpretation {
-        val previous = request.currentInterpretation ?: return TripInterpretation(
-            TripConditions(departureStation = "서울", arrivalStation = "부산",
-                travelDate = if (NO_DATE.any { request.userText.contains(it) }) null else fixtureDate(request, 1)),
-        )
+        val taskText = request.userText.filterNot(Char::isWhitespace)
+        val previous = request.currentInterpretation
+        // 결제 여부 질문에 말로 답한 경우. 앞서 말한 표 정보는 유지한다.
+        if (request.answeringField == "task" && previous?.task == TripTask.CANCEL_TICKET) {
+            when (taskText) {
+                "아직안했어요", "결제안했어요" -> return previous.copy(task = TripTask.CANCEL_RESERVATION)
+                "결제했어요" -> return previous.copy(task = TripTask.RETURN_TICKET)
+            }
+        }
+        when (taskText) {
+            "내표보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
+            "결제한승차권을반환하고싶어요", "결제한승차권을환불하고싶어요" ->
+                return TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET)
+            "결제전예약을취소해줘", "아직결제안한기차예약취소해줘", "예매말고아직결제안한예약을취소해줘" ->
+                return TripInterpretation(TripConditions(), task = TripTask.CANCEL_RESERVATION)
+            "표취소해줘", "예약취소해줘", "방금예약한거취소해줘" -> return TripInterpretation(TripConditions(), task = TripTask.CANCEL_TICKET)
+            "내일11시부산가는표취소해줘" -> return TripInterpretation(
+                TripConditions(arrivalStation = "부산", travelDate = fixtureDate(request, 1), departureAfter = "11:00"),
+                task = TripTask.CANCEL_TICKET,
+            )
+            "표좀봐줘" -> return TripInterpretation(TripConditions(), task = null)
+        }
+        if (previous?.task != TripTask.BOOK) {
+            val picksDateOnScreen = NO_DATE.any { request.userText.contains(it) }
+            if (!picksDateOnScreen && taskText !in BOOKING_EXAMPLES) return TripInterpretation(TripConditions(), task = null)
+            return TripInterpretation(TripConditions(
+                departureStation = "서울",
+                arrivalStation = "부산",
+                travelDate = if (picksDateOnScreen) null else fixtureDate(request, 1),
+            ))
+        }
         val c = previous.conditions
         val text = request.userText
         val changed = when (request.answeringField) {
@@ -51,6 +79,10 @@ object TestTripReplies {
         return if (changed != null) previous.copy(conditions = changed)
         else previous.copy(unresolved = previous.unresolved + "개발용 응답표에 없는 답변: $text")
     }
+
+    private val BOOKING_EXAMPLES = setOf(
+        "부산표", "부산표찾아줘", "부산가는표찾아줘", "서울에서부산으로가는12시열차", "busan",
+    )
 
     private fun fixtureDate(request: TripInterpretationRequest, days: Int): String {
         val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {

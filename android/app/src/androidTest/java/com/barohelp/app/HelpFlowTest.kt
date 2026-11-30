@@ -68,6 +68,54 @@ class HelpFlowTest {
     }
 
     @Test
+    fun 결제_여부를_말하지_않은_취소는_결제했는지_묻고_말로_답하면_목표를_확인한다() {
+        click(string(R.string.start_help))
+        typeRequest("표 취소해 줘")
+        click(string(R.string.send_request))
+        waitFor("취소하실 표를 이미 결제하셨나요?")
+
+        typeRequest("아직 안 했어요")
+        click(string(R.string.condition_answer_send))
+        waitFor("결제 전 예약 취소를 도와드릴까요?")
+        click(string(R.string.confirm_yes))
+
+        waitFor(string(R.string.choose_mode_title))
+        rule.onNodeWithText(string(R.string.mode_guide)).assertIsDisplayed()
+        assertEquals(HelpSessionState.ChooseMode, app.container.session.state.value)
+    }
+
+    @Test
+    fun 결제_여부_버튼은_다시_묻지_않고_취소_전용_모드_설명으로_이어진다() {
+        click(string(R.string.start_help))
+        typeRequest("표 취소해 줘")
+        click(string(R.string.send_request))
+        waitFor("아직 안 했어요")
+        click("아직 안 했어요")
+
+        waitFor(string(R.string.choose_mode_title))
+        rule.onNodeWithText(string(R.string.mode_automate_detail_cancel)).assertIsDisplayed()
+        assertEquals(HelpSessionState.ChooseMode, app.container.session.state.value)
+    }
+
+    @Test
+    fun 예매_조건_수정에서_예약_취소로_바뀌면_새_목표를_확인한다() {
+        click(string(R.string.start_help))
+        typeRequest("부산 표")
+        click(string(R.string.send_request))
+        waitFor(string(R.string.confirm_yes))
+        click(string(R.string.confirm_yes))
+        selectPassengers()
+        waitFor(string(R.string.plan_title))
+        click(string(R.string.plan_fix))
+
+        typeRequest("예매 말고 아직 결제 안 한 예약을 취소해 줘")
+        click(string(R.string.send_request))
+        waitFor("결제 전 예약 취소를 도와드릴까요?")
+        click(string(R.string.confirm_yes))
+        waitFor(string(R.string.choose_mode_title))
+    }
+
+    @Test
     fun 대체_음성은_부분_결과_뒤_요청으로_이어진다() {
         click(string(R.string.start_help))
         // 마이크 버튼은 설명으로 찾는다. 아래 글자는 버튼이 아닌 표시용이다.

@@ -51,6 +51,7 @@
     <string name="mode_guide_detail">누를 곳을 제가 짚어드려요. 직접 하나씩 눌러보세요.</string>
     <string name="mode_automate">대신 해주세요</string>
     <string name="mode_automate_detail">제가 하나씩 눌러드릴게요.</string>
+    <string name="mode_automate_detail_cancel">예약 목록까지 제가 열어 드릴게요. 취소할 예약과 마지막 확인은 직접 눌러 주세요.</string>
     <string name="assisting_title">도와드리는 중이에요</string>
     <string name="assisting_body">도움을 받는 화면으로 돌아가면 이어서 안내해 드려요.</string>
     <string name="stop_help">그만하기</string>

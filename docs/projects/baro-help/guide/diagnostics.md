@@ -33,7 +33,7 @@
 |---|---|
 | `raw.interpret.input` | 요청·답변 글(`text`), 질문 항목(`answeringField`) |
 | `raw.interpret.model` | 모델 출력 전문(`output`). 고정 선택지 지름길·실패처럼 모델을 부르지 않으면 남지 않는다. |
-| `raw.interpret.result` | 앱이 받은 조건 전체(미언급은 `"null"`)와 `unresolved` |
+| `raw.interpret.result` | 앱이 받은 작업 종류(`task`), 조건 전체(미언급은 `"null"`)와 `unresolved` |
 | `raw.display` | 요청 단계 패널 문구: 첫 확인(`ConfirmGoal`) 문장, 질문·안내·선택지, 최종 확인 rows |
 
 - 화면·OCR 글자, 안내 단계 문구, 실패 문구는 스위치를 켜도 남기지 않는다. 값 하나는 4,000자에서 자른다. release는 진단 sink가 없어 켜도 기록하지 않는다.
@@ -46,9 +46,21 @@ adb -s <기기> shell am broadcast -n $R --es cmd begin                        #
 adb -s <기기> shell am broadcast -n $R --es cmd submit --es text "'서울에서 부산으로 가는 12시 열차'"
 adb -s <기기> shell am broadcast -n $R --es cmd state                        # 결과 data: 예) Question:departureAfter
 adb -s <기기> shell am broadcast -n $R --es cmd screen-dump                  # 화면 추론 실험용 접근성 덤프(아래 절)
+adb -s <기기> shell am broadcast -n $R --es cmd fixed-replies --ez enabled true  # 요청 해석만 고정 응답으로(끄기: false)
+adb -s <기기> shell am broadcast -n $R --es cmd confirm-goal --ez yes true   # 첫 확인 '네, 맞아요'(false는 '아니에요')
+adb -s <기기> shell am broadcast -n $R --es cmd answer --es text "'아직 안 했어요'"  # 질문의 선택 버튼
+adb -s <기기> shell am broadcast -n $R --es cmd confirm-plan --ez yes true   # 최종 조건 확인
+adb -s <기기> shell am broadcast -n $R --es cmd choose-mode --es mode automate  # guide | automate
+adb -s <기기> shell monkey -p com.korail.talk -c android.intent.category.LAUNCHER 1  # 모드 선택 뒤 코레일톡을 앞으로
+adb -s <기기> shell am broadcast -n $R --es cmd stop                         # 그만하기
+adb -s <기기> shell am broadcast -n $R --es cmd resume                       # 복구 카드의 다시 확인
+adb -s <기기> shell am broadcast -n $R --es cmd recovery-back                # 복구 카드의 뒤로 가기
+adb -s <기기> shell am broadcast -n $R --es cmd reset                        # 결과 카드의 확인
 ```
 
 - 수신기는 DUMP 권한(셸·시스템)을 요구해 일반 앱은 보낼 수 없다. `submit`은 입력·질문 상태에서만 패널의 보내기와 같은 `HelpSessionController.submitText`를 호출하고 그 밖에서는 `IGNORED`를 돌려준다. `adb shell input text`는 한글을 입력하지 못해 이 경로를 쓴다. 키보드 입력 자체는 검증하지 않는다.
+- `fixed-replies`는 모델 파일이 있어도 요청 해석만 개발용 응답표(`TestTripReplies`)로 바꾼다. AI의 작업(`task`) 해석이 연결되기 전 승차권 흐름을 실기기에서 재현하는 용도다. 설정은 재설치·재시작 뒤에도 유지되며 `process.start`의 `engineKind`는 바뀌지 않는다. 켠 동안에는 `interpret.model` 이벤트가 남지 않는다.
+- `confirm-goal`·`answer`·`confirm-plan`·`choose-mode`·`stop`·`resume`·`recovery-back`·`reset`은 패널·안내 카드 버튼과 같은 세션 명령만 부른다. 안내 카드는 접근성 오버레이 창이라 `uiautomator` 덤프에 보이지 않고, `uiautomator`를 실행하면 Baro Help 접근성 서비스가 잠시 끊겨 진행 중인 도움이 `SERVICE_LOST`로 끝난다. 도움 중에는 이 명령들과 `screen-dump`를 쓴다. `choose-mode`는 백그라운드 실행 제한으로 코레일톡을 띄우지 못하므로 위 `monkey` 명령으로 앞으로 가져온다. 직접 조작 단계에서 규칙이 누를 대상 하나를 강조하면 `state` 결과에 `WaitingForUser:highlight`처럼 붙는다.
 - 명령마다 `debug.command`(명령·결과 코드·현재 상태)가 일반 이벤트로 남는다. 요청 글은 원문 스위치를 켠 경우에만 `raw.interpret.input`으로 남는다.
 - frameId는 성공 캡처 번호다. OCR 호출 수는 `ocr.started`/`ocr.finished`(HUD의 `인식 완료/시작`)로 따로 센다.
 

@@ -16,14 +16,54 @@ Gemma 4 E2B + LiteRT로 자연어 요청을 아래 예약 조건으로 변환한
 |---|---|---|
 | `userText` | String | 이번 사용자 입력. STT 확정문 또는 글 입력 |
 | `referenceDateTime` | String | 앱이 정한 기준 시각. 오프셋 포함 ISO 8601, 예: `2026-11-04T09:00:00+09:00` |
-| `currentInterpretation` | TripInterpretation? | 이전 conditions와 unresolved. 첫 요청은 null |
+| `currentInterpretation` | TripInterpretation? | 이전 task, conditions와 unresolved. 첫 요청은 null |
 | `answeringField` | String? | 앱이 질문 중인 필드 경로. 예: `arrivalStation`, `passengers`. 첫 요청은 null |
 
 ‘내일’ 등 상대 날짜는 전달받은 기준 시각의 날짜를 기준으로 해석한다. 추가 답변은 질문과 기존 조건을 함께 해석하고, 사용자가 바꾸지 않은 조건은 유지한 전체 조건을 반환한다. 명시적으로 조건을 철회하면 해당 값을 null로 돌린다. 이전 `unresolved`도 답변으로 해소하거나 철회한 경우에만 제거한다.
 
 ## AI → 앱
 
-`TripInterpretation`은 `conditions: TripConditions`와 `unresolved: List<String>`을 가진다. 모든 키를 반환하며, 언급하지 않았거나 해석을 확정할 수 없는 값은 null이다. 임의의 기본값을 채우지 않는다. 처리 자체가 실패하면 기존 `EngineResult.Failure`를 반환한다.
+`TripInterpretation.task`는 앱이 실행할 작업을 나타낸다. 아래 값과 앱 처리는 앱에 구현됐다(2026-11-30 기준). Gemma가 `task`를 출력·파싱하는 구현과 평가는 AI 담당 이슈에서 진행한다. 작업은 사용자가 **무엇을 하려는지(예매·확인·취소)**로 고르고, 취소는 사용자가 **결제 여부를 말했는지**로 나눈다. 결제 여부를 짐작해 채우지 않는다(2026-11-30 팀장 결정: 말하지 않았으면 앱이 묻는다).
+
+| 사용자 발화 예시 | `task` | 조건과 앱 처리 |
+|---|---|---|
+| 서울에서 부산 가는 표 예매해 줘 | `BOOK` | 예매 조건을 반환한다. 기존 호출자는 작업을 생략하면 이 값을 사용한다. |
+| 내 표 보여줘 / 내가 예약한 표 확인해 줘 | `CHECK_TICKETS` | 빈 `TripConditions`, 빈 `unresolved`. 앱이 '나의 티켓'을 연다. 비어 있으면 결제 전 예약이 있는 곳도 알린다. |
+| 표 취소해 줘 / 예약 취소해 줘 / 방금 예약한 거 취소해 줘 / 내일 부산 가는 표 취소해 줘 | `CANCEL_TICKET` | 결제 여부를 말하지 않은 취소다. 앱이 ‘취소하실 표를 이미 결제하셨나요?’를 묻고 [결제했어요]·[아직 안 했어요] 버튼을 보인다. |
+| 아직 결제 안 한 예약 취소해 줘 / 결제 전 예약을 취소해 줘 | `CANCEL_RESERVATION` | 결제 전이라고 말한 취소다. 앱이 목표를 확인한 뒤 '예약 승차권 조회 ∙ 취소'로 간다. |
+| 결제한 표 취소해 줘 / 환불해 줘 / 승차권을 반환하고 싶어요 | `RETURN_TICKET` | 결제했다고 말한 취소(반환)다. 반환 화면은 아직 구현하지 않아 앱이 ‘결제한 표 반환은 아직 지원하지 않아요.’로 바로 끝낸다. 나중에 반환을 구현해도 이 값을 그대로 쓴다. |
+| 표 좀 봐줘 | `null` | 확인인지 예매인지 알 수 없을 때다. 앱이 작업을 묻는다. |
+| 날씨 알려 줘 / 고속버스 예매해 줘 | `UNSUPPORTED` | 코레일톡 기차표 예매·내 티켓 확인·표 취소가 아닌 요청이다. 앱이 지원 범위를 알리고 끝낸다. |
+
+**취소할 표 정보.** 세 취소 작업(`CANCEL_TICKET`·`CANCEL_RESERVATION`·`RETURN_TICKET`)에서 사용자가 표를 특정하면 `conditions`의 `departureStation`·`arrivalStation`·`travelDate`·`departureAfter`(그 표의 출발 시각, `HH:mm`)에 담는다. 말한 값만 넣고 나머지는 null이다. 특정하지 않았으면 빈 `TripConditions`다. 앱은 이 값으로 질문 문구를 만들고(‘12월 1일 오전 11시 부산 가는 표를 이미 결제하셨나요?’), 결제 전 예약 목록에서 맞는 표가 하나면 그 표만 강조한다. 예매 조건 검사·질문은 하지 않는다. 그 밖의 예매가 아닌 작업은 빈 조건이고, 예매가 아닌 작업의 `unresolved`는 비운다.
+
+작업을 정정하면 새 `task`를 반환한다. 예매에서 티켓 확인·취소로 바뀌면 예매 조건을 버리고 앱은 새 목표를 확인한다. 반대로 티켓 작업에서 예매로 바꾸면 말한 예매 조건을 반환한다. 같은 예매 작업의 추가 답변은 기존 조건 유지 규칙을 따른다.
+
+**작업 질문(`answeringField="task"`).** 앱은 두 경우에 작업을 묻는다. `task=null`이면 ‘기차표 예매, 내 티켓 확인, 표 취소 중 어떤 도움이 필요하세요?’와 세 버튼을, `CANCEL_TICKET`이면 결제 여부와 두 버튼을 보인다. 버튼을 누르면 앱이 작업을 정하며 AI를 부르지 않는다. 말이나 글로 답하면 `answeringField="task"`와 이전 해석을 함께 보낸다. 결제 여부 답이면 이전 해석의 표 정보를 유지한 채 `CANCEL_RESERVATION` 또는 `RETURN_TICKET`을 반환하고, 답에서도 정할 수 없으면 이전 `task`를 그대로 반환한다.
+
+### 승차권 작업 입출력 예시
+
+다음 예시를 앱의 Debug 고정 응답에 연결했다. 고정 응답에서 작업 예시의 띄어쓰기는 무시하며 미등록 첫 요청에는 빈 조건과 `task=null`을 반환한다. 모든 예시에서 요청의 `referenceDateTime`은 `2026-11-30T15:00:00+09:00`이다. 반환은 `EngineResult.Success(TripInterpretation(conditions, emptyList(), task))`이고, 표에 조건을 적지 않은 행은 빈 `TripConditions`다.
+
+| `userText` | `currentInterpretation` / `answeringField` | 반환 `task`·조건과 앱 처리 |
+|---|---|---|
+| 표 취소해 줘 | `null` / `null` | `CANCEL_TICKET`. 결제 여부 질문과 두 버튼을 보인다. |
+| 내일 11시 부산 가는 표 취소해 줘 | `null` / `null` | `CANCEL_TICKET`, `arrivalStation="부산"`, `travelDate="2026-12-01"`, `departureAfter="11:00"`. 표 정보를 넣어 결제 여부를 묻는다. |
+| 아직 안 했어요 | 바로 위 해석 / `"task"` | `CANCEL_RESERVATION`, 위 표 정보 유지. 말로 답한 경우이므로 목표를 확인한다. |
+| 결제했어요 | 바로 위 해석 / `"task"` | `RETURN_TICKET`, 위 표 정보 유지. 앱이 바로 지원하지 않음을 알린다. |
+| 아직 결제 안 한 기차 예약 취소해 줘 | `null` / `null` | `CANCEL_RESERVATION`. 목표를 확인한다. |
+| 결제한 승차권을 환불하고 싶어요 | `null` / `null` | `RETURN_TICKET`. 앱이 바로 지원하지 않음을 알린다. |
+| 예매 말고 아직 결제 안 한 예약을 취소해 줘 | 기존 `BOOK`과 예매 조건 / `null` | `CANCEL_RESERVATION`, 빈 조건. 새 목표를 확인한다. |
+| 내 표 보여줘 | `null` / `null` | `CHECK_TICKETS`. 티켓 확인 목표를 확인한다. |
+| 표 좀 봐줘 | `null` / `null` | `null`. 작업 질문과 세 버튼을 보인다. |
+
+AI 담당은 평가 발화를 확장하고 기존 예매의 조건 해석·추가 답변, 새 작업 분기의 회귀를 확인한다. 실기기에서 실제 Gemma 대신 위 고정 응답으로 앱 흐름을 재현하려면 [진단 안내](diagnostics.md)의 `fixed-replies` 명령을 쓴다. [우선순위와 검증 기준](../../../plan/korail-ticket-help.md)
+
+### 예매 조건 자료형
+
+Gemma의 현재 파싱과 보정은 예매 응답을 전제로 한다. 새 작업을 연결할 때 실제 모델 출력의 `task`를 파싱하고, 예매 조건 병합·검증은 예매에 적용하며, 해석 결과를 다시 만들 때 작업이 예매 기본값으로 돌아가지 않는지 검증한다.
+
+예매 작업의 `conditions: TripConditions`에는 해석한 조건을 담고 미언급·미확정 값은 null로 둔다. 모호하거나 표현할 수 없는 조건은 `unresolved: List<String>`에 담는다. 앱이 기본값을 정한다. 처리 자체가 실패하면 기존 `EngineResult.Failure`를 반환한다.
 
 | TripConditions 필드 | 자료형·값 | 의미 |
 |---|---|---|

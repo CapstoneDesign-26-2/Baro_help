@@ -20,6 +20,7 @@ import com.barohelp.app.engine.TripConditions
 import com.barohelp.app.engine.TripInterpretation
 import com.barohelp.app.engine.TripInterpretationEngine
 import com.barohelp.app.engine.TripInterpretationRequest
+import com.barohelp.app.engine.TripTask
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -106,7 +107,7 @@ class HelpSessionController(
     private var userRequest = ""
     private var goalConfirmed = false
     private var interpretation: TripInterpretation? = null
-    private var confirmedConditions: TripConditions? = null
+    private var confirmedRequest: TripInterpretation? = null
     var targetPackage: String? = null
         private set
     /** 복구 대기에서 사용자가 다시 확인을 누를 때마다 증가한다. 놓치지 않도록 SharedFlow 대신 값으로 둔다. */
@@ -169,10 +170,33 @@ class HelpSessionController(
     fun answerQuestion(option: String) {
         val current = _state.value as? HelpSessionState.Question ?: return
         if (current.question.options.none { it.label == option }) return
+        if (current.question.field == TASK_FIELD) {
+            chooseTask(option)
+            return
+        }
         interpretText(option, current)
     }
 
+    /**
+     * 작업 질문·결제 여부 질문의 선택 버튼. 사용자가 직접 고른 값이라 AI를 부르지 않고, 방금 고른 작업을 다시 묻지 않는다.
+     * 결제 여부를 고를 때는 앞서 말한 표 정보를 유지한다. 말이나 글로 답하면 기존처럼 `answeringField="task"`로 해석한다.
+     */
+    private fun chooseTask(option: String) {
+        val task = TASK_CHOICES[option] ?: return
+        cancelWork()
+        confirmedRequest = null
+        diagnostics.event("request.taskChosen", "task" to task)
+        val ticket = interpretation?.takeIf { it.task == TripTask.CANCEL_TICKET }?.conditions ?: TripConditions()
+        val chosen = TripInterpretation(ticket, task = task)
+        interpretation = chosen
+        goalConfirmed = true
+        routeTask(chosen)
+    }
+
     val passengers: PassengerCounts? get() = interpretation?.conditions?.passengers
+
+    /** 현재 해석한 작업. 패널이 모드 설명을 작업에 맞게 고를 때만 읽는다. */
+    val task: TripTask? get() = interpretation?.task
 
     fun submitPassengers(adult: Int, senior: Int) {
         val current = _state.value as? HelpSessionState.Question ?: return
@@ -181,7 +205,7 @@ class HelpSessionController(
         if (!TripConditionPolicy.validPassengers(selected)) return
         val previous = interpretation ?: return
         cancelWork()
-        confirmedConditions = null
+        confirmedRequest = null
         interpretation = previous.copy(conditions = previous.conditions.copy(passengers = selected))
         collectConditions()
     }
@@ -195,7 +219,7 @@ class HelpSessionController(
         if (current.question.field != "unresolved") return
         val previous = interpretation ?: return
         cancelWork()
-        confirmedConditions = null
+        confirmedRequest = null
         diagnostics.event("request.unresolvedDropped", "count" to previous.unresolved.size)
         interpretation = previous.copy(unresolved = emptyList())
         collectConditions()
@@ -237,34 +261,39 @@ class HelpSessionController(
             goalConfirmed = true
             collectConditions()
         } else {
-            confirmedConditions = null
-            move(HelpSessionState.Input(isRetry = true, editing = true))
+            confirmedRequest = null
+            // 예매가 아닌 작업에는 고칠 조건이 없다. 잘못 알아들은 요청으로 보고 처음부터 다시 받는다.
+            if (interpretation?.task != TripTask.BOOK) {
+                interpretation = null
+                move(HelpSessionState.Input(isRetry = true))
+            } else move(HelpSessionState.Input(isRetry = true, editing = true))
         }
     }
 
     /** 수정할 때 원래 해석을 보존하고 새 조건은 다시 확인한다. */
     fun confirmPlan(confirmed: Boolean) {
         val current = _state.value as? HelpSessionState.ConfirmPlan ?: return
-        confirmedConditions = null
+        confirmedRequest = null
         if (!confirmed) {
             move(HelpSessionState.Input(isRetry = false, editing = true))
             return
         }
-        val question = interpretation?.let { TripConditionPolicy.question(it, nowMillis()) }
+        val currentInterpretation = interpretation ?: return
+        val question = TripConditionPolicy.question(currentInterpretation, nowMillis())
         if (question != null) {
             move(HelpSessionState.Question(question))
             return
         }
-        confirmedConditions = current.plan.conditions
+        confirmedRequest = currentInterpretation.copy(conditions = current.plan.conditions)
         move(HelpSessionState.ChooseMode)
     }
 
     fun chooseMode(mode: HelpMode, requestedPackage: String? = targetPackage) {
         if (_state.value !is HelpSessionState.ChooseMode) return
-        val conditions = confirmedConditions ?: return
-        val question = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
+        val confirmed = confirmedRequest ?: return
+        val question = if (confirmed.task == TripTask.BOOK) TripConditionPolicy.question(confirmed, nowMillis()) else null
         if (question != null) {
-            confirmedConditions = null
+            confirmedRequest = null
             diagnostics.event("request.reconfirm", "field" to question.field)
             move(HelpSessionState.Question(question))
             return
@@ -277,7 +306,7 @@ class HelpSessionController(
         diagnostics.requestConfirmed(mode)
         move(HelpSessionState.WaitingForTarget(mode))
         rules.reset()
-        launchWork { assist(mode, conditions) }
+        launchWork { assist(mode, confirmed) }
     }
 
     /** 복구 대기에서 다시 확인·계속하기. 조작을 보내지 않고 현재 화면부터 다시 판단한다. */
@@ -385,7 +414,7 @@ class HelpSessionController(
             currentInterpretation = interpretation,
             answeringField = (origin as? HelpSessionState.Question)?.question?.field,
         )
-        confirmedConditions = null
+        confirmedRequest = null
         move(HelpSessionState.Understanding)
         diagnostics.event("interpret.started", "answeringField" to request.answeringField, "followUp" to (request.currentInterpretation != null))
         diagnostics.rawText("interpret.input", "text" to request.userText, "answeringField" to request.answeringField)
@@ -404,26 +433,75 @@ class HelpSessionController(
             when (result) {
                 is EngineResult.Failure -> fail(result.error.toFailureReason(), duringAssistance = false, code = "INTERPRET_${result.error}")
                 is EngineResult.Success -> {
-                    interpretation = result.value
-                    if (!goalConfirmed) {
-                        move(HelpSessionState.ConfirmGoal(userRequest, TripConditionPolicy.summary(result.value.conditions)))
-                    } else collectConditions()
+                    val value = result.value
+                    if (value.task != interpretation?.task) {
+                        goalConfirmed = false
+                        // 작업 질문에 답한 말은 요청 자체가 아니므로 첫 확인에는 처음 요청을 그대로 보인다.
+                        if (request.answeringField != TASK_FIELD) userRequest = request.userText
+                    }
+                    interpretation = value
+                    routeTask(value)
                 }
             }
         }
     }
 
+    /** 해석한 작업으로 다음 단계를 정한다. AI 해석과 선택 버튼이 같은 분기를 쓴다. */
+    private fun routeTask(value: TripInterpretation) {
+        val goal = when (value.task) {
+            null -> {
+                requestConditions(TASK_QUESTION)
+                return
+            }
+            TripTask.CANCEL_TICKET -> {
+                requestConditions(paymentQuestion(value.conditions))
+                return
+            }
+            TripTask.UNSUPPORTED -> {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "지원하는 도움은 기차표 예매, 내 티켓 확인, 결제 전 예약 취소예요.",
+                    duringAssistance = false, code = "TASK_UNSUPPORTED")
+                return
+            }
+            // 결제한 표의 반환 갈래. 화면 규칙(KorailFlowRules의 RETURN_TICKET)을 구현하기 전까지는 여기서 바로 끝낸다.
+            TripTask.RETURN_TICKET -> {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "결제한 표 반환은 아직 지원하지 않아요.",
+                    duringAssistance = false, code = "RETURN_TICKET_UNSUPPORTED")
+                return
+            }
+            TripTask.BOOK -> TripConditionPolicy.summary(value.conditions)
+            TripTask.CHECK_TICKETS -> GoalSummary("이용할 수 있는 승차권을 확인할까요?")
+            TripTask.CANCEL_RESERVATION -> TripConditionPolicy.ticketLabel(value.conditions)
+                ?.let { GoalSummary("$it 예약을 취소할까요?", listOf(it)) } ?: GoalSummary("결제 전 예약 취소를 도와드릴까요?")
+        }
+        if (goalConfirmed) collectConditions()
+        else move(HelpSessionState.ConfirmGoal(userRequest, goal))
+    }
+
+    /** 결제 여부를 말하지 않은 취소. 표를 특정했으면 질문에 넣어 무엇을 알아들었는지 함께 보인다. */
+    private fun paymentQuestion(ticket: TripConditions) = ConditionQuestion(
+        TASK_FIELD,
+        (TripConditionPolicy.ticketLabel(ticket)?.let { "$it 표를" } ?: "취소하실 표를") + " 이미 결제하셨나요?",
+        PAYMENT_OPTIONS.keys.map { QuestionOption(it) },
+    )
+
     private fun collectConditions() {
         val current = interpretation ?: return
+        if (current.task != TripTask.BOOK) {
+            confirmedRequest = current
+            move(HelpSessionState.ChooseMode)
+            return
+        }
         val question = TripConditionPolicy.question(current, nowMillis())
         move(if (question != null) HelpSessionState.Question(question)
         else HelpSessionState.ConfirmPlan(TripConditionPolicy.plan(current.conditions)))
     }
 
     /** 정상 화면의 진행은 앱 규칙으로만 결정하며 AI를 호출하지 않는다. */
-    private suspend fun assist(mode: HelpMode, confirmed: TripConditions) {
-        /** 확인한 조건. 말하지 않은 날짜·시간은 사용자가 대상 앱에서 고른 뒤에만 채운다. */
-        var conditions = confirmed
+    private suspend fun assist(mode: HelpMode, confirmed: TripInterpretation) {
+        val task = confirmed.task ?: return
+        val booking = task == TripTask.BOOK
+        /** 확인한 예매 조건. 말하지 않은 날짜·시간은 사용자가 대상 앱에서 고른 뒤에만 채운다. */
+        var conditions = confirmed.conditions
         var observation = awaitTarget(mode, FailureReason.TARGET_NOT_AVAILABLE, pinned = targetPackage) ?: return
         // 처음 확인한 대상 앱에 고정한다. 허용된 다른 앱이 보이면 진행 화면이 아니라 이탈로 본다.
         val pinned = observation.packageName
@@ -469,9 +547,9 @@ class HelpSessionController(
 
         while (true) {
             // 고를 날짜·시간이 남아 있으면 조회 시각은 아직 없다. 지난 날짜는 질문으로 다시 받는다.
-            val invalid = TripConditionPolicy.question(TripInterpretation(conditions), nowMillis())
-            if (invalid != null || (!TripConditionPolicy.picksScheduleOnScreen(conditions) &&
-                    TripConditionPolicy.queryTime(conditions, nowMillis()) == null)) {
+            val invalid = if (booking) TripConditionPolicy.question(TripInterpretation(conditions), nowMillis()) else null
+            if (booking && (invalid != null || (!TripConditionPolicy.picksScheduleOnScreen(conditions) &&
+                    TripConditionPolicy.queryTime(conditions, nowMillis()) == null))) {
                 if (invalid != null) requestConditions(invalid)
                 else fail(FailureReason.UNSUPPORTED_REQUEST, "출발 날짜가 지났어요. 조건을 다시 확인해 주세요.", true, "DATE_PASSED")
                 return
@@ -484,9 +562,9 @@ class HelpSessionController(
                 }
             }
             move(HelpSessionState.Thinking(mode))
-            val kind = rules.screenKind(observation)
+            val kind = if (booking) rules.screenKind(observation) else task.name.lowercase()
             diagnostics.phase(DiagnosticPhase.EVALUATE, "$kind.evaluate", observationVersion = observation.version)
-            val ocr = rules.needsOcr(observation)
+            val ocr = booking && rules.needsOcr(observation)
             val reading = if (ocr) {
                 // 한 OCR 호출은 게이트웨이의 캡처·인식 상한만 받는다. 이전 전환 대기의 남은 시간으로 자르지 않는다.
                 val readStartedAt = diagnostics.now()
@@ -497,7 +575,7 @@ class HelpSessionController(
                 }
             } else observation
             currentCoroutineContext().ensureActive()
-            val decision = rules.nextStep(conditions, reading)
+            val decision = if (booking) rules.nextStep(conditions, reading) else rules.nextStep(task, conditions, reading)
             currentCoroutineContext().ensureActive()
             diagnostics.event("rule.evaluated", "decision" to decision.diagnosticName(), "reasonCode" to decision.diagnosticCode(),
                 "screenKind" to kind, "observationVersion" to observation.version)
@@ -552,7 +630,7 @@ class HelpSessionController(
                 }
                 is RuleDecision.ScheduleChosen -> {
                     // 채울 필드가 없는데 반복되면 단계 수 없이 같은 화면을 다시 판단하게 되므로 받지 않는다.
-                    val chosen = if (!TripConditionPolicy.picksScheduleOnScreen(conditions)) null
+                    val chosen = if (!booking || !TripConditionPolicy.picksScheduleOnScreen(conditions)) null
                         else TripConditionPolicy.withChosenSchedule(conditions, decision.travelDate, decision.departureAfter, nowMillis())
                     diagnostics.event("schedule.chosen", "accepted" to (chosen != null),
                         "dateFilled" to (conditions.travelDate == null), "timeFilled" to (conditions.departureAfter == null))
@@ -565,11 +643,11 @@ class HelpSessionController(
                         travelDate = it.conditions.travelDate ?: chosen.travelDate,
                         departureAfter = it.conditions.departureAfter ?: chosen.departureAfter)) }
                     conditions = chosen
-                    confirmedConditions = chosen
+                    confirmedRequest = confirmed.copy(conditions = chosen)
                 }
                 is RuleDecision.UserAction -> {
                     if (steps++ >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }
-                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body))
+                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body, decision.avoidBounds, decision.highlight))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
                     if (userWaitTitle != decision.title) { userWaitTitle = decision.title; userWaitStartedAt = null }
@@ -836,12 +914,12 @@ class HelpSessionController(
         userRequest = ""
         goalConfirmed = false
         interpretation = null
-        confirmedConditions = null
+        confirmedRequest = null
     }
 
     private fun requestConditions(question: ConditionQuestion) {
         cancelWork()
-        confirmedConditions = null
+        confirmedRequest = null
         diagnostics.event("request.reconfirm", "field" to question.field)
         diagnostics.phase(DiagnosticPhase.REQUEST, stepId = null)
         move(HelpSessionState.Question(question))
@@ -866,7 +944,7 @@ class HelpSessionController(
 
     /** 새 상태·입력 시작·종료로 이동하면 collectLatest가 이전 실제 재생을 취소한다. */
     private fun spokenText(state: HelpSessionState): String? = when (state) {
-        is HelpSessionState.Input -> if (state.editing) "고칠 조건을 말씀하시거나 입력해 주세요." else "어디로 가실지 말씀하시거나 입력해 주세요."
+        is HelpSessionState.Input -> if (state.editing) "고칠 조건을 말씀하시거나 입력해 주세요." else "무엇을 도와드릴까요? 말씀하시거나 입력해 주세요."
         is HelpSessionState.ConfirmGoal -> state.summary.summary
         is HelpSessionState.Question -> state.question.question + state.question.note.orEmpty()
         is HelpSessionState.ConfirmPlan -> "조건을 확인해 주세요." + state.plan.rows.joinToString(" · ") { it.label + " " + it.value }
@@ -915,7 +993,7 @@ class HelpSessionController(
             "passengers" to (passengers ?: "null"), "trainType" to (trainType ?: "null"),
             "trainNumber" to (trainNumber ?: "null"), "cabinClass" to (cabinClass ?: "null"),
             "seatPosition" to (seatPosition ?: "null"), "seatDirection" to (seatDirection ?: "null"),
-            "unresolved" to unresolved,
+            "unresolved" to unresolved, "task" to task,
         )
     }
 
@@ -941,6 +1019,26 @@ class HelpSessionController(
         /** 보낸 조작 없이 다시 읽어야 한다. 같은 화면의 OCR 읽기 복구 예산을 쓴다. */
         data class ReadFailed(val code: String, val observation: ScreenObservation) : StepOutcome
         data object Stop : StepOutcome
+    }
+
+    private companion object {
+        const val TASK_FIELD = "task"
+        /** 작업 질문의 선택지. '표 취소'를 고르면 결제 여부를 이어서 묻는다. */
+        val TASK_OPTIONS = linkedMapOf(
+            "기차표 예매" to TripTask.BOOK,
+            "내 티켓 확인" to TripTask.CHECK_TICKETS,
+            "표 취소" to TripTask.CANCEL_TICKET,
+        )
+        /** 결제 여부 질문의 선택지. 사용자가 결제 여부를 알 때 답하며, 결제한 표는 반환 갈래로 간다. */
+        val PAYMENT_OPTIONS = linkedMapOf(
+            "결제했어요" to TripTask.RETURN_TICKET,
+            "아직 안 했어요" to TripTask.CANCEL_RESERVATION,
+        )
+        val TASK_CHOICES = TASK_OPTIONS + PAYMENT_OPTIONS
+        val TASK_QUESTION = ConditionQuestion(
+            TASK_FIELD, "기차표 예매, 내 티켓 확인, 표 취소 중 어떤 도움이 필요하세요?",
+            TASK_OPTIONS.keys.map { QuestionOption(it) },
+        )
     }
 
     private object ResumedByUser

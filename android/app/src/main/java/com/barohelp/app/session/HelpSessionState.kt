@@ -25,7 +25,14 @@ sealed interface HelpSessionState {
 
     data class WaitingForTarget(override val mode: HelpMode) : Assisting
     data class Thinking(override val mode: HelpMode) : Assisting
-    data class WaitingForUser(override val mode: HelpMode, val title: String, val body: String) : Assisting
+    data class WaitingForUser(
+        override val mode: HelpMode,
+        val title: String,
+        val body: String,
+        val avoidBounds: ScreenBounds? = null,
+        /** 참이면 [avoidBounds]를 누를 대상으로 강조한다. */
+        val highlight: Boolean = false,
+    ) : Assisting
     data class Guiding(val step: HelpStep, val targetBounds: ScreenBounds) : Assisting {
         override val mode: HelpMode get() = HelpMode.GUIDE
     }
