@@ -59,6 +59,7 @@
 - 결제 전 예약 취소는 대상 선택을 넘길 때 카드의 구간·시각 설명(`reservationCards`, `RESERVATION_CARD`)을 `cancellationCards`로 기억한다. 확인 창 뒤 같은 목록에서 기억한 카드 중 일부만 사라지면(`removedOnly`) 선택한 예약의 취소 완료로 끝낸다. 같은 목록에서 보이는 카드가 바뀌면(스크롤) 다시 판단해 기준을 새 화면으로 바꾼다. 카드가 그대로거나 새 카드가 보이면 기존처럼 다시 고르게 한다.
 - Debug `DebugCommandReceiver`에 `fixed-replies`(모델 파일이 있어도 요청 해석만 `TestTripReplies`로)와 패널·카드 버튼과 같은 세션 명령(`confirm-goal`·`confirm-plan`·`answer`·`choose-mode`·`stop`·`resume`·`recovery-back`·`reset`)을 두었다. Debug `AppComponentsFactory`는 스위치 값을 보고 Gemma와 고정 응답 중 하나를 부르는 해석 엔진을 주입한다. `state` 결과는 직접 조작 단계의 대상 강조를 `:highlight`로 붙인다.
 - 결제 여부 질문(2026-11-30 팀장 결정). `TripTask.CANCEL_TICKET`(결제 여부를 말하지 않은 취소)이면 세션의 `routeTask`가 `paymentQuestion`(‘취소하실 표를 이미 결제하셨나요?’, 표를 특정했으면 `TripConditionPolicy.ticketLabel`로 표 이름을 넣음)과 `PAYMENT_OPTIONS`를 묻는다. 작업 질문 선택지는 '기차표 예매·내 티켓 확인·표 취소'다. 버튼 선택(`chooseTask`)은 AI 해석과 같은 `routeTask`를 쓰고 표 정보를 유지한다. `RETURN_TICKET`은 결제한 표 반환 갈래로, 세션이 '결제한 표 반환은 아직 지원하지 않아요.'로 끝내며 `KorailFlowRules`의 `RETURN_TICKET`은 나중에 채울 진입점이다.
+- `KorailFlowRules.noticeButton`은 여러 줄 설명이 붙은 눌림 항목(안내 이미지)을 버튼 판단에서 뺀다(2026-11-30 첫 화면 안내 창). 예매와 승차권 작업이 같은 판별을 쓴다.
 - `HelpFlowRules.nextStep(task, ticket, observation)`은 사용자가 특정한 표를 규칙에 넘긴다. `KorailFlowRules.ticketCards`는 결제 전 예약 카드마다 구간 설명(`RESERVATION_ROUTE`)·카드 안 날짜(`CARD_DATE`)·취소 버튼을 묶고, 날짜·역·출발 시각(정시 단위)이 맞는 카드가 하나면 그 취소 버튼을 `UserAction.highlight`로 강조한다. 없으면 '말씀하신 표가 목록에 없어요', 여럿이거나 카드를 읽지 못하면 기존처럼 고르게 한다. `WaitingForUser.highlight`이면 `OverlayController`가 안내 단계와 같은 강조 막(터치를 받지 않음)을 그 영역에 둔다.
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)

@@ -365,6 +365,20 @@ class KorailFlowRulesTest {
         }
         assertEquals("닫기", (rules.nextStep(c, event) as RuleDecision.Next).step.target.label)
     }
+    @Test fun `여러 줄 설명이 붙은 눌림 이미지가 있는 첫 화면 안내 창도 닫기를 누른다`() {
+        // 2026-11-30 SM-X520 코레일톡 첫 화면: 안내 이미지가 여러 줄 설명을 가진 눌림 항목이었다. 예매·승차권 작업이 같은 판별을 쓴다.
+        val strike = ScreenObservation(1, KorailFlowRules.PACKAGE, listOf(
+            ObservedNode(null, null, false, true, ScreenBounds(0, 53, 2304, 1356), scrollable = true),
+            ObservedNode("오늘 하루 보지 않기", null, true, true, ScreenBounds(28, 1150, 2276, 1234)),
+            ObservedNode("닫기", null, true, true, ScreenBounds(35, 1244, 2269, 1342)),
+            ObservedNode(null, "철도노조 준법투쟁 열차 운행 지연 안내\n일부 열차 운행이 지연되고 있습니다.", true, true,
+                ScreenBounds(824, 53, 1480, 1146)),
+        ))
+        val rules = KorailFlowRules { now }
+        assertEquals("notice_popup", rules.screenKind(strike))
+        assertEquals("닫기", (rules.nextStep(c, strike) as RuleDecision.Next).step.target.label)
+        assertEquals("닫기", (rules.nextStep(TripTask.CANCEL_RESERVATION, TripConditions(), strike) as RuleDecision.Next).step.target.label)
+    }
     @Test fun `고르는 창과 닫기만 보이는 화면과 기존 안내는 일반 안내 창으로 보지 않는다`() {
         val rules = KorailFlowRules { now }
         for (o in listOf(notice("변경 안내", "확인", "취소"), notice("변경 안내", "닫기"), notice("변경 안내", "다시 보지 않기"),

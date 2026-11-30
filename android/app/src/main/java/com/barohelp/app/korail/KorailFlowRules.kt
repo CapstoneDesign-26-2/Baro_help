@@ -928,11 +928,12 @@ class KorailFlowRules(
     /**
      * 안내 창의 닫는 버튼. 눌리는 이름 있는 항목이 모두 확인·닫기·'보지 않기'류이고, 확인이 있거나 닫기와 '보지 않기'류가
      * 함께 있어야 한다. 고르는 창(취소·예·아니오 등)과 닫기만 보이는 화면(반쯤 열린 시트)은 안내 창으로 보지 않는다.
-     * 이름 없는 눌림 항목(버튼을 감싼 틀·배너)은 누르지 않으므로 판단에서 뺀다. '보지 않기'류는 사용자의 코레일톡 설정이라 누르지 않는다.
+     * 이름 없는 눌림 항목(버튼을 감싼 틀·배너)과 여러 줄 설명이 붙은 눌림 항목(안내 이미지)은 버튼이 아니므로 판단에서 뺀다
+     * (2026-11-30 SM-X520 첫 화면 안내 창). '보지 않기'류는 사용자의 코레일톡 설정이라 누르지 않는다.
      */
     private fun noticeButton(o: ScreenObservation): ObservedNode? {
         if (o.packageName != PACKAGE || o.nodes.any { it.editable }) return null
-        val names = o.nodes.filter { it.enabled && it.clickable }.map { it.label() }.filter { it.isNotBlank() }.toSet()
+        val names = o.nodes.filter { it.enabled && it.clickable }.map { it.label() }.filter { it.isNotBlank() && '\n' !in it }.toSet()
         val notAgain = names.any { NOT_AGAIN.containsMatchIn(it) }
         if (names.any { it != "확인" && it != "닫기" && !NOT_AGAIN.containsMatchIn(it) }) return null
         if ("확인" !in names && !("닫기" in names && notAgain)) return null
