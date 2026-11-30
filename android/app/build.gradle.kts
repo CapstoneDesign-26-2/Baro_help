@@ -44,6 +44,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // 요청 해석 평가 세트와 채점은 기기 평가와 PC 평가(JVM)가 함께 쓴다.
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/evalShared/java")
+        getByName("androidTest").kotlin.directories.add("src/evalShared/java")
+    }
 }
 
 kotlin {
@@ -63,6 +69,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // android.jar의 org.json은 JVM 테스트에서 동작하지 않아 PC 평가가 실제 구현을 쓴다.
+    testImplementation("org.json:json:20240303")
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

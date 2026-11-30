@@ -99,16 +99,7 @@ class GemmaTripInterpreter(
                 return@withLock EngineResult.Failure(EngineError.FAILED)
             }
             lastRawOutput = output
-            TripJson.parse(output)?.let { parsed ->
-                val previous = request.currentInterpretation
-                val merged = previous?.let { mergeFollowUp(it, parsed) } ?: parsed
-                val stationed = checkStations(request.userText, previous?.conditions, merged, request.answeringField)
-                val dated = checkTravelDate(request.userText, request.referenceDateTime, previous?.conditions?.travelDate, stationed)
-                val cared = checkDontCare(request.userText, previous?.conditions, dated, request.answeringField)
-                val counted = checkPassengers(request.userText, previous?.conditions?.passengers, cared)
-                val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, counted)
-                EngineResult.Success(keepMentionedTime(request.userText, timed))
-            } ?: run {
+            finishInterpretation(request, output)?.let { EngineResult.Success(it) } ?: run {
                 Log.w(TAG, "JSON 파싱 실패(출력 ${output.length}자)")
                 EngineResult.Failure(EngineError.FAILED)
             }
@@ -237,4 +228,17 @@ class GemmaTripInterpreter(
          */
         const val MAX_TOKENS = 2048
     }
+}
+
+/** 모델 원문을 파싱하고 이전 해석 병합과 코드 확인을 거친 최종 해석. JSON이 아니면 null. PC 평가도 같은 경로를 쓴다. */
+internal fun finishInterpretation(request: TripInterpretationRequest, output: String): TripInterpretation? {
+    val parsed = TripJson.parse(output) ?: return null
+    val previous = request.currentInterpretation
+    val merged = previous?.let { mergeFollowUp(it, parsed) } ?: parsed
+    val stationed = checkStations(request.userText, previous?.conditions, merged, request.answeringField)
+    val dated = checkTravelDate(request.userText, request.referenceDateTime, previous?.conditions?.travelDate, stationed)
+    val cared = checkDontCare(request.userText, previous?.conditions, dated, request.answeringField)
+    val counted = checkPassengers(request.userText, previous?.conditions?.passengers, cared)
+    val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, counted)
+    return keepMentionedTime(request.userText, timed)
 }
