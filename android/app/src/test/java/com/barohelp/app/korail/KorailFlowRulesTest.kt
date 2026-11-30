@@ -28,7 +28,7 @@ class KorailFlowRulesTest {
             val partial = screen(prompt, "확인")
             assertEquals("reservation_cancel_confirmation", rules.screenKind(partial))
             assertTrue(rules.step(c, partial) is RuleDecision.Unrecognized)
-            assertTrue(rules.nextStep(TripTask.CANCEL_RESERVATION, partial) is RuleDecision.Unrecognized)
+            assertTrue(rules.nextStep(TripTask.CANCEL_RESERVATION, TripConditions(), partial) is RuleDecision.Unrecognized)
         }
     }
     @Test fun `실제 폼과 요청의 역이 다르면 역 선택부터 진행한다`() {

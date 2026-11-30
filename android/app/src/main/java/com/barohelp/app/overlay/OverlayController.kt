@@ -80,7 +80,9 @@ class OverlayController(
 
         // 복구 대기는 다른 앱 위일 수 있으므로 어둡게 덮지 않는다.
         val recovering = state is HelpSessionState.Recovering
-        if (onTargetScreen && assisting != null && userAction == null && !recovering) showSpotlight(assisting) else removeSpotlight()
+        // 직접 조작은 기본적으로 덮지 않는다. 규칙이 누를 대상 하나를 정한 경우(특정한 예약 표)만 안내처럼 강조한다.
+        val spotlightOn = assisting != null && !recovering && (userAction == null || (userAction.highlight && userAction.avoidBounds != null))
+        if (onTargetScreen && spotlightOn) showSpotlight(assisting!!) else removeSpotlight()
 
         // 단계 사이에 카드 크기가 바뀌면 멈추기 버튼이 움직이므로 확인 중에는 이전 카드를 유지한다.
         val keepCard = state is HelpSessionState.Thinking && onTargetScreen && this.card != null

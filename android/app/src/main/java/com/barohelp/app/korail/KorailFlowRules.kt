@@ -8,6 +8,10 @@ import com.barohelp.app.session.*
 internal fun stationMatches(wanted: String?, displayed: String): Boolean =
     displayed == wanted || (wanted == "울산" && displayed == "울산(통도사)")
 
+/** 취소할 표의 출발 시각을 말했는지. '시간 상관없음'(00:00)과 형식이 다른 값은 시각으로 보지 않는다. */
+private fun timeSpecified(t: TripConditions) = t.departureAfter?.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) == true &&
+    t.departureAfter != "00:00"
+
 /** 관찰한 코레일톡 정상 화면만 처리한다. 좌표 상수와 AI 화면 판단은 사용하지 않는다. */
 class KorailFlowRules(
     private val diagnostic: (String) -> Unit = {},
@@ -114,13 +118,14 @@ class KorailFlowRules(
         return decision.copy(step = decision.step.copy(onExecuted = { committed = executed.copy() }))
     }
 
-    override fun nextStep(task: TripTask, observation: ScreenObservation): RuleDecision {
+    override fun nextStep(task: TripTask, ticket: TripConditions, observation: ScreenObservation): RuleDecision {
         if (observation.packageName != PACKAGE) return unsupported("코레일톡 화면을 열어 주세요.", "OTHER_APP")
         draftFromCommitted()
         val decision = when (task) {
             TripTask.CHECK_TICKETS -> checkTickets(observation)
-            TripTask.CANCEL_RESERVATION -> cancelReservation(observation)
-            TripTask.RETURN_TICKET -> unsupported("결제한 승차권의 반환 경로를 확인할 수 없어 도움을 멈췄어요.", "RETURN_PATH_UNVERIFIED")
+            TripTask.CANCEL_RESERVATION -> cancelReservation(observation, ticket)
+            // 결제한 표 반환의 진입점. 반환 화면을 관찰해 구현하기 전까지 세션이 이 갈래를 보내지 않으며, 와도 조작하지 않는다.
+            TripTask.RETURN_TICKET -> unsupported("결제한 표 반환은 아직 지원하지 않아요.", "RETURN_PATH_UNVERIFIED")
             else -> unsupported("이 화면에서는 요청하신 도움을 제공할 수 없어요.", "TICKET_TASK_UNAVAILABLE")
         }
         // 예매 경로와 같이 실행한 단계(안내 창 닫기 횟수 등)만 진행으로 확정한다.
@@ -167,7 +172,7 @@ class KorailFlowRules(
         return step(entry, "나의 티켓 열기", { isTicketLogin(it) || isEmptyTicketList(it) }, acceptNotice = false)
     }
 
-    private fun cancelReservation(o: ScreenObservation): RuleDecision {
+    private fun cancelReservation(o: ScreenObservation, ticket: TripConditions): RuleDecision {
         val list = reservationList(o)
         val handedOffList = p.cancellationList
         if (hasReservationCancelPrompt(o)) {
@@ -197,11 +202,11 @@ class KorailFlowRules(
             if (list == null || list != handedOffList) {
                 return missing("예약 취소 결과를 확인하지 못했어요. 코레일톡에서 예약 목록을 확인해 주세요.", "RESERVATION_CANCEL_RESULT_PENDING")
             }
-            if (list.isEmpty(o)) return RuleDecision.Finished("예약 취소 후 목록이 비었어요.")
+            if (list.isEmpty(o)) return RuleDecision.Finished("예약을 취소했어요.")
             // 확인 창 전에 보인 카드 중 일부만 사라지고 새 카드가 없으면 사용자가 고른 예약이 취소된 것이다(2026-11-30 SM-X520: 2건 중 1건 '네').
             // 카드가 그대로거나 다른 카드가 보이면(스크롤 등) 누른 응답을 알 수 없으므로 완료로 보지 않는다.
             if (removedOnly(p.cancellationCards, reservationCards(o))) {
-                return RuleDecision.Finished("선택하신 예약을 취소했어요. 다른 결제 전 예약은 목록에 그대로 있어요.")
+                return RuleDecision.Finished("예약을 취소했어요. 다른 예약은 그대로 있어요.")
             }
             // 실제로 누른 응답은 알 수 없다. 다음 취소 결과에는 새 확인 창이 필요하다.
             p.cancellationConfirmationSeen = false
@@ -222,7 +227,7 @@ class KorailFlowRules(
                     })
             }
             p.cancellationList = list
-            return reservationSelection(o, list)
+            return reservationSelection(o, list, ticket = ticket)
         }
         // 창 전환 중 읽기가 비어도 이전 목록을 잊지 않는다. 확인된 다른 경로에서만 연결을 끊는다.
         if (isTicketLogin(o)) {
@@ -263,12 +268,24 @@ class KorailFlowRules(
         }
     }
 
-    private fun reservationSelection(o: ScreenObservation, list: ReservationList, afterConfirmation: Boolean = false): RuleDecision {
-        val title = if (afterConfirmation) "목록에 예약이 남아 있어요" else "취소할 예약을 확인해 주세요"
-        val body = if (afterConfirmation) {
-            "취소할 예약이 남아 있다면 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요. 마치려면 ‘그만하기’를 눌러 주세요."
-        } else {
-            "날짜, 구간, 좌석을 확인한 뒤 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요."
+    private fun reservationSelection(
+        o: ScreenObservation, list: ReservationList, afterConfirmation: Boolean = false, ticket: TripConditions = TripConditions(),
+    ): RuleDecision {
+        // 사용자가 표를 특정했으면 카드의 날짜·구간·시각과 대조한다. 카드를 읽지 못하면(예: 장바구니 표기 미관찰) 기존처럼 고르게 한다.
+        val parsed = if (afterConfirmation || !specifiesTicket(ticket)) emptyList() else ticketCards(o, list)
+        val matches = parsed.filter { it.matches(ticket) }
+        val match = matches.singleOrNull()
+        val title = when {
+            afterConfirmation -> "목록에 예약이 남아 있어요"
+            match != null -> "말씀하신 표를 찾았어요"
+            parsed.isNotEmpty() && matches.isEmpty() -> "말씀하신 표가 목록에 없어요"
+            else -> "취소할 예약을 확인해 주세요"
+        }
+        val body = when {
+            afterConfirmation -> "취소할 예약이 남아 있다면 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요. 마치려면 ‘그만하기’를 눌러 주세요."
+            match != null -> "${match.spoken()} 표예요. 맞으면 ‘${list.cancelButton}’를 눌러 주세요."
+            parsed.isNotEmpty() && matches.isEmpty() -> "목록에서 취소할 표를 골라 ‘${list.cancelButton}’를 눌러 주세요."
+            else -> "날짜, 구간, 좌석을 확인한 뒤 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요."
         }
         val cards = reservationCards(o)
         p.cancellationCards = cards
@@ -279,8 +296,45 @@ class KorailFlowRules(
             hasReservationCancelPrompt(next) || (nextList != null && (nextList != list || nextList.isEmpty(next) ||
                 reservationCards(next) != cards)) ||
                 isTicketLogin(next) || reservationComplete(next) || isReservationMenu(next) || hasReservationMenuEntry(next)
-        }, avoidBounds = actionBounds(cancelButtons(o, list)))
+        }, avoidBounds = match?.bounds ?: actionBounds(cancelButtons(o, list)), highlight = match != null)
     }
+
+    /** 결제 전 예약 카드 한 장. 실기기 표기: '2026.12.01 (화)', '서울 11:58 출발, 부산 14:42 도착'과 카드 안의 취소 버튼. */
+    private class TicketCard(
+        val bounds: ScreenBounds, val date: String?, val departure: String, val departureTime: String, val arrival: String,
+    ) {
+        fun matches(t: TripConditions): Boolean =
+            (t.travelDate == null || date == t.travelDate) &&
+                (t.departureStation.isNullOrBlank() || stationMatches(t.departureStation.trim(), departure)) &&
+                (t.arrivalStation.isNullOrBlank() || stationMatches(t.arrivalStation.trim(), arrival)) &&
+                (!timeSpecified(t) || departureTime.substringBefore(':').toInt() == t.departureAfter!!.take(2).toInt())
+
+        fun spoken(): String {
+            val day = date?.split('-')?.let { "${it[1].toInt()}월 ${it[2].toInt()}일 " }.orEmpty()
+            return "$day$departure $departureTime 출발"
+        }
+    }
+
+    private fun specifiesTicket(t: TripConditions) = t.travelDate != null || !t.departureStation.isNullOrBlank() ||
+        !t.arrivalStation.isNullOrBlank() || timeSpecified(t)
+
+    /** 구간 설명이 있는 카드마다 그 안의 날짜와 취소 버튼을 묶는다. 취소 버튼이 하나로 정해지지 않는 카드는 뺀다. */
+    private fun ticketCards(o: ScreenObservation, list: ReservationList): List<TicketCard> {
+        val buttons = cancelButtons(o, list)
+        return o.nodes.mapNotNull { n ->
+            val route = listOfNotNull(n.text, n.description).firstNotNullOfOrNull { RESERVATION_ROUTE.matchEntire(it) }
+                ?: return@mapNotNull null
+            val area = n.bounds
+            val button = buttons.filter { area.contains(it.bounds) }.distinctBy { it.bounds }.singleOrNull() ?: return@mapNotNull null
+            val date = o.nodes.filter { area.contains(it.bounds) }.flatMap { listOfNotNull(it.text, it.description) }
+                .firstNotNullOfOrNull { CARD_DATE.find(it) }?.let { "${it.groupValues[1]}-${it.groupValues[2]}-${it.groupValues[3]}" }
+            val (from, time, to) = route.destructured
+            TicketCard(button.bounds, date, from, time, to)
+        }.distinctBy { it.bounds }
+    }
+
+    private fun ScreenBounds.contains(other: ScreenBounds) =
+        other.left >= left && other.top >= top && other.right <= right && other.bottom <= bottom
 
     /** 예약 카드의 구간·시각 설명. 실기기 예: '서울 10:12 출발, 부산 13:35 도착'. 같은 표기가 여럿이면 모두 센다. */
     private fun reservationCards(o: ScreenObservation): List<String> =
@@ -922,8 +976,10 @@ class KorailFlowRules(
         private const val RESERVATION_MENU = "예약 승차권 조회 ∙ 취소"
         private val TAB_BAR = listOf("홈", "이동 · 편의", "여행", "나의 티켓", "전체메뉴")
         private val RESERVATION_CARD = Regex("^\\S.* \\d{1,2}:\\d{2} 출발, \\S.* \\d{1,2}:\\d{2} 도착$")
-        /** '나의 티켓'은 결제한 승차권만 보인다. 방금 예약만 한 사용자가 표가 사라졌다고 오해하지 않게 예약 조회 위치를 함께 알린다. */
-        private const val EMPTY_TICKETS = "이용 가능한 승차권이 없어요. 아직 결제하지 않은 예약은 전체메뉴의 ‘예약 승차권 조회 ∙ 취소’에서 볼 수 있어요."
+        private val RESERVATION_ROUTE = Regex("^(\\S.*) (\\d{1,2}:\\d{2}) 출발, (\\S.*) \\d{1,2}:\\d{2} 도착$")
+        private val CARD_DATE = Regex("(\\d{4})\\.(\\d{2})\\.(\\d{2})")
+        /** '나의 티켓'은 결제한 표만 보인다(2026-11-30 실기기). 방금 예약만 한 사용자가 표가 사라졌다고 오해하지 않게 예약 위치를 알린다. */
+        private const val EMPTY_TICKETS = "이용할 수 있는 표가 없어요. 결제 전 예약은 전체메뉴 ‘예약 승차권 조회 ∙ 취소’에 있어요."
         /** 같은 안내 창을 한 실행에서 닫는 최대 횟수. 정한 값이며 실기기에서 정상 재등장 횟수는 확인하지 않았다. */
         private const val NOTICE_REPEAT_LIMIT = 2
         private val NOT_AGAIN = Regex("(?:보지|열지)\\s*않기|그만\\s*보기")

@@ -178,17 +178,19 @@ class HelpSessionController(
     }
 
     /**
-     * 작업 질문의 선택 버튼. 사용자가 직접 고른 값이라 AI를 부르지 않고, 방금 고른 작업을 다시 묻지 않는다.
-     * 말이나 글로 답하면 기존처럼 `answeringField="task"`로 해석한다.
+     * 작업 질문·결제 여부 질문의 선택 버튼. 사용자가 직접 고른 값이라 AI를 부르지 않고, 방금 고른 작업을 다시 묻지 않는다.
+     * 결제 여부를 고를 때는 앞서 말한 표 정보를 유지한다. 말이나 글로 답하면 기존처럼 `answeringField="task"`로 해석한다.
      */
     private fun chooseTask(option: String) {
-        val task = TASK_OPTIONS[option] ?: return
+        val task = TASK_CHOICES[option] ?: return
         cancelWork()
         confirmedRequest = null
         diagnostics.event("request.taskChosen", "task" to task)
-        interpretation = TripInterpretation(TripConditions(), task = task)
+        val ticket = interpretation?.takeIf { it.task == TripTask.CANCEL_TICKET }?.conditions ?: TripConditions()
+        val chosen = TripInterpretation(ticket, task = task)
+        interpretation = chosen
         goalConfirmed = true
-        collectConditions()
+        routeTask(chosen)
     }
 
     val passengers: PassengerCounts? get() = interpretation?.conditions?.passengers
@@ -434,35 +436,53 @@ class HelpSessionController(
                     val value = result.value
                     if (value.task != interpretation?.task) {
                         goalConfirmed = false
-                        userRequest = request.userText
+                        // 작업 질문에 답한 말은 요청 자체가 아니므로 첫 확인에는 처음 요청을 그대로 보인다.
+                        if (request.answeringField != TASK_FIELD) userRequest = request.userText
                     }
                     interpretation = value
-                    val goal = when (value.task) {
-                        null -> {
-                            requestConditions(TASK_QUESTION)
-                            return@launchWork
-                        }
-                        TripTask.UNSUPPORTED -> {
-                            fail(FailureReason.UNSUPPORTED_REQUEST, "지원하는 도움은 기차표 예매, 내 티켓 확인, 결제 전 예약 취소예요.",
-                                duringAssistance = false, code = "TASK_UNSUPPORTED")
-                            return@launchWork
-                        }
-                        // 반환 화면 규칙이 없으므로 목표 확인·모드 선택을 거친 뒤 멈추지 않고 바로 알린다.
-                        TripTask.RETURN_TICKET -> {
-                            fail(FailureReason.UNSUPPORTED_REQUEST, "결제한 승차권의 반환(환불)은 아직 도와드릴 수 없어요. " +
-                                "결제하지 않은 예약 취소는 도와드릴 수 있어요.", duringAssistance = false, code = "RETURN_TICKET_UNSUPPORTED")
-                            return@launchWork
-                        }
-                        TripTask.BOOK -> TripConditionPolicy.summary(value.conditions)
-                        TripTask.CHECK_TICKETS -> GoalSummary("이용할 수 있는 승차권을 확인할까요?")
-                        TripTask.CANCEL_RESERVATION -> GoalSummary("결제 전 예약 취소를 도와드릴까요?")
-                    }
-                    if (goalConfirmed) collectConditions()
-                    else move(HelpSessionState.ConfirmGoal(userRequest, goal))
+                    routeTask(value)
                 }
             }
         }
     }
+
+    /** 해석한 작업으로 다음 단계를 정한다. AI 해석과 선택 버튼이 같은 분기를 쓴다. */
+    private fun routeTask(value: TripInterpretation) {
+        val goal = when (value.task) {
+            null -> {
+                requestConditions(TASK_QUESTION)
+                return
+            }
+            TripTask.CANCEL_TICKET -> {
+                requestConditions(paymentQuestion(value.conditions))
+                return
+            }
+            TripTask.UNSUPPORTED -> {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "지원하는 도움은 기차표 예매, 내 티켓 확인, 결제 전 예약 취소예요.",
+                    duringAssistance = false, code = "TASK_UNSUPPORTED")
+                return
+            }
+            // 결제한 표의 반환 갈래. 화면 규칙(KorailFlowRules의 RETURN_TICKET)을 구현하기 전까지는 여기서 바로 끝낸다.
+            TripTask.RETURN_TICKET -> {
+                fail(FailureReason.UNSUPPORTED_REQUEST, "결제한 표 반환은 아직 지원하지 않아요.",
+                    duringAssistance = false, code = "RETURN_TICKET_UNSUPPORTED")
+                return
+            }
+            TripTask.BOOK -> TripConditionPolicy.summary(value.conditions)
+            TripTask.CHECK_TICKETS -> GoalSummary("이용할 수 있는 승차권을 확인할까요?")
+            TripTask.CANCEL_RESERVATION -> TripConditionPolicy.ticketLabel(value.conditions)
+                ?.let { GoalSummary("$it 예약을 취소할까요?", listOf(it)) } ?: GoalSummary("결제 전 예약 취소를 도와드릴까요?")
+        }
+        if (goalConfirmed) collectConditions()
+        else move(HelpSessionState.ConfirmGoal(userRequest, goal))
+    }
+
+    /** 결제 여부를 말하지 않은 취소. 표를 특정했으면 질문에 넣어 무엇을 알아들었는지 함께 보인다. */
+    private fun paymentQuestion(ticket: TripConditions) = ConditionQuestion(
+        TASK_FIELD,
+        (TripConditionPolicy.ticketLabel(ticket)?.let { "$it 표를" } ?: "취소하실 표를") + " 이미 결제하셨나요?",
+        PAYMENT_OPTIONS.keys.map { QuestionOption(it) },
+    )
 
     private fun collectConditions() {
         val current = interpretation ?: return
@@ -555,7 +575,7 @@ class HelpSessionController(
                 }
             } else observation
             currentCoroutineContext().ensureActive()
-            val decision = if (booking) rules.nextStep(conditions, reading) else rules.nextStep(task, reading)
+            val decision = if (booking) rules.nextStep(conditions, reading) else rules.nextStep(task, conditions, reading)
             currentCoroutineContext().ensureActive()
             diagnostics.event("rule.evaluated", "decision" to decision.diagnosticName(), "reasonCode" to decision.diagnosticCode(),
                 "screenKind" to kind, "observationVersion" to observation.version)
@@ -627,7 +647,7 @@ class HelpSessionController(
                 }
                 is RuleDecision.UserAction -> {
                     if (steps++ >= timing.maxSteps) { fail(FailureReason.STEP_LIMIT, duringAssistance = true, code = "STEP_LIMIT"); return }
-                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body, decision.avoidBounds))
+                    move(HelpSessionState.WaitingForUser(mode, decision.title, decision.body, decision.avoidBounds, decision.highlight))
                     diagnostics.phase(DiagnosticPhase.WAIT_USER, "$kind.user_action")
                     diagnostics.event("wait.enter", "kind" to "USER_ACTION")
                     if (userWaitTitle != decision.title) { userWaitTitle = decision.title; userWaitStartedAt = null }
@@ -1003,16 +1023,21 @@ class HelpSessionController(
 
     private companion object {
         const val TASK_FIELD = "task"
-        /** 작업 질문의 선택지. 지원하지 않는 결제 후 반환은 버튼으로 두지 않고 안내만 한다. */
+        /** 작업 질문의 선택지. '표 취소'를 고르면 결제 여부를 이어서 묻는다. */
         val TASK_OPTIONS = linkedMapOf(
             "기차표 예매" to TripTask.BOOK,
             "내 티켓 확인" to TripTask.CHECK_TICKETS,
-            "결제 전 예약 취소" to TripTask.CANCEL_RESERVATION,
+            "표 취소" to TripTask.CANCEL_TICKET,
         )
+        /** 결제 여부 질문의 선택지. 사용자가 결제 여부를 알 때 답하며, 결제한 표는 반환 갈래로 간다. */
+        val PAYMENT_OPTIONS = linkedMapOf(
+            "결제했어요" to TripTask.RETURN_TICKET,
+            "아직 안 했어요" to TripTask.CANCEL_RESERVATION,
+        )
+        val TASK_CHOICES = TASK_OPTIONS + PAYMENT_OPTIONS
         val TASK_QUESTION = ConditionQuestion(
-            TASK_FIELD, "기차표 예매, 내 티켓 확인, 결제 전 예약 취소 중 어떤 도움이 필요하세요?",
+            TASK_FIELD, "기차표 예매, 내 티켓 확인, 표 취소 중 어떤 도움이 필요하세요?",
             TASK_OPTIONS.keys.map { QuestionOption(it) },
-            note = "결제한 승차권의 반환(환불)은 아직 도와드릴 수 없어요.",
         )
     }
 

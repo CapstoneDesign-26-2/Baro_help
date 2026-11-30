@@ -156,20 +156,25 @@ class HelpSessionControllerTest {
         val failed = session.state.value as HelpSessionState.Failed
         assertEquals(FailureReason.UNSUPPORTED_REQUEST, failed.reason)
         assertFalse(failed.duringAssistance)
-        assertTrue(failed.detail!!.contains("반환(환불)은 아직 도와드릴 수 없어요"))
+        assertEquals("결제한 표 반환은 아직 지원하지 않아요.", failed.detail)
         assertTrue(screen.commands.isEmpty())
     }
 
     @Test
-    fun `작업 질문의 선택 버튼은 AI를 다시 부르지 않고 고른 작업으로 바로 이어진다`() = runTest {
+    fun `작업 질문의 선택 버튼은 AI를 다시 부르지 않고 표 취소는 결제 여부를 이어서 묻는다`() = runTest {
         val interpreter = ScriptedInterpreter { TripInterpretation(TripConditions(), task = null) }
         val session = controller(interpreter)
         session.begin()
-        session.submitText("표 취소해 줘")
+        session.submitText("표 좀 봐줘")
         runCurrent()
         val question = (session.state.value as HelpSessionState.Question).question
-        assertEquals(listOf("기차표 예매", "내 티켓 확인", "결제 전 예약 취소"), question.options.map { it.label })
-        session.answerQuestion("결제 전 예약 취소")
+        assertEquals(listOf("기차표 예매", "내 티켓 확인", "표 취소"), question.options.map { it.label })
+        session.answerQuestion("표 취소")
+        runCurrent()
+        val payment = (session.state.value as HelpSessionState.Question).question
+        assertEquals("취소하실 표를 이미 결제하셨나요?", payment.question)
+        assertEquals(listOf("결제했어요", "아직 안 했어요"), payment.options.map { it.label })
+        session.answerQuestion("아직 안 했어요")
         runCurrent()
         assertEquals(HelpSessionState.ChooseMode, session.state.value)
         assertEquals(TripTask.CANCEL_RESERVATION, session.task)
@@ -182,6 +187,59 @@ class HelpSessionControllerTest {
         booking.answerQuestion("기차표 예매")
         runCurrent()
         assertEquals("departureStation", (booking.state.value as HelpSessionState.Question).question.field)
+    }
+
+    @Test
+    fun `결제 여부를 말하지 않은 취소는 특정한 표를 넣어 묻고 결제했으면 반환 갈래에서 끝낸다`() = runTest {
+        val ticket = TripConditions(arrivalStation = "부산", travelDate = "2026-11-06", departureAfter = "11:00")
+        for (paid in listOf(true, false)) {
+            val interpreter = ScriptedInterpreter { TripInterpretation(ticket, task = TripTask.CANCEL_TICKET) }
+            val session = controller(interpreter)
+            session.begin()
+            session.submitText("내일 11시 부산 가는 표 취소해 줘")
+            runCurrent()
+            assertEquals("11월 6일 오전 11시 부산 가는 표를 이미 결제하셨나요?",
+                (session.state.value as HelpSessionState.Question).question.question)
+            session.answerQuestion(if (paid) "결제했어요" else "아직 안 했어요")
+            runCurrent()
+            if (paid) {
+                val failed = session.state.value as HelpSessionState.Failed
+                assertEquals("결제한 표 반환은 아직 지원하지 않아요.", failed.detail)
+                assertFalse(failed.duringAssistance)
+            } else {
+                assertEquals(HelpSessionState.ChooseMode, session.state.value)
+                assertEquals(TripTask.CANCEL_RESERVATION, session.task)
+            }
+            assertEquals(1, interpreter.requests.size)
+        }
+    }
+
+    @Test
+    fun `말한 표가 목록에 하나 있으면 그 표만 강조하고 없으면 직접 고르게 한다`() = runTest {
+        val ticket = TripConditions(arrivalStation = "부산", travelDate = "2026-11-06", departureAfter = "11:00")
+        for (found in listOf(true, false)) {
+            val screen = FakeScreen(ticketList(if (found) "11:58" else "13:10", "12:02"))
+            val session = controller(ScriptedInterpreter { TripInterpretation(ticket, task = TripTask.CANCEL_RESERVATION) },
+                screen, KorailFlowRules())
+            session.begin()
+            session.submitText("아직 결제 안 한 내일 11시 부산 표 취소해 줘")
+            runCurrent()
+            assertEquals("11월 6일 오전 11시 부산 가는 예약을 취소할까요?", (session.state.value as HelpSessionState.ConfirmGoal).summary.summary)
+            session.confirmGoal(true)
+            session.chooseMode(HelpMode.AUTOMATE)
+            runCurrent()
+            val waiting = session.state.value as HelpSessionState.WaitingForUser
+            if (found) {
+                assertEquals("말씀하신 표를 찾았어요", waiting.title)
+                assertEquals("11월 6일 서울 11:58 출발 표예요. 맞으면 ‘예약 취소’를 눌러 주세요.", waiting.body)
+                assertEquals(ScreenBounds(900, 10, 990, 40), waiting.avoidBounds)
+                assertTrue(waiting.highlight)
+            } else {
+                assertEquals("말씀하신 표가 목록에 없어요", waiting.title)
+                assertFalse(waiting.highlight)
+            }
+            assertTrue(screen.commands.isEmpty())
+        }
     }
 
     @Test
@@ -279,7 +337,7 @@ class HelpSessionControllerTest {
             assertTrue(session.state.value is HelpSessionState.WaitingForUser)
             screen.show(emptyReservationList()); runCurrent()
 
-            assertEquals(HelpSessionState.Completed("예약 취소 후 목록이 비었어요."), session.state.value)
+            assertEquals(HelpSessionState.Completed("예약을 취소했어요."), session.state.value)
             assertEquals(if (mode == HelpMode.GUIDE) emptyList() else listOf("전체메뉴", RESERVATION_MENU), screen.commands.map { it.label })
             assertEquals(0, screen.ocrReads)
         }
@@ -314,7 +372,7 @@ class HelpSessionControllerTest {
             screen.show(reservationConfirmation(cart = true)); runCurrent()
             assertEquals("취소할 예약이 맞으면 ‘네’를 눌러 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
             screen.show(korailObservation("장바구니", "장바구니에 담은 티켓이 없어요")); runCurrent()
-            assertEquals(HelpSessionState.Completed("예약 취소 후 목록이 비었어요."), session.state.value)
+            assertEquals(HelpSessionState.Completed("예약을 취소했어요."), session.state.value)
             assertTrue(screen.commands.isEmpty())
         }
     }
@@ -361,7 +419,7 @@ class HelpSessionControllerTest {
         screen.show(reservationConfirmation()); runCurrent()
         assertEquals("취소할 예약이 맞으면 ‘네’를 눌러 주세요", (session.state.value as HelpSessionState.WaitingForUser).title)
         screen.show(emptyReservationList()); runCurrent()
-        assertEquals(HelpSessionState.Completed("예약 취소 후 목록이 비었어요."), session.state.value)
+        assertEquals(HelpSessionState.Completed("예약을 취소했어요."), session.state.value)
         assertTrue(screen.commands.isEmpty())
     }
 
@@ -378,7 +436,7 @@ class HelpSessionControllerTest {
             screen.show(reservationConfirmation()); runCurrent()
             screen.show(if (pressedYes) list(first) else list(first, second)); runCurrent()
             if (pressedYes) {
-                assertEquals(HelpSessionState.Completed("선택하신 예약을 취소했어요. 다른 결제 전 예약은 목록에 그대로 있어요."), session.state.value)
+                assertEquals(HelpSessionState.Completed("예약을 취소했어요. 다른 예약은 그대로 있어요."), session.state.value)
             } else {
                 assertEquals("목록에 예약이 남아 있어요", (session.state.value as HelpSessionState.WaitingForUser).title)
             }
@@ -1655,7 +1713,7 @@ class HelpSessionControllerTest {
             ObservedNode(label, null, label == "부산" || label == "대전", true, ScreenBounds(i * 10, 0, i * 10 + 5, 5))
         })
         private const val RESERVATION_MENU = "예약 승차권 조회 ∙ 취소"
-        private const val EMPTY_TICKETS = "이용 가능한 승차권이 없어요. 아직 결제하지 않은 예약은 전체메뉴의 ‘예약 승차권 조회 ∙ 취소’에서 볼 수 있어요."
+        private const val EMPTY_TICKETS = "이용할 수 있는 표가 없어요. 결제 전 예약은 전체메뉴 ‘예약 승차권 조회 ∙ 취소’에 있어요."
         private const val RESERVATION_TITLE = "예약 승차권 조회 · 취소"
         private fun korailObservation(vararg labels: String, clickable: Set<String> = emptySet()) =
             observation(*labels).let {
@@ -1671,6 +1729,20 @@ class HelpSessionControllerTest {
             "아니오", "네", clickable = setOf("아니오", "네"),
         )
         private fun emptyReservationList() = korailObservation(RESERVATION_TITLE, "예약된 승차권이 없어요")
+        /** 실기기 카드 구조: 카드 영역에 구간 설명, 그 안에 날짜 글자와 '예약 취소' 버튼(2026-11-30 SM-X520). */
+        private fun ticketList(vararg departures: String) = ScreenObservation(1, KorailFlowRules.PACKAGE,
+            listOf(
+                ObservedNode(RESERVATION_TITLE, null, false, true, ScreenBounds(0, 300, 100, 310)),
+                ObservedNode("결제 기한이 지난 예약 건은 목록에서 자동 삭제됩니다.", null, false, true, ScreenBounds(0, 320, 100, 330)),
+            ) + departures.flatMapIndexed { i, time ->
+                val top = i * 110
+                listOf(
+                    ObservedNode(null, "서울 $time 출발, 부산 16:54 도착", true, true, ScreenBounds(0, top, 1000, top + 100)),
+                    ObservedNode("2026.11.06 (금)", null, true, true, ScreenBounds(10, top + 10, 100, top + 20)),
+                    ObservedNode(null, "예약 취소", true, true, ScreenBounds(900, top + 10, 990, top + 40)),
+                )
+            },
+        )
         /** 2026-11-30 SM-X520의 하단 탭 구성. 선택된 탭만 checked이고 나머지는 눌린다. */
         private fun tabBar(selected: String, vararg labels: String) =
             korailObservation(*labels, "홈", "이동 · 편의", "여행", "나의 티켓", "전체메뉴").let { o ->

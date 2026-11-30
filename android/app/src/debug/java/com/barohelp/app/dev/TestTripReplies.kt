@@ -20,15 +20,27 @@ object TestTripReplies {
 
     fun next(request: TripInterpretationRequest): TripInterpretation {
         val taskText = request.userText.filterNot(Char::isWhitespace)
+        val previous = request.currentInterpretation
+        // 결제 여부 질문에 말로 답한 경우. 앞서 말한 표 정보는 유지한다.
+        if (request.answeringField == "task" && previous?.task == TripTask.CANCEL_TICKET) {
+            when (taskText) {
+                "아직안했어요", "결제안했어요" -> return previous.copy(task = TripTask.CANCEL_RESERVATION)
+                "결제했어요" -> return previous.copy(task = TripTask.RETURN_TICKET)
+            }
+        }
         when (taskText) {
             "내표보여줘" -> return TripInterpretation(TripConditions(), task = TripTask.CHECK_TICKETS)
             "결제한승차권을반환하고싶어요", "결제한승차권을환불하고싶어요" ->
                 return TripInterpretation(TripConditions(), task = TripTask.RETURN_TICKET)
             "결제전예약을취소해줘", "아직결제안한기차예약취소해줘", "예매말고아직결제안한예약을취소해줘" ->
                 return TripInterpretation(TripConditions(), task = TripTask.CANCEL_RESERVATION)
-            "표좀봐줘", "표취소해줘" -> return TripInterpretation(TripConditions(), task = null)
+            "표취소해줘", "예약취소해줘", "방금예약한거취소해줘" -> return TripInterpretation(TripConditions(), task = TripTask.CANCEL_TICKET)
+            "내일11시부산가는표취소해줘" -> return TripInterpretation(
+                TripConditions(arrivalStation = "부산", travelDate = fixtureDate(request, 1), departureAfter = "11:00"),
+                task = TripTask.CANCEL_TICKET,
+            )
+            "표좀봐줘" -> return TripInterpretation(TripConditions(), task = null)
         }
-        val previous = request.currentInterpretation
         if (previous?.task != TripTask.BOOK) {
             val picksDateOnScreen = NO_DATE.any { request.userText.contains(it) }
             if (!picksDateOnScreen && taskText !in BOOKING_EXAMPLES) return TripInterpretation(TripConditions(), task = null)

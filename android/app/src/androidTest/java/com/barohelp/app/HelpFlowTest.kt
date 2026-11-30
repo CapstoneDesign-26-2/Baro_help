@@ -68,13 +68,13 @@ class HelpFlowTest {
     }
 
     @Test
-    fun 모호한_취소는_결제_전인지_확인한_뒤_예매_조건_없이_모드를_고른다() {
+    fun 결제_여부를_말하지_않은_취소는_결제했는지_묻고_말로_답하면_목표를_확인한다() {
         click(string(R.string.start_help))
         typeRequest("표 취소해 줘")
         click(string(R.string.send_request))
-        waitFor("기차표 예매, 내 티켓 확인, 결제 전 예약 취소 중 어떤 도움이 필요하세요?")
+        waitFor("취소하실 표를 이미 결제하셨나요?")
 
-        typeRequest("아직 결제 안 한 기차 예약 취소해 줘")
+        typeRequest("아직 안 했어요")
         click(string(R.string.condition_answer_send))
         waitFor("결제 전 예약 취소를 도와드릴까요?")
         click(string(R.string.confirm_yes))
@@ -85,12 +85,12 @@ class HelpFlowTest {
     }
 
     @Test
-    fun 모호한_요청의_작업_버튼은_다시_묻지_않고_취소_전용_모드_설명으로_이어진다() {
+    fun 결제_여부_버튼은_다시_묻지_않고_취소_전용_모드_설명으로_이어진다() {
         click(string(R.string.start_help))
         typeRequest("표 취소해 줘")
         click(string(R.string.send_request))
-        waitFor("결제 전 예약 취소")
-        click("결제 전 예약 취소")
+        waitFor("아직 안 했어요")
+        click("아직 안 했어요")
 
         waitFor(string(R.string.choose_mode_title))
         rule.onNodeWithText(string(R.string.mode_automate_detail_cancel)).assertIsDisplayed()

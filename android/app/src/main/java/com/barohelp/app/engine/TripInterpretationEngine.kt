@@ -19,9 +19,10 @@ data class TripInterpretationRequest(
 )
 
 /**
- * 작업이 모호하면 [task]는 null이다. 예매 외 작업에는 빈 [conditions]와 [unresolved]를 반환한다.
- * 예매에서 미지정 조건은 null, 모호하거나 표현할 수 없는 조건은 [unresolved]에 보존한다.
- * 기본 작업은 기존 예매 엔진과 호출자를 위한 호환 값이다.
+ * 작업이 모호하면 [task]는 null이다. 예매에서 미지정 조건은 null, 모호하거나 표현할 수 없는 조건은 [unresolved]에 보존한다.
+ * 취소 작업([TripTask.CANCEL_TICKET]·[TripTask.CANCEL_RESERVATION]·[TripTask.RETURN_TICKET])의 [conditions]에는
+ * 사용자가 특정한 표의 출발역·도착역·날짜·출발 시각만 담고, 특정하지 않았으면 비운다. 그 밖의 작업은 빈 [conditions]다.
+ * 예매가 아닌 작업의 [unresolved]는 비운다. 기본 작업은 기존 예매 엔진과 호출자를 위한 호환 값이다.
  */
 data class TripInterpretation(
     val conditions: TripConditions,
@@ -29,8 +30,11 @@ data class TripInterpretation(
     val task: TripTask? = TripTask.BOOK,
 )
 
-/** CANCEL_RESERVATION은 결제 전 예약, RETURN_TICKET은 결제한 승차권에 대한 작업이다. */
-enum class TripTask { BOOK, CHECK_TICKETS, CANCEL_RESERVATION, RETURN_TICKET, UNSUPPORTED }
+/**
+ * CANCEL_TICKET은 결제 여부를 말하지 않은 취소(앱이 묻는다), CANCEL_RESERVATION은 결제 전 예약,
+ * RETURN_TICKET은 결제한 승차권의 취소(반환)다.
+ */
+enum class TripTask { BOOK, CHECK_TICKETS, CANCEL_TICKET, CANCEL_RESERVATION, RETURN_TICKET, UNSUPPORTED }
 
 /**
  * AI가 해석한 원래 조건. 앱의 기본값·조회용 파생값으로 덮어쓰지 않는다.

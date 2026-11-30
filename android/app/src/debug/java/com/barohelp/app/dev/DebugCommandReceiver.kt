@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd screen-dump --ez ocr true
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd fixed-replies --ez enabled true
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd confirm-goal --ez yes true
- * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd answer --es text "'결제 전 예약 취소'"
+ * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd answer --es text "'아직 안 했어요'"
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd choose-mode --es mode automate
  * adb shell am broadcast -n com.barohelp.app/.dev.DebugCommandReceiver --es cmd stop
  * ```
@@ -179,7 +179,9 @@ class DebugCommandReceiver : BroadcastReceiver() {
     /** 명령 결과를 진단에 남기고 broadcast 결과 문자열을 만든다. */
     private fun report(container: AppContainer, command: String?, result: String?): String {
         val state = container.session.state.value
-        val stateName = state::class.simpleName + ((state as? HelpSessionState.Question)?.let { ":" + it.question.field } ?: "")
+        // 직접 조작 단계의 대상 강조 여부만 붙인다. 안내 문구는 남기지 않는다.
+        val stateName = state::class.simpleName + ((state as? HelpSessionState.Question)?.let { ":" + it.question.field } ?: "") +
+            (if ((state as? HelpSessionState.WaitingForUser)?.highlight == true) ":highlight" else "")
         container.diagnostics.event("debug.command", "cmd" to command, "result" to result, "state" to stateName)
         return listOfNotNull(result, stateName).joinToString(" ")
     }
