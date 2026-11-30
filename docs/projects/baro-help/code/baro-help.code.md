@@ -54,6 +54,10 @@
 - `TripTask.CANCEL_RESERVATION`은 `cancelReservation`으로 진입한다. 홈과 확인된 여행 탭에서 전체메뉴를 열 수 있다. `ReservationList`는 제목, 취소 버튼, 확인 창 문구와 빈 문구를 출처별로 구분한다. 사용자가 확인 창을 닫은 뒤 예약이 남으면 다시 고르도록 안내하고 앞선 확인 창의 완료 근거를 폐기한다. 같은 출처의 새 확인 창과 새 빈 목록이 차례로 관찰돼야 완료한다.
 - 취소 버튼과 최종 확인의 실제 관찰 영역은 `UserAction.avoidBounds` → `WaitingForUser.avoidBounds`로 전달한다. 오버레이는 해당 영역의 반대편에 배치하고 이 단계에는 플로팅 B 대신 카드의 멈추기 버튼을 표시한다.
 - Debug `TestTripReplies`의 작업 예시는 공백을 제거해 비교한다. 미등록 첫 요청은 빈 작업과 빈 조건으로 되묻고, 정해진 예매 예시와 날짜 미정 표식 및 예매 후속 답변은 유지한다.
+- 2026-11-30 검증 보완. `HelpSessionController`는 `RETURN_TICKET`을 해석 직후 `RETURN_TICKET_UNSUPPORTED`로 끝내 목표 확인·모드 선택을 거치지 않는다. `task=null`이면 세 선택지(`TASK_OPTIONS`)가 있는 작업 질문을 보이고, `answerQuestion`의 작업 선택은 `chooseTask`가 AI 없이 해석을 만들고 바로 조건 수집·모드 선택으로 간다(`request.taskChosen`). 예매가 아닌 목표를 부정하면 해석을 비우고 처음 입력으로 돌아간다. `task` 속성은 패널의 모드 설명(`mode_automate_detail_cancel`)에만 쓴다. 입력 상태의 음성 안내는 '무엇을 도와드릴까요?'다.
+- `KorailFlowRules.nextStep(TripTask, …)`은 예매 경로처럼 실행 단계에 `onExecuted` 확정을 붙인다. `hasTabBar`는 하단 탭(홈·나의 티켓·전체메뉴와 선택된 탭)을 인식해 어느 탭에서도 '전체메뉴'·'나의 티켓'으로 간다. `ticketTaskDetour`는 시작·이동 화면이 아니면 코레일톡 안내 창을 예매와 같은 `notice`로 닫고, 예매 진행 화면(조회 결과·좌석 등)에서는 `Recover(SCREEN_UNKNOWN, TICKET_TASK_OFF_PATH)`로 바로 뒤로 가기 복구를 안내한다. 내 티켓 작업에서 예약 목록·장바구니를 보면 같은 복구를 쓴다. 빈 '나의 티켓'의 완료 문구(`EMPTY_TICKETS`)는 결제 전 예약을 보는 위치를 함께 알린다.
+- 결제 전 예약 취소는 대상 선택을 넘길 때 카드의 구간·시각 설명(`reservationCards`, `RESERVATION_CARD`)을 `cancellationCards`로 기억한다. 확인 창 뒤 같은 목록에서 기억한 카드 중 일부만 사라지면(`removedOnly`) 선택한 예약의 취소 완료로 끝낸다. 같은 목록에서 보이는 카드가 바뀌면(스크롤) 다시 판단해 기준을 새 화면으로 바꾼다. 카드가 그대로거나 새 카드가 보이면 기존처럼 다시 고르게 한다.
+- Debug `DebugCommandReceiver`에 `fixed-replies`(모델 파일이 있어도 요청 해석만 `TestTripReplies`로)와 패널·카드 버튼과 같은 세션 명령(`confirm-goal`·`confirm-plan`·`answer`·`choose-mode`·`stop`·`resume`·`recovery-back`·`reset`)을 두었다. Debug `AppComponentsFactory`는 스위치 값을 보고 Gemma와 고정 응답 중 하나를 부르는 해석 엔진을 주입한다.
 
 ## 코레일톡 이탈 처리 (2026-11-13 작업본)
 

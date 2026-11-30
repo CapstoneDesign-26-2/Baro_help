@@ -36,6 +36,8 @@ class KorailFlowRules(
         var loginSeen = false
         var cancellationList: ReservationList? = null
         var cancellationConfirmationSeen = false
+        /** 사용자에게 취소 대상을 고르게 한 목록에 보인 예약 카드(구간·시각 설명). 확인 창 뒤 일부만 사라졌는지 비교한다. */
+        var cancellationCards: List<String> = emptyList()
         var pendingSeat: ExpectedChange? = null
         val scannedCarViews = mutableSetOf<String>()
         var carScrollForward = false
@@ -58,6 +60,7 @@ class KorailFlowRules(
             n.chosenSeats.putAll(chosenSeats); n.scannedSeatViews.addAll(scannedSeatViews); n.checkedCars.addAll(checkedCars)
             n.bookingRequested = bookingRequested; n.bookingPrepared = bookingPrepared; n.loginSeen = loginSeen
             n.cancellationList = cancellationList; n.cancellationConfirmationSeen = cancellationConfirmationSeen
+            n.cancellationCards = cancellationCards
             n.pendingSeat = pendingSeat; n.scannedCarViews.addAll(scannedCarViews); n.carScrollForward = carScrollForward
             n.seatMapOpened = seatMapOpened; n.schedulePickAsked = schedulePickAsked
             n.scheduleLabelBefore = scheduleLabelBefore; n.scheduleConfirmAsked = scheduleConfirmAsked
@@ -114,12 +117,28 @@ class KorailFlowRules(
     override fun nextStep(task: TripTask, observation: ScreenObservation): RuleDecision {
         if (observation.packageName != PACKAGE) return unsupported("코레일톡 화면을 열어 주세요.", "OTHER_APP")
         draftFromCommitted()
-        return when (task) {
+        val decision = when (task) {
             TripTask.CHECK_TICKETS -> checkTickets(observation)
             TripTask.CANCEL_RESERVATION -> cancelReservation(observation)
             TripTask.RETURN_TICKET -> unsupported("결제한 승차권의 반환 경로를 확인할 수 없어 도움을 멈췄어요.", "RETURN_PATH_UNVERIFIED")
             else -> unsupported("이 화면에서는 요청하신 도움을 제공할 수 없어요.", "TICKET_TASK_UNAVAILABLE")
         }
+        // 예매 경로와 같이 실행한 단계(안내 창 닫기 횟수 등)만 진행으로 확정한다.
+        if (decision !is RuleDecision.Next) return decision
+        val executed = p.copy()
+        return decision.copy(step = decision.step.copy(onExecuted = { committed = executed.copy() }))
+    }
+
+    /**
+     * 승차권 작업에서 시작·이동 화면이 아닌 코레일톡 화면. 안내 창은 예매와 같은 기준으로 닫고,
+     * 예매 진행 화면(조회 결과·좌석 등)은 기다리지 않고 바로 뒤로 가기 복구를 안내한다. 모르는 화면은 null이다.
+     */
+    private fun ticketTaskDetour(o: ScreenObservation): RuleDecision? = when (classify(o)) {
+        Screen.NOTICE -> notice(o)
+        Screen.CALENDAR, Screen.DEPARTURE, Screen.ARRIVAL, Screen.PASSENGERS, Screen.OPTIONS, Screen.FORM, Screen.SEATS,
+        Screen.SELECTED_TRAIN, Screen.RESULTS, Screen.SEAT_TYPE, Screen.COMPANION_NOTICE, Screen.TRAIN_NOTICE ->
+            RuleDecision.Recover(RecoveryReason.SCREEN_UNKNOWN, "TICKET_TASK_OFF_PATH", backTarget = ::recoveryBackTarget)
+        else -> null
     }
 
     private fun checkTickets(observation: ScreenObservation): RuleDecision {
@@ -133,9 +152,12 @@ class KorailFlowRules(
                 },
             )
         }
-        if (isEmptyTicketList(observation)) return RuleDecision.Finished("이용 가능한 승차권이 없어요.")
-        if (!hasTicketEntry(observation)) {
-            return missing("이용 가능한 승차권 화면을 확인하지 못했어요.", "SCREEN_UNKNOWN")
+        if (isEmptyTicketList(observation)) return RuleDecision.Finished(EMPTY_TICKETS)
+        if (!hasTicketEntry(observation) || tabSelected(observation, "나의 티켓")) {
+            if (reservationList(observation) != null) {
+                return RuleDecision.Recover(RecoveryReason.SCREEN_UNKNOWN, "TICKET_TASK_OFF_PATH")
+            }
+            return ticketTaskDetour(observation) ?: missing("이용 가능한 승차권 화면을 확인하지 못했어요.", "SCREEN_UNKNOWN")
         }
         if (p.loginSeen) {
             return unsupported("로그인 화면이 닫혔어요. 내 티켓을 확인하려면 도움을 다시 시작해 주세요.", "TICKET_LOGIN_RETURNED_TO_ENTRY")
@@ -176,6 +198,11 @@ class KorailFlowRules(
                 return missing("예약 취소 결과를 확인하지 못했어요. 코레일톡에서 예약 목록을 확인해 주세요.", "RESERVATION_CANCEL_RESULT_PENDING")
             }
             if (list.isEmpty(o)) return RuleDecision.Finished("예약 취소 후 목록이 비었어요.")
+            // 확인 창 전에 보인 카드 중 일부만 사라지고 새 카드가 없으면 사용자가 고른 예약이 취소된 것이다(2026-11-30 SM-X520: 2건 중 1건 '네').
+            // 카드가 그대로거나 다른 카드가 보이면(스크롤 등) 누른 응답을 알 수 없으므로 완료로 보지 않는다.
+            if (removedOnly(p.cancellationCards, reservationCards(o))) {
+                return RuleDecision.Finished("선택하신 예약을 취소했어요. 다른 결제 전 예약은 목록에 그대로 있어요.")
+            }
             // 실제로 누른 응답은 알 수 없다. 다음 취소 결과에는 새 확인 창이 필요하다.
             p.cancellationConfirmationSeen = false
             return reservationSelection(o, list, afterConfirmation = true)
@@ -219,7 +246,8 @@ class KorailFlowRules(
         val entryLabel = when {
             isReservationMenu(o) -> RESERVATION_MENU
             hasReservationMenuEntry(o) -> "전체메뉴"
-            else -> return missing("결제 전 예약 목록을 찾지 못했어요. 코레일톡 홈이나 예약 목록을 열어 주세요.", "SCREEN_UNKNOWN")
+            else -> return ticketTaskDetour(o)
+                ?: missing("결제 전 예약 목록을 찾지 못했어요. 코레일톡 홈이나 예약 목록을 열어 주세요.", "SCREEN_UNKNOWN")
         }
         p.cancellationList = null
         if (p.loginSeen) {
@@ -242,12 +270,27 @@ class KorailFlowRules(
         } else {
             "날짜, 구간, 좌석을 확인한 뒤 해당 예약의 ‘${list.cancelButton}’를 눌러 주세요."
         }
+        val cards = reservationCards(o)
+        p.cancellationCards = cards
         return RuleDecision.UserAction(title, body, ExpectedChange("예약 취소 확인") { next ->
             if (next.packageName != PACKAGE || next.version == o.version) return@ExpectedChange false
             val nextList = reservationList(next)
-            hasReservationCancelPrompt(next) || (nextList != null && (nextList != list || nextList.isEmpty(next))) ||
+            // 같은 목록에서 보이는 카드가 바뀌면(스크롤) 다시 판단해 비교 기준과 카드 배치를 새 화면으로 바꾼다.
+            hasReservationCancelPrompt(next) || (nextList != null && (nextList != list || nextList.isEmpty(next) ||
+                reservationCards(next) != cards)) ||
                 isTicketLogin(next) || reservationComplete(next) || isReservationMenu(next) || hasReservationMenuEntry(next)
         }, avoidBounds = actionBounds(cancelButtons(o, list)))
+    }
+
+    /** 예약 카드의 구간·시각 설명. 실기기 예: '서울 10:12 출발, 부산 13:35 도착'. 같은 표기가 여럿이면 모두 센다. */
+    private fun reservationCards(o: ScreenObservation): List<String> =
+        o.nodes.mapNotNull { n -> listOfNotNull(n.text, n.description).firstOrNull { RESERVATION_CARD.matches(it) } }.sorted()
+
+    /** [after]가 [before]에서 카드 일부만 빠진 결과인지. 새 카드가 하나라도 있으면 아니다. */
+    private fun removedOnly(before: List<String>, after: List<String>): Boolean {
+        if (before.isEmpty() || after.size >= before.size) return false
+        val remaining = before.toMutableList()
+        return after.all { remaining.remove(it) }
     }
 
     private enum class ReservationList(
@@ -277,11 +320,20 @@ class KorailFlowRules(
         }
     }
 
-    private fun hasReservationMenuEntry(o: ScreenObservation) =
-        isTicketHome(o) || (o.packageName == PACKAGE && o.hasText("홈") && o.hasText("나의 티켓") &&
-            o.nodes.any { it.checked && TargetRef("여행").matches(it) })
+    private fun hasReservationMenuEntry(o: ScreenObservation) = isTicketHome(o) || hasTabBar(o)
 
-    private fun hasTicketEntry(o: ScreenObservation): Boolean = isTicketHome(o) || isTicketMenu(o)
+    private fun hasTicketEntry(o: ScreenObservation): Boolean = isTicketHome(o) || isTicketMenu(o) || hasTabBar(o)
+
+    /**
+     * 코레일톡 하단 탭. 2026-11-30 SM-X520에서 홈·이동 · 편의·여행·나의 티켓·전체메뉴 탭 모두 같은 다섯 항목이 보였고
+     * 선택된 탭만 checked였다. 이동에 쓰는 세 항목과 선택된 탭이 보이면 어느 탭에서 요청해도 '전체메뉴'·'나의 티켓'으로 간다.
+     */
+    private fun hasTabBar(o: ScreenObservation) = o.packageName == PACKAGE &&
+        listOf("홈", "나의 티켓", "전체메뉴").all { label -> o.nodes.any { (it.clickable || it.checked) && TargetRef(label).matches(it) } } &&
+        o.nodes.any { node -> node.checked && TAB_BAR.any { TargetRef(it).matches(node) } }
+
+    private fun tabSelected(o: ScreenObservation, label: String) =
+        hasTabBar(o) && o.nodes.any { it.checked && TargetRef(label).matches(it) }
 
     private fun isTicketHome(o: ScreenObservation) =
         o.packageName == PACKAGE && o.hasText("어디로 떠나볼까요?") && o.hasText("열차 조회")
@@ -868,6 +920,10 @@ class KorailFlowRules(
     companion object {
         const val PACKAGE = "com.korail.talk"
         private const val RESERVATION_MENU = "예약 승차권 조회 ∙ 취소"
+        private val TAB_BAR = listOf("홈", "이동 · 편의", "여행", "나의 티켓", "전체메뉴")
+        private val RESERVATION_CARD = Regex("^\\S.* \\d{1,2}:\\d{2} 출발, \\S.* \\d{1,2}:\\d{2} 도착$")
+        /** '나의 티켓'은 결제한 승차권만 보인다. 방금 예약만 한 사용자가 표가 사라졌다고 오해하지 않게 예약 조회 위치를 함께 알린다. */
+        private const val EMPTY_TICKETS = "이용 가능한 승차권이 없어요. 아직 결제하지 않은 예약은 전체메뉴의 ‘예약 승차권 조회 ∙ 취소’에서 볼 수 있어요."
         /** 같은 안내 창을 한 실행에서 닫는 최대 횟수. 정한 값이며 실기기에서 정상 재등장 횟수는 확인하지 않았다. */
         private const val NOTICE_REPEAT_LIMIT = 2
         private val NOT_AGAIN = Regex("(?:보지|열지)\\s*않기|그만\\s*보기")

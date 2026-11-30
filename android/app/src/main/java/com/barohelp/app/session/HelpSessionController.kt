@@ -170,10 +170,31 @@ class HelpSessionController(
     fun answerQuestion(option: String) {
         val current = _state.value as? HelpSessionState.Question ?: return
         if (current.question.options.none { it.label == option }) return
+        if (current.question.field == TASK_FIELD) {
+            chooseTask(option)
+            return
+        }
         interpretText(option, current)
     }
 
+    /**
+     * 작업 질문의 선택 버튼. 사용자가 직접 고른 값이라 AI를 부르지 않고, 방금 고른 작업을 다시 묻지 않는다.
+     * 말이나 글로 답하면 기존처럼 `answeringField="task"`로 해석한다.
+     */
+    private fun chooseTask(option: String) {
+        val task = TASK_OPTIONS[option] ?: return
+        cancelWork()
+        confirmedRequest = null
+        diagnostics.event("request.taskChosen", "task" to task)
+        interpretation = TripInterpretation(TripConditions(), task = task)
+        goalConfirmed = true
+        collectConditions()
+    }
+
     val passengers: PassengerCounts? get() = interpretation?.conditions?.passengers
+
+    /** 현재 해석한 작업. 패널이 모드 설명을 작업에 맞게 고를 때만 읽는다. */
+    val task: TripTask? get() = interpretation?.task
 
     fun submitPassengers(adult: Int, senior: Int) {
         val current = _state.value as? HelpSessionState.Question ?: return
@@ -239,7 +260,11 @@ class HelpSessionController(
             collectConditions()
         } else {
             confirmedRequest = null
-            move(HelpSessionState.Input(isRetry = true, editing = true))
+            // 예매가 아닌 작업에는 고칠 조건이 없다. 잘못 알아들은 요청으로 보고 처음부터 다시 받는다.
+            if (interpretation?.task != TripTask.BOOK) {
+                interpretation = null
+                move(HelpSessionState.Input(isRetry = true))
+            } else move(HelpSessionState.Input(isRetry = true, editing = true))
         }
     }
 
@@ -414,7 +439,7 @@ class HelpSessionController(
                     interpretation = value
                     val goal = when (value.task) {
                         null -> {
-                            requestConditions(ConditionQuestion("task", "기차표 예매, 내 티켓 확인, 결제 전 예약 취소, 결제한 승차권 반환 중 어떤 도움이 필요하세요?"))
+                            requestConditions(TASK_QUESTION)
                             return@launchWork
                         }
                         TripTask.UNSUPPORTED -> {
@@ -422,10 +447,15 @@ class HelpSessionController(
                                 duringAssistance = false, code = "TASK_UNSUPPORTED")
                             return@launchWork
                         }
+                        // 반환 화면 규칙이 없으므로 목표 확인·모드 선택을 거친 뒤 멈추지 않고 바로 알린다.
+                        TripTask.RETURN_TICKET -> {
+                            fail(FailureReason.UNSUPPORTED_REQUEST, "결제한 승차권의 반환(환불)은 아직 도와드릴 수 없어요. " +
+                                "결제하지 않은 예약 취소는 도와드릴 수 있어요.", duringAssistance = false, code = "RETURN_TICKET_UNSUPPORTED")
+                            return@launchWork
+                        }
                         TripTask.BOOK -> TripConditionPolicy.summary(value.conditions)
                         TripTask.CHECK_TICKETS -> GoalSummary("이용할 수 있는 승차권을 확인할까요?")
                         TripTask.CANCEL_RESERVATION -> GoalSummary("결제 전 예약 취소를 도와드릴까요?")
-                        TripTask.RETURN_TICKET -> GoalSummary("결제한 승차권의 반환 방법을 안내할까요?")
                     }
                     if (goalConfirmed) collectConditions()
                     else move(HelpSessionState.ConfirmGoal(userRequest, goal))
@@ -894,7 +924,7 @@ class HelpSessionController(
 
     /** 새 상태·입력 시작·종료로 이동하면 collectLatest가 이전 실제 재생을 취소한다. */
     private fun spokenText(state: HelpSessionState): String? = when (state) {
-        is HelpSessionState.Input -> if (state.editing) "고칠 조건을 말씀하시거나 입력해 주세요." else "어디로 가실지 말씀하시거나 입력해 주세요."
+        is HelpSessionState.Input -> if (state.editing) "고칠 조건을 말씀하시거나 입력해 주세요." else "무엇을 도와드릴까요? 말씀하시거나 입력해 주세요."
         is HelpSessionState.ConfirmGoal -> state.summary.summary
         is HelpSessionState.Question -> state.question.question + state.question.note.orEmpty()
         is HelpSessionState.ConfirmPlan -> "조건을 확인해 주세요." + state.plan.rows.joinToString(" · ") { it.label + " " + it.value }
@@ -969,6 +999,21 @@ class HelpSessionController(
         /** 보낸 조작 없이 다시 읽어야 한다. 같은 화면의 OCR 읽기 복구 예산을 쓴다. */
         data class ReadFailed(val code: String, val observation: ScreenObservation) : StepOutcome
         data object Stop : StepOutcome
+    }
+
+    private companion object {
+        const val TASK_FIELD = "task"
+        /** 작업 질문의 선택지. 지원하지 않는 결제 후 반환은 버튼으로 두지 않고 안내만 한다. */
+        val TASK_OPTIONS = linkedMapOf(
+            "기차표 예매" to TripTask.BOOK,
+            "내 티켓 확인" to TripTask.CHECK_TICKETS,
+            "결제 전 예약 취소" to TripTask.CANCEL_RESERVATION,
+        )
+        val TASK_QUESTION = ConditionQuestion(
+            TASK_FIELD, "기차표 예매, 내 티켓 확인, 결제 전 예약 취소 중 어떤 도움이 필요하세요?",
+            TASK_OPTIONS.keys.map { QuestionOption(it) },
+            note = "결제한 승차권의 반환(환불)은 아직 도와드릴 수 없어요.",
+        )
     }
 
     private object ResumedByUser

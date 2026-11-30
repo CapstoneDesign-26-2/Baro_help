@@ -72,7 +72,7 @@ class HelpFlowTest {
         click(string(R.string.start_help))
         typeRequest("표 취소해 줘")
         click(string(R.string.send_request))
-        waitFor("기차표 예매, 내 티켓 확인, 결제 전 예약 취소, 결제한 승차권 반환 중 어떤 도움이 필요하세요?")
+        waitFor("기차표 예매, 내 티켓 확인, 결제 전 예약 취소 중 어떤 도움이 필요하세요?")
 
         typeRequest("아직 결제 안 한 기차 예약 취소해 줘")
         click(string(R.string.condition_answer_send))
@@ -81,6 +81,19 @@ class HelpFlowTest {
 
         waitFor(string(R.string.choose_mode_title))
         rule.onNodeWithText(string(R.string.mode_guide)).assertIsDisplayed()
+        assertEquals(HelpSessionState.ChooseMode, app.container.session.state.value)
+    }
+
+    @Test
+    fun 모호한_요청의_작업_버튼은_다시_묻지_않고_취소_전용_모드_설명으로_이어진다() {
+        click(string(R.string.start_help))
+        typeRequest("표 취소해 줘")
+        click(string(R.string.send_request))
+        waitFor("결제 전 예약 취소")
+        click("결제 전 예약 취소")
+
+        waitFor(string(R.string.choose_mode_title))
+        rule.onNodeWithText(string(R.string.mode_automate_detail_cancel)).assertIsDisplayed()
         assertEquals(HelpSessionState.ChooseMode, app.container.session.state.value)
     }
 

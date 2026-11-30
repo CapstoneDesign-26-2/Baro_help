@@ -83,6 +83,7 @@ import com.barohelp.app.AppContainer
 import com.barohelp.app.R
 import com.barohelp.app.diagnostics.DiagnosticSnapshot
 import com.barohelp.app.diagnostics.SessionDiagnostics
+import com.barohelp.app.engine.TripTask
 import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.PlanRow
 import com.barohelp.app.session.ConfirmedPlan
@@ -201,7 +202,7 @@ private fun PanelContent(container: AppContainer, state: HelpSessionState, onLea
         is HelpSessionState.ConfirmGoal -> GoalContent(state, session)
         is HelpSessionState.Question -> QuestionContent(state.question, session, startVoice)
         is HelpSessionState.ConfirmPlan -> PlanContent(state.plan, session)
-        HelpSessionState.ChooseMode -> ModeContent { mode ->
+        HelpSessionState.ChooseMode -> ModeContent(session.task) { mode ->
             session.chooseMode(mode, requestedPackage = KorailFlowRules.PACKAGE)
             if (session.state.value is HelpSessionState.Assisting) {
                 context.packageManager.getLaunchIntentForPackage(KorailFlowRules.PACKAGE)?.let {
@@ -670,7 +671,7 @@ private fun PlanRows(rows: List<PlanRow>) {
 }
 
 @Composable
-private fun ModeContent(onChoose: (HelpMode) -> Unit) {
+private fun ModeContent(task: TripTask?, onChoose: (HelpMode) -> Unit) {
     PanelTitle(stringResource(R.string.choose_mode_title))
     Spacer(Modifier.height(18.dp))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -681,7 +682,10 @@ private fun ModeContent(onChoose: (HelpMode) -> Unit) {
         ) { onChoose(HelpMode.GUIDE) }
         ModeButton(
             title = stringResource(R.string.mode_automate),
-            detail = stringResource(R.string.mode_automate_detail),
+            // 예약 취소는 대신 해주세요에서도 앱이 목록까지만 연다. 취소 대상과 최종 확인은 사용자가 누른다.
+            detail = stringResource(
+                if (task == TripTask.CANCEL_RESERVATION) R.string.mode_automate_detail_cancel else R.string.mode_automate_detail,
+            ),
             filled = true,
         ) { onChoose(HelpMode.AUTOMATE) }
     }

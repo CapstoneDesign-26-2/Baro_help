@@ -17,6 +17,8 @@ import com.barohelp.app.korail.KorailFlowRules
 import com.barohelp.app.session.HelpFlowRules
 import com.barohelp.app.accessibility.ScreenObservation
 import com.barohelp.app.engine.TripConditions
+import com.barohelp.app.engine.TripInterpretationEngine
+import com.barohelp.app.engine.TripInterpretationRequest
 import com.barohelp.app.engine.TripTask
 import com.barohelp.app.session.SessionTiming
 import com.barohelp.app.speech.WhisperNative
@@ -53,6 +55,16 @@ fun createAppComponents(context: Context): AppComponents {
         val gemma = GemmaTripInterpreter(file.path, context.cacheDir.path)
         TracingTripInterpreter(gemma, rawOutput = { gemma.lastRawOutput }, backend = { gemma.backendName })
     }
+    val fixedReplies = FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next)
+    // 고정 응답 스위치(DebugCommandReceiver `fixed-replies`): 모델 파일이 있어도 요청 해석만 응답표로 바꾼다. 기본 꺼짐.
+    DebugCommandReceiver.fixedReplies.value = context.getSharedPreferences(DebugCommandReceiver.PREFS, Context.MODE_PRIVATE)
+        .getBoolean(DebugCommandReceiver.KEY_FIXED_REPLIES, false)
+    val interpreter = traced?.let { real ->
+        object : TripInterpretationEngine {
+            override suspend fun interpret(request: TripInterpretationRequest) =
+                if (DebugCommandReceiver.fixedReplies.value) fixedReplies.interpret(request) else real.interpret(request)
+        }
+    } ?: fixedReplies
     return AppComponents(
         speech = if (whisperReady) WhisperSpeechRecognitionEngine(whisperModel)
         else FakeSpeechRecognitionEngine(scenario),
@@ -67,7 +79,7 @@ fun createAppComponents(context: Context): AppComponents {
             override fun screenKind(observation: ScreenObservation) =
                 if (observation.packageName == TEST_TARGET_PACKAGE) "testtarget" else korail.screenKind(observation)
         },
-        tripInterpreter = traced ?: FakeTripInterpretationEngine(scenario, replyForRequest = TestTripReplies::next),
+        tripInterpreter = interpreter,
         // OCR(ML Kit)·TTS(기기 기본 TTS)와 요청 해석(Gemma, 모델 있을 때)은 실제, STT는 Whisper 모델이 있으면 실제 음성을 사용한다.
         ocr = MlKitOcrEngine(),
         speechOutput = AndroidSpeechOutputEngine(context),
