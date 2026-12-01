@@ -932,3 +932,19 @@ PR #29 후속은 코드 변경 없이 동일 df898de APK를 재사용했다. CUE
 - Unit `:app:testDebugUnitTest` 319개 통과. 체크/문구가 어느 쪽부터 바뀌어도 재확인 후 조작하며, 반영 중 좌석의 다른 호차 재사용을 차단한다. 위치·방향이 어긋난 좌석은 기존 불일치로 처리한다.
 - Whisper 포함 `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공. Lint 오류 0·경고 18·힌트 2.
 - App(E2E) SM-X520 Android 16에서 안내 모드로 합성 요청을 시작해 좌석 두 개를 확정하고 예매 안내까지 확인했다. 해당 실행에서 `SEAT_MISMATCH`는 재발하지 않았다. 실제 예매 전 사용자 중단으로 종료했다. [실기기 보고](../../../reports/2026-11-24.md)
+
+## 요청 해석 코드 근거 확인 확장 (2026-12-02)
+
+- 기준선 main `669a5e8`. 모델이 발화에 있는 낱말을 엉뚱한 칸에 넣어 틀린 값을 확정하던 사례를 코드 확인으로 막는다(`ChoiceCheck.kt` 신규, `StationCheck.kt` 경유 역할, `TripJson.kt`의 날짜·시각·승객 확인 확장). 근거가 없으면 이전 값으로 되돌려 앱이 다시 묻게 한다.
+- Unit `:app:testDebugUnitTest` 361개 통과(신규 `CheckChoicesTest`, 날짜·시각·승객·역 사례 추가). 기존 기대값 3개는 규칙을 바꿔 고쳤다: 환승역 문장의 출발역은 서울, '1시 기차 말고 2시'는 14:00, '어른 한 명이요'에서 모델이 비운 승객은 어른 1.
+- Integration/빌드: `:app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest` 성공, Lint 오류 0.
+- 기기(S25+, `adb install -r`, 모델 파일 유지): `TripEvalDeviceTest -e backend gpu -e set holdout|fresh`를 같은 기기에서 main과 이 변경으로 각각 실행했다.
+
+  | 구성 | holdout | fresh | 합계 | 틀린 값 문항 | p50 |
+  |---|---|---|---|---|---|
+  | main `669a5e8` | 43/51 | 35/47 | 78/98 | 6 | 1.97 / 2.04초 |
+  | 이 변경 | 45/51 | 41/47 | 86/98 | 0 | 1.88 / 2.05초 |
+
+  - 짝 비교: 새로 맞은 문항 8, 나빠진 문항 0.
+  - 규칙은 이 두 세트의 실패 유형을 보고 만들었으므로, 이 표의 개선 폭에는 이 세트에 맞춘 몫이 포함된다.
+- 미실행: App(E2E) 실제 요청 해석 흐름 수동 확인. 검증 명령 미정의(엔진 구현 Unit·Integration — 위 Android 제품 계층과 기기 측정으로 대신함).
