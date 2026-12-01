@@ -53,10 +53,14 @@ class TripEvalDeviceTest {
             else -> error("activation은 fp32·fp16·default 중 하나: $name")
         }
 
+        // 켜면 문항마다 다음 대화 준비가 끝난 뒤 시간을 잰다(사용자가 말하는 동안 준비가 끝난다고 가정).
+        val prefillPreface = args.getString("prefillPreface") == "true"
+
         val createdAt = SystemClock.elapsedRealtime()
         val engine = GemmaTripInterpreter(
             model.path, context.cacheDir.path, systemInstruction = prompt,
             backends = backends, maxTokens = maxTokens, neutralPenalty = neutralPenalty, warmUp = warmUp, activation = activation,
+            prefillPreface = prefillPreface,
         )
         engine.use {
             // 로딩과 첫 요청은 문항 측정에서 빼고 따로 기록한다.
@@ -65,10 +69,11 @@ class TripEvalDeviceTest {
             val firstAt = SystemClock.elapsedRealtime()
             engine.interpret(TripInterpretationRequest("서울에서 부산", TripEvalSet.REFERENCE))
             val firstMs = SystemClock.elapsedRealtime() - firstAt
-            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty warmUp=$warmUp activation=${activation ?: "library-default"} promptChars=${prompt.length}")
+            Log.i(tag, "[$label] CONFIG backend=${engine.backendName} maxTokens=$maxTokens neutralPenalty=$neutralPenalty warmUp=$warmUp activation=${activation ?: "library-default"} prefillPreface=$prefillPreface promptChars=${prompt.length}")
             Log.i(tag, "[$label] COLD ready=${readyMs}ms first=${firstMs}ms")
             val scores = cases.map { case ->
                 val request = TripInterpretationRequest(case.text, TripEvalSet.REFERENCE, case.previous, case.answeringField)
+                if (prefillPreface) engine.awaitPrepared()
                 val start = SystemClock.elapsedRealtime()
                 val result = engine.interpret(request)
                 val ms = SystemClock.elapsedRealtime() - start

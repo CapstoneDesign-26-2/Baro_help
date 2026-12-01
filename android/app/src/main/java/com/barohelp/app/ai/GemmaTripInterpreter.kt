@@ -65,6 +65,11 @@ class GemmaTripInterpreter(
      * FP16에서는 입력이 2048토큰을 넘으면 앞의 값을 옮겨 적는 출력이 깨지고, FLOAT32는 깨지지 않지만 입력 처리가 약 절반 속도다(트레이드오프 문서).
      */
     private val activation: ActivationDataType? = DEFAULT_ACTIVATION,
+    /**
+     * true면 요청을 처리한 뒤 다음 요청용 대화를 미리 만들어 시스템 프롬프트를 처리해 둔다(`prefillPrefaceOnInit`).
+     * 사용자가 말하는 동안 프롬프트 처리를 끝내 두려는 실험용이다. 기본은 끔.
+     */
+    private val prefillPreface: Boolean = false,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TripInterpretationEngine, AutoCloseable {
 
@@ -83,6 +88,15 @@ class GemmaTripInterpreter(
 
     /** 로딩(예열 포함)이 끝날 때까지 기다린다. 모델을 쓸 수 있으면 true. 평가에서 로딩과 첫 요청 시간을 나눠 잴 때 쓴다. */
     internal suspend fun awaitReady(): Boolean = engine.await() != null
+
+    /** [prefillPreface]일 때 다음 요청용 대화. 요청 처리(뮤텍스 안)와 로딩 직후 예열에서만 바꾼다. */
+    @Volatile
+    private var prepared: Deferred<Conversation>? = null
+
+    /** 미리 만드는 다음 대화가 준비될 때까지 기다린다. 평가에서 사용자가 말하는 시간을 흉내 낼 때 쓴다. */
+    internal suspend fun awaitPrepared() {
+        runCatching { prepared?.await() }
+    }
 
     override suspend fun interpret(request: TripInterpretationRequest): EngineResult<TripInterpretation> {
         val loaded = engine.await() ?: return EngineResult.Failure(EngineError.NOT_AVAILABLE)
@@ -164,13 +178,9 @@ class GemmaTripInterpreter(
 
     private suspend fun generate(engine: Engine, userMessage: String, maxOutput: Int = maxOutputTokens): String {
         val startedAt = SystemClock.elapsedRealtime()
-        val conversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(systemInstruction),
-                samplerConfig = SamplerConfig(1, 1.0, 0.0, 0),
-                enableResponseFormat = useResponseFormat,
-            ),
-        )
+        val ready = prepared?.also { prepared = null }
+        val conversation = ready?.let { runCatching { it.await() }.getOrNull() } ?: newConversation(engine)
+        if (ready != null) Log.i(TAG, "미리 만든 대화 사용: 대기 ${SystemClock.elapsedRealtime() - startedAt}ms")
         return try {
             suspendCancellableCoroutine { continuation ->
                 val output = StringBuilder()
@@ -208,7 +218,29 @@ class GemmaTripInterpreter(
                 )
             }
         } finally {
-            closeLater(conversation)
+            if (prefillPreface) {
+                // 이전 대화를 닫은 뒤 다음 대화를 만든다. 두 대화를 동시에 열지 않는다.
+                prepared = scope.async {
+                    runCatching { conversation.close() }
+                    newConversation(engine)
+                }
+            } else {
+                closeLater(conversation)
+            }
+        }
+    }
+
+    private fun newConversation(engine: Engine): Conversation {
+        val startedAt = SystemClock.elapsedRealtime()
+        return engine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(systemInstruction),
+                samplerConfig = SamplerConfig(1, 1.0, 0.0, 0),
+                enableResponseFormat = useResponseFormat,
+                prefillPrefaceOnInit = prefillPreface,
+            ),
+        ).also {
+            if (prefillPreface) Log.i(TAG, "대화 준비(프롬프트 미리 처리): ${SystemClock.elapsedRealtime() - startedAt}ms")
         }
     }
 
@@ -219,7 +251,11 @@ class GemmaTripInterpreter(
 
     override fun close() {
         scope.launch {
-            mutex.withLock { runCatching { engine.await()?.close() } }
+            mutex.withLock {
+                prepared?.let { ready -> runCatching { ready.await().close() } }
+                prepared = null
+                runCatching { engine.await()?.close() }
+            }
         }
     }
 
