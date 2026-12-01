@@ -12,6 +12,8 @@ test('parseArgs: 필수 인자와 값 검사', () => {
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--repeats', '0']), /repeats/);
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--run-id', 'a b']), /run-id/);
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--backend', 'npu']), /backend/);
+  assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--activation', 'int8']), /activation/);
+  assert.ok(instrumentCommand({ deviceDir: '/d', runId: 'r', activation: 'fp16' }).includes(`-e activation 'fp16'`));
   assert.throws(() => parseArgs(['--cases']), /인자 오류/);
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--prompt', 'v2']), /prompt/);
   assert.throws(() => parseArgs(['--cases', 'c', '--out', 'o', '--max-tokens', '0']), /max-tokens/);

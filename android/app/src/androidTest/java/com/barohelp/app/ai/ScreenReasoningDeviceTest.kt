@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -51,7 +52,7 @@ import kotlin.coroutines.resumeWithException
  * 보통은 PC에서 `node tools/screen-reasoning/run-ai.mjs`로 부른다. 직접 부를 때:
  * adb shell am instrument -w -e class com.barohelp.app.ai.ScreenReasoningDeviceTest \
  *   -e cases <기기 사례 폴더> -e out <기기 결과 폴더> [-e runId <id>] [-e repeats 3] [-e inputs A,B] \
- *   [-e backend gpu|cpu] [-e model gemma-4-E2B-it.litertlm] [-e maxTokens 2048] [-e prompt sr-v2] [-e thinking <생각 토큰 예산>] \
+ *   [-e backend gpu|cpu] [-e model gemma-4-E2B-it.litertlm] [-e maxTokens 2048] [-e prompt sr-v2] [-e thinking <생각 토큰 예산>] [-e activation fp32|fp16|default] \
  *   [-e warmTimeoutMs 60000] [-e coldTimeoutMs 120000] [-e commit <SHA>] [-e runtime <버전>] com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
  *
  * - 순서: 반복 1회차에 모든 사례(파일 이름순)·입력(A, B)을 돌고 다음 회차로 넘어간다.
@@ -92,6 +93,14 @@ class ScreenReasoningDeviceTest {
         // 0이면 생각하기를 끈다. 켜면 생각 토큰도 출력 길이와 엔진 한도(maxTokens) 안에 들어가야 한다.
         val thinkingBudget = args.getString("thinking")?.toInt() ?: 0
         val maxOutputTokens = MAX_OUTPUT_TOKENS + thinkingBudget
+        // 앱(GemmaTripInterpreter)과 같이 GPU에만 적용한다. default는 라이브러리 기본(GPU FP16)이다.
+        val activation = when (val name = args.getString("activation")) {
+            null -> GemmaTripInterpreter.DEFAULT_ACTIVATION
+            "default" -> null
+            "fp32" -> ActivationDataType.FLOAT32
+            "fp16" -> ActivationDataType.FLOAT16
+            else -> error("activation은 fp32·fp16·default 중 하나: $name")
+        }.takeIf { backendName == "gpu" }
         assertTrue("inputs는 A·B 중에서 고른다: $inputs", inputs.isNotEmpty() && inputs.all { it == "A" || it == "B" })
 
         val caseFiles = casesDir.listFiles { f -> f.name.endsWith(".input.json") }?.sortedBy { it.name }.orEmpty()
@@ -127,6 +136,7 @@ class ScreenReasoningDeviceTest {
                 .put("maxTokens", maxTokens)
                 .put("maxOutputTokens", maxOutputTokens)
                 .put("thinkingBudget", thinkingBudget)
+                .put("activation", activation?.name ?: "library-default")
                 .put("warmUp", false)
                 .put("benchmarkFlag", true))
             .put("timeoutsMs", JSONObject().put("warm", warmTimeoutMs).put("cold", coldTimeoutMs))
@@ -173,7 +183,7 @@ class ScreenReasoningDeviceTest {
                 val limit = if (cold) coldTimeoutMs else warmTimeoutMs
                 try {
                     val result = withTimeout(limit) {
-                        val loaded = engine ?: load(model, context.cacheDir.path, backendName, maxTokens).also {
+                        val loaded = engine ?: load(model, context.cacheDir.path, backendName, maxTokens, activation).also {
                             engine = it
                             info.put("backend", backendName).put("loadMs", SystemClock.elapsedRealtime() - startedAt)
                         }
@@ -211,13 +221,18 @@ class ScreenReasoningDeviceTest {
 
     private fun hasHistory(case: JSONObject) = (case.optJSONArray("history")?.length() ?: 0) > 0
 
-    private suspend fun load(model: File, cacheDir: String, backendName: String, maxTokens: Int): Engine {
+    private suspend fun load(model: File, cacheDir: String, backendName: String, maxTokens: Int, activation: ActivationDataType?): Engine {
         val backend = when (backendName) {
             "gpu" -> Backend.GPU()
             "cpu" -> Backend.CPU()
             else -> error("backend는 gpu·cpu 중 하나: $backendName")
         }
-        val engine = Engine(EngineConfig(model.path, backend, null, null, maxTokens, null, cacheDir))
+        val config = if (activation == null) {
+            EngineConfig(model.path, backend, null, null, maxTokens, null, cacheDir)
+        } else {
+            EngineConfig(model.path, backend, null, null, maxTokens, null, cacheDir, activation)
+        }
+        val engine = Engine(config)
         // initialize는 끊을 수 없는 네이티브 호출이다. 코루틴 자식으로 두면 시간 제한이 끝날 때까지 기다리므로
         // 별도 스레드에서 돌리고 결과만 취소 가능하게 기다린다.
         val ready = CompletableDeferred<Unit>()

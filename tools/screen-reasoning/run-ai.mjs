@@ -3,7 +3,7 @@
 //
 //   node tools/screen-reasoning/run-ai.mjs --cases <사례 폴더> --out <결과 폴더>
 //        [--run-id <id>] [--repeats 3] [--inputs A,B] [--backend gpu|cpu] [--serial <기기>]
-//        [--model gemma-4-E2B-it.litertlm] [--prompt sr-v2] [--max-tokens 2048] [--thinking <생각 토큰 예산>] [--warm-timeout-ms 60000] [--cold-timeout-ms 120000]
+//        [--model gemma-4-E2B-it.litertlm] [--prompt sr-v2] [--max-tokens 2048] [--thinking <생각 토큰 예산>] [--activation fp32|fp16|default] [--warm-timeout-ms 60000] [--cold-timeout-ms 120000]
 //
 // 기본값(GPU·2048·sr-v2·생각 끔·웜 60초/콜드 120초)이 팀 형식의 실행 방법이다. 나머지 값은 비교 실험용이며 run.json에 남는다.
 //
@@ -44,6 +44,7 @@ export function parseArgs(argv) {
     if (opts[key] && !/^[1-9][0-9]*$/.test(opts[key])) throw new Error(`--${key}는 1 이상의 정수`);
   }
   if (opts.thinking && !/^[0-9]+$/.test(opts.thinking)) throw new Error('--thinking은 0 이상의 정수');
+  if (opts.activation && !['fp32', 'fp16', 'default'].includes(opts.activation)) throw new Error('--activation은 fp32·fp16·default 중 하나');
   return opts;
 }
 
@@ -53,8 +54,8 @@ export function defaultRunId(date = new Date()) {
 }
 
 /** `adb shell` 뒤에 붙일 instrument 명령. 값은 작은따옴표로 감싸 기기 셸이 나누지 않게 한다. */
-export function instrumentCommand({ deviceDir, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking, warmTimeoutMs, coldTimeoutMs, commit, runtime }) {
-  const extras = { cases: `${deviceDir}/cases`, out: `${deviceDir}/out`, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking,
+export function instrumentCommand({ deviceDir, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking, activation, warmTimeoutMs, coldTimeoutMs, commit, runtime }) {
+  const extras = { cases: `${deviceDir}/cases`, out: `${deviceDir}/out`, runId, repeats, inputs, backend, model, prompt, maxTokens, thinking, activation,
     warmTimeoutMs, coldTimeoutMs, commit, runtime };
   const parts = ['am', 'instrument', '-w', '-e', 'class', TEST_CLASS];
   for (const [key, value] of Object.entries(extras)) {
@@ -130,7 +131,7 @@ export function main(argv) {
 
     const command = instrumentCommand({
       deviceDir, runId, repeats: opts.repeats, inputs: opts.inputs, backend: opts.backend, model: opts.model, prompt: opts.prompt,
-      maxTokens: opts['max-tokens'], thinking: opts.thinking,
+      maxTokens: opts['max-tokens'], thinking: opts.thinking, activation: opts.activation,
       warmTimeoutMs: opts['warm-timeout-ms'], coldTimeoutMs: opts['cold-timeout-ms'],
       commit: gitCommit(), runtime: litertVersion(),
     });
