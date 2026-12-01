@@ -25,7 +25,7 @@ class CheckPassengersTest {
     @Test
     fun typeWithoutWordRevertsToPrevious() {
         val previous = PassengerCounts(adult = 1)
-        val r = checkPassengers("유아 한 명이랑 어른 한 명", previous, interp(PassengerCounts(adult = 1, child = 1)))
+        val r = checkPassengers("아기 엄마랑 아이 한 명", previous, interp(PassengerCounts(adult = 1, child = 1, senior = 1)))
         assertEquals(previous, r.conditions.passengers)
         assertEquals(listOf("한 명"), r.unresolved)
         val disability = checkPassengers("중증 장애인 한 명이랑 보호자 어른 한 명", null, interp(PassengerCounts(adult = 1, senior = 1)))
@@ -49,6 +49,26 @@ class CheckPassengersTest {
     }
 
     @Test
+    fun explicitTypedCountsAreCountedByCode() {
+        assertEquals(PassengerCounts(adult = 2, senior = 1), checkPassengers("어른 둘 경로 하나", null, interp(PassengerCounts(adult = 2))).conditions.passengers)
+        assertEquals(PassengerCounts(adult = 1, infant = 1), checkPassengers("유아 한 명이랑 어른 한 명 부산에서 서울", null, interp(PassengerCounts(adult = 1, child = 1))).conditions.passengers)
+        assertEquals(PassengerCounts(adult = 1, child = 2), checkPassengers("어른 1명 어린이 2명이요", null, interp(null)).conditions.passengers)
+        assertEquals(PassengerCounts(senior = 2), checkPassengers("경로 우대 두 장이요", null, interp(PassengerCounts(adult = 2), listOf("두 장"))).conditions.passengers)
+        // 인원만 적힌 unresolved는 지운다
+        assertEquals(emptyList<String>(), checkPassengers("어른 둘 경로 하나", null, interp(null, listOf("둘"))).unresolved.filter { it == "두 명" })
+    }
+
+    @Test
+    fun uncountedTypeOrDeltaLeavesModelValue() {
+        // 인원수가 없는 유형 낱말이 있으면 기존 규칙을 따른다
+        val grandparents = interp(PassengerCounts(senior = 2))
+        assertSame(grandparents, checkPassengers("할아버지랑 할머니 두 분", null, grandparents))
+        // 더하거나 빼는 말은 이번 인원만으로 전체를 알 수 없다
+        val more = interp(PassengerCounts(adult = 2))
+        assertSame(more, checkPassengers("어른 하나 더요", PassengerCounts(adult = 1), more))
+    }
+
+    @Test
     fun unchangedPassengersAreUntouched() {
         val previous = PassengerCounts(adult = 1)
         val same = interp(previous)
@@ -61,9 +81,12 @@ class CheckPassengersTest {
         assertEquals(listOf("혼자"), checkPassengers("저 혼자 갈 거예요, 서울에서 대구", null, interp(null)).unresolved)
         val already = interp(null, listOf("두 명"))
         assertSame(already, checkPassengers("두 명이요 서울에서 부산", null, already))
-        // 유형 낱말이 있으면 승객 질문으로 다시 묻게 두고 unresolved에 넣지 않는다
-        val typed = interp(null)
-        assertSame(typed, checkPassengers("어른 한 명이요", null, typed))
+        // 유형 낱말에 인원수가 붙어 있으면 모델이 빠뜨려도 코드가 센다(unresolved에는 넣지 않는다)
+        val typed = checkPassengers("어른 한 명이요", null, interp(null))
+        assertEquals(PassengerCounts(adult = 1), typed.conditions.passengers)
+        assertEquals(emptyList<String>(), typed.unresolved)
+        val uncounted = interp(null)
+        assertSame(uncounted, checkPassengers("할머니 모시고 가요", null, uncounted))
         val noCount = interp(null)
         assertSame(noCount, checkPassengers("서울에서 부산", null, noCount))
     }

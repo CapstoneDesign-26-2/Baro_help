@@ -99,7 +99,8 @@ class GemmaTripInterpreter(
                 val stationed = checkStations(request.userText, previous?.conditions, merged, request.answeringField)
                 val dated = checkTravelDate(request.userText, request.referenceDateTime, previous?.conditions?.travelDate, stationed)
                 val cared = checkDontCare(request.userText, previous?.conditions, dated, request.answeringField)
-                val counted = checkPassengers(request.userText, previous?.conditions?.passengers, cared)
+                val chosen = checkChoices(request.userText, previous?.conditions, cared)
+                val counted = checkPassengers(request.userText, previous?.conditions?.passengers, chosen)
                 val timed = checkDepartureTime(request.userText, previous?.conditions?.departureAfter, counted)
                 EngineResult.Success(keepMentionedTime(request.userText, timed))
             } ?: run {

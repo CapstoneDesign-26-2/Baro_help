@@ -71,7 +71,16 @@ class CheckStationsTest {
         assertEquals("대구" to "수원", check("도착역을 수원으로 바꿔요", "대구", "수원", TripConditions("대구", "서울")))
         // 목록에 없는 이름은 그대로 둔다
         assertEquals("지제" to "부전", check("지제에서 부전", "지제", "부전"))
-        // 여러 역에 걸치면 모델 값을 따른다
-        assertEquals("동대구" to "포항", check("동대구에서 환승해서 포항까지, 서울에서 출발", "동대구", "포항"))
+    }
+
+    @Test
+    fun viaStationIsNotDepartureOrArrival() {
+        assertEquals(StationRole.VIA, stationMentions("동대구에서 환승해서 포항까지").first().role)
+        // 환승역을 출발역에 넣었으면 되돌리고, 출발 표지가 붙은 역으로 채운다
+        assertEquals("서울" to "포항", check("동대구에서 환승해서 포항까지, 서울에서 출발", "동대구", "포항"))
+        assertEquals("서울" to null, check("대전 거쳐서 서울에서 목포", "대전", "서울"))
+        assertEquals("수서" to "광주송정", check("오송 경유해서 수서에서 광주송정", "오송", "광주송정"))
+        // 환승을 하지 않겠다는 말은 경유가 아니다
+        assertEquals("서울" to "부산", check("서울에서 환승 없이 부산", "서울", "부산"))
     }
 }

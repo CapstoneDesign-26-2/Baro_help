@@ -57,6 +57,33 @@ class CheckTravelDateTest {
     }
 
     @Test
+    fun weekdayIsComputedFromReference() {
+        // 기준 2026-11-10(화), 주는 월요일 시작
+        assertEquals("2026-11-14", check("이번 주 토요일 대전에서 부산 가는 기차", null))
+        assertEquals("2026-11-16", check("다음 주 월요일 부산에서 서울", "2026-11-17"))
+        assertEquals("2026-11-17", check("담주 화요일", null))
+        assertEquals("2026-11-24", check("다다음 주 화요일 서울에서 여천", "2026-11-17"))
+        assertEquals("2026-11-13", check("금요일에 가요", null))
+        assertEquals("2026-11-16", check("월요일 출발", null))
+        // 이번 주의 지난 요일, 오늘과 같은 요일, 지난주는 계산하지 않는다
+        assertEquals("2026-11-09", check("이번 주 월요일", "2026-11-09"))
+        assertEquals("2026-11-17", check("화요일에요", "2026-11-17"))
+        assertNull(check("지난주 금요일", null))
+    }
+
+    @Test
+    fun replacedDateUsesTheNewOne() {
+        assertEquals("2026-11-13", check("출발 날짜를 모레 말고 글피로", "2026-11-12", previous = "2026-11-11"))
+        assertEquals("2026-11-16", check("금요일 말고 월요일로요", "2026-11-13"))
+    }
+
+    @Test
+    fun misheardMoreIsDayAfterTomorrow() {
+        assertEquals("2026-11-12", check("모래 대구서 서울", null))
+        assertEquals("2026-11-12", check("모래요", null))
+    }
+
+    @Test
     fun numberedDateIsComputedEvenWhenModelOmitsIt() {
         assertEquals("2026-11-22", check("22일 수원역에서 서울 가고싶어", null))
         assertEquals("2026-11-10", check("10일 출발", null))
