@@ -37,7 +37,21 @@ class CheckDepartureTimeTest {
         val interpretation = timed("00:00")
         assertSame(interpretation, checkDepartureTime("오전 12시 이후", null, interpretation))
         val twoTimes = timed("13:00")
-        assertSame(twoTimes, checkDepartureTime("1시 기차 말고 2시", null, twoTimes))
+        assertSame(twoTimes, checkDepartureTime("1시에서 2시 사이", null, twoTimes))
+    }
+
+    @Test
+    fun replacedTimeUsesTheNewOne() {
+        assertEquals("14:00", time("1시 기차 말고 2시", model = "13:00"))
+        assertEquals("17:00", time("3시 말고 5시 이후로 바꿔 주세요", model = "15:00", previous = "15:00"))
+    }
+
+    @Test
+    fun noonIsTwelve() {
+        assertEquals("12:00", time("내일 정오 이후로 영등포에서 대전", model = "12:00"))
+        val r = checkDepartureTime("정오쯤", null, timed(null))
+        assertNull(r.conditions.departureAfter)
+        assertEquals(listOf("12시쯤"), r.unresolved)
     }
 
     @Test
@@ -54,6 +68,9 @@ class CheckDepartureTimeTest {
         assertEquals("00:00", time("시간은 상관없어", previous = null))
         assertEquals("00:00", time("내일 서울에서 부산, 시간은 상관없어요"))
         assertEquals("00:00", time("아무 때나 괜찮아요", model = "09:00"))
+        assertEquals("00:00", time("몇 시든 괜찮아요", model = "00:00"))
+        // 00:00으로 정했으면 시간 무관 표현을 unresolved에 남기지 않는다
+        assertEquals(emptyList<String>(), checkDepartureTime("시간은 언제든 좋아요 모레", null, timed("00:00", listOf("시간은 언제든 좋아요"))).unresolved)
         assertNull(time("창가든 통로든 상관없어요 서울에서 부산"))
         assertNull(time("기차 종류는 아무거나 괜찮아요"))
     }

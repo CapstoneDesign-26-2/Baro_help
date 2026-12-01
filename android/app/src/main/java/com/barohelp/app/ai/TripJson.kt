@@ -255,11 +255,18 @@ internal fun referenceCalendar(referenceDateTime: String): Calendar? {
  * '낼'·'금일'·'명일'은 앞 글자가 한글이면 제외한다(보낼, 지금일 등).
  */
 internal val DATE_MENTION = Regex(
-    """오늘|(?<![가-힣])금일|내일|(?<![가-힣])낼|(?<![가-힣])명일|모레|글피|이번\s*주|다음\s*주|담주|주말|[월화수목금토일]요일|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}""",
+    """오늘|(?<![가-힣])금일|내일|(?<![가-힣])낼|(?<![가-힣])명일|모레|(?<![가-힣])모래(?=$|[^가-힣]|요|로|에|날|가|는|부터|까지|출발)|글피|이번\s*주|다음\s*주|담주|주말|[월화수목금토일]요일|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}""",
 )
 
-/** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. */
-private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "글피" to 3)
+/** 기준 날짜에서 바로 계산할 수 있는 상대 날짜 단어와 더할 날 수. '모래'는 음성 인식이 '모레'를 잘못 적은 것으로 본다. */
+private val RELATIVE_DAYS = listOf("오늘" to 0, "금일" to 0, "내일" to 1, "낼" to 1, "명일" to 1, "모레" to 2, "모래" to 2, "글피" to 3)
+
+/** 바꿔 말하기에서 버린 쪽('모레 말고'). 이 부분을 지운 나머지로 날짜를 정한다. */
+private val DATE_DROPPED = Regex("""(?:${DATE_MENTION.pattern})(?:\s*(?:은|는|이|가|로|으로))?\s*말고""")
+
+/** 요일 표현. 그룹: 1 주 수식어(이번·다음·다다음 등), 2 요일. */
+private val WEEKDAY_DATE = Regex("""(?:(이번|다다음|다담|다음|담|저번|지난)\s*주\s*)?([월화수목금토일])요일""")
+private val WEEKDAY_INDEX = mapOf('월' to 0, '화' to 1, '수' to 2, '목' to 3, '금' to 4, '토' to 5, '일' to 6)
 
 /**
  * 숫자로 말한 날짜('22일', '12월 3일'). '3일 뒤'·'2일간'·'3일 전에'처럼 기간이면 날짜로 보지 않는다.
@@ -275,7 +282,8 @@ private val RELATIVE_MONTH = Regex("""(?:다음|담|이번|지난|저번)\s*달|
  * 발화에 날짜 표현이 없는데 이전과 다른 날짜가 나왔으면 이전 값(단일 요청이면 null)으로 되돌린다. 말하지 않은 날짜를 오늘로 채우는 경우를 막는다.
  * 날짜 표현이 상대 날짜 단어 하나뿐이면(예: '내일이요') 기준 날짜로 계산한 값으로 확정한다.
  * 날짜 표현이 숫자 날짜 하나뿐이면('22일', '12월 3일') 기준 날짜 이후의 가장 가까운 그 날짜로 확정한다. 모델이 날짜를 빠뜨려도 채운다(2026-11-22 SM-X520에서 '22일'을 빠뜨림).
- * '내일모레', '오늘 말고 내일'처럼 여러 개면 모델 값을 따른다.
+ * 'A 말고 B'로 바꿔 말하면 A를 지우고 B로 정한다. 요일 표현 하나뿐이면('다음 주 월요일', '다다음 주 화요일') 기준 날짜로 계산한다.
+ * '내일모레'처럼 여러 개면 모델 값을 따른다.
  * 코드가 날짜를 계산해 확정하면 unresolved에서 날짜 표현만으로 된 항목('내일')을 지워 같은 조건을 다시 묻지 않게 한다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
@@ -285,17 +293,18 @@ internal fun checkTravelDate(
     previousDate: String?,
     interpretation: TripInterpretation,
 ): TripInterpretation {
-    val mentions = DATE_MENTION.findAll(userText).map { it.value }.toList()
+    val text = userText.replace(DATE_DROPPED, " ")
+    val mentions = DATE_MENTION.findAll(text).map { it.value }.toList()
     val current = interpretation.conditions.travelDate
     val computed = if (mentions.isEmpty()) null
-    else relativeDate(mentions, referenceDateTime) ?: numberedDate(userText, mentions, referenceDateTime)
+    else relativeDate(mentions, referenceDateTime) ?: numberedDate(text, mentions, referenceDateTime) ?: weekdayDate(text, referenceDateTime)
     val date = when {
         mentions.isEmpty() -> if (current != previousDate) previousDate else current
         else -> computed ?: current
     }
     // 코드가 날짜 표현 하나로 날짜를 정했으면 그 표현만으로 된 항목은 해소된 것이다. 모델이 정한 날짜에서는 남긴다('다음 주'의 애매함 표시).
     val unresolved = if (computed == null) interpretation.unresolved
-    else interpretation.unresolved.filterNot { DATE_MENTION.replace(it, "").isBlank() }
+    else interpretation.unresolved.filterNot { DATE_MENTION.replace(WEEKDAY_DATE.replace(it, ""), "").isBlank() }
     if (date == current && unresolved == interpretation.unresolved) return interpretation
     return TripInterpretation(interpretation.conditions.copy(travelDate = date), unresolved)
 }
@@ -305,6 +314,33 @@ private fun relativeDate(mentions: List<String>, referenceDateTime: String): Str
     val cal = referenceCalendar(referenceDateTime) ?: return null
     cal.add(Calendar.DAY_OF_MONTH, days)
     return "%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+}
+
+/**
+ * 요일 표현 하나만 말했을 때 그 날짜. 주는 월요일 시작이다.
+ * 이번 주·다음 주·다다음 주는 그 주의 요일이다. 이번 주의 지난 요일과 지난주는 계산하지 않는다(null).
+ * 수식어 없이 요일만 말하면 기준 날짜 이후 가장 가까운 그 요일이다. 오늘과 같은 요일이면 오늘인지 다음 주인지 갈리므로 계산하지 않는다.
+ * 다른 날짜 표현이 함께 있으면('22일 일요일') 모델 값을 따른다.
+ */
+private fun weekdayDate(text: String, referenceDateTime: String): String? {
+    val m = WEEKDAY_DATE.findAll(text).singleOrNull() ?: return null
+    if (DATE_MENTION.findAll(text).any { it.range.first < m.range.first || it.range.last > m.range.last }) return null
+    val ref = referenceCalendar(referenceDateTime) ?: return null
+    val today = (ref.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val target = WEEKDAY_INDEX.getValue(m.groupValues[2][0])
+    val days = when (m.groupValues[1]) {
+        "이번" -> (target - today).takeIf { it >= 0 }
+        "다음", "담" -> 7 - today + target
+        "다다음", "다담" -> 14 - today + target
+        "" -> when {
+            target > today -> target - today
+            target < today -> 7 - today + target
+            else -> null
+        }
+        else -> null
+    } ?: return null
+    ref.add(Calendar.DAY_OF_MONTH, days)
+    return "%04d-%02d-%02d".format(ref.get(Calendar.YEAR), ref.get(Calendar.MONTH) + 1, ref.get(Calendar.DAY_OF_MONTH))
 }
 
 /** 숫자 날짜 하나만 말했을 때 기준 날짜 이후의 가장 가까운 그 날짜. 달을 말하지 않았으면 이번 달(지났으면 다음 달), 달을 말했으면 올해(지났으면 내년). 없는 날짜면 null. */
@@ -381,9 +417,15 @@ private val HEADCOUNT_PHRASE = Regex("""(?:\d+|한|두|세|네|다섯|여섯|일
  * 승객을 이전 값(단일 요청이면 null)으로 되돌리고, 인원 표현을 unresolved에 남겨 앱이 묻게 한다.
  * 유형을 모르는 인원을 어른으로 확정하지 않는다는 계약 규칙을 모델 출력에 기대지 않고 지킨다.
  * 승객이 비어 있고 발화에 유형 낱말 없이 인원만 있으면('세 명이요', '혼자') 그 표현을 unresolved에 남긴다.
+ * 모든 유형 낱말에 인원수가 붙어 있으면 모델 값 대신 코드로 센 구성을 쓰고, 인원만 적힌 unresolved 항목을 지운다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
 internal fun checkPassengers(userText: String, previous: PassengerCounts?, interpretation: TripInterpretation): TripInterpretation {
+    countedPassengers(userText)?.let { counted ->
+        val unresolved = interpretation.unresolved.filterNot { HEADCOUNT_PHRASE.replace(it, "").isBlank() }
+        if (counted == interpretation.conditions.passengers && unresolved == interpretation.unresolved) return interpretation
+        return TripInterpretation(interpretation.conditions.copy(passengers = counted), unresolved)
+    }
     val p = interpretation.conditions.passengers ?: return keepHeadcount(userText, interpretation)
     if (p == previous) return interpretation
     val counts = mapOf(
@@ -397,6 +439,39 @@ internal fun checkPassengers(userText: String, previous: PassengerCounts?, inter
     if (phrase != null && unresolved.none { HEADCOUNT_PHRASE.containsMatchIn(it) }) unresolved = unresolved + phrase
     return TripInterpretation(interpretation.conditions.copy(passengers = previous), unresolved)
 }
+
+/** 유형 낱말 바로 뒤에 인원수가 붙은 표현('어른 둘', '경로 우대 두 장', '중증 장애인 한 명'). 그룹: 1 유형 낱말, 2 인원수. */
+private val TYPED_COUNT = Regex(
+    """(어른|성인|대인|경로|노인|어르신|할머니|할아버지|시니어|어린이|아이|아동|초등학생|소인|유아|아기|애기|영아|중증|경증)""" +
+        """(?:\s*장애인?)?(?:\s*우대)?(?:\s*(?:은|는|이|가))?\s*(\d+|한|하나|두|둘|세|셋|네|넷|다섯)(?:\s*(?:명|분|장|사람))?(?!\d|\s*(?:시|번|호|일|월))""",
+)
+private val COUNT_WORDS = mapOf("한" to 1, "하나" to 1, "두" to 2, "둘" to 2, "세" to 3, "셋" to 3, "네" to 4, "넷" to 4, "다섯" to 5)
+
+/** 더하거나 빼는 말. 이런 발화는 이번 인원만으로 전체 구성을 알 수 없다. */
+private val PASSENGER_DELTA = Regex("""더(?:\s|$|요)|추가|빼|말고""")
+
+/**
+ * 발화의 모든 승객 유형 낱말에 인원수가 바로 붙어 있으면 그 수로 승객 구성을 센다('어른 둘 경로 하나' → 어른 2, 경로 1).
+ * 인원수가 없는 유형 낱말이 하나라도 있거나('할아버지랑 할머니 두 분', '애기 엄마랑 애기') 더하거나 빼는 말이 있으면 null이다(모델 값을 따른다).
+ */
+private fun countedPassengers(userText: String): PassengerCounts? {
+    if (PASSENGER_DELTA.containsMatchIn(userText)) return null
+    val matches = TYPED_COUNT.findAll(userText).toList()
+    if (matches.isEmpty()) return null
+    val covered = PASSENGER_WORDS.values.flatMap { it.findAll(userText).toList() }
+        .all { w -> matches.any { m -> w.range.first >= m.range.first && w.range.last <= m.range.last } }
+    if (!covered) return null
+    val counts = IntArray(6)
+    for (m in matches) {
+        val n = m.groupValues[2].toIntOrNull() ?: COUNT_WORDS.getValue(m.groupValues[2])
+        val index = PASSENGER_KEYS_ORDER.indexOfFirst { PASSENGER_WORDS.getValue(it).containsMatchIn(m.groupValues[1]) }
+        if (index < 0 || n <= 0) return null
+        counts[index] += n
+    }
+    return PassengerCounts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5])
+}
+
+private val PASSENGER_KEYS_ORDER = listOf("adult", "child", "infant", "senior", "severeDisability", "mildDisability")
 
 private fun keepHeadcount(userText: String, interpretation: TripInterpretation): TripInterpretation {
     if (PASSENGER_WORDS.values.any { it.containsMatchIn(userText) }) return interpretation
@@ -449,8 +524,8 @@ internal fun mergeFollowUp(previous: TripInterpretation, parsed: TripInterpretat
  */
 internal fun keepMentionedTime(userText: String, interpretation: TripInterpretation): TripInterpretation {
     if (interpretation.conditions.departureAfter != null) return interpretation
-    if (interpretation.unresolved.any { TIME_PHRASE.containsMatchIn(it) }) return interpretation
-    val phrase = TIME_PHRASE.find(userText)?.value?.trim() ?: return interpretation
+    if (interpretation.unresolved.any { TIME_PHRASE.containsMatchIn(it) || NOON.containsMatchIn(it) }) return interpretation
+    val phrase = TIME_PHRASE.find(userText.replace(NOON, "12시"))?.value?.trim() ?: return interpretation
     return interpretation.copy(unresolved = interpretation.unresolved + phrase)
 }
 
@@ -474,7 +549,18 @@ private val KOREAN_HOURS = mapOf(
 private val NOT_LOWER_BOUND = Regex("""^\s*(?:전|이전|쯤|경|께|까지)""")
 
 /** 시간이 상관없다는 표현. 좌석·열차의 '상관없어요'와 구분하려고 시간·때를 가리키는 말이 있을 때만 본다. */
-private val TIME_DONT_CARE = Regex("""시간\s*(?:은|는|이|도)?\s*(?:상관\s*없|아무|괜찮|무관)|아무\s*때|언제든|언제라도""")
+private val TIME_DONT_CARE = Regex("""시간\s*(?:은|는|이|도)?\s*(?:상관\s*없|아무|괜찮|무관)|아무\s*때|언제든|언제라도|몇\s*시(?:든|라도|건|던|에\s*가든)""")
+
+/** '정오'는 12시로 읽는다. '자정'은 날짜가 갈려 읽지 않는다. */
+private val NOON = Regex("""(?<![가-힣])정오""")
+
+/** 바꿔 말하기에서 버린 시각('1시 기차 말고'). */
+private val TIME_DROPPED: Regex by lazy {
+    Regex("""(?:${TIME_PHRASE.pattern})(?:\s*(?:기차|열차|차|거|꺼))?(?:\s*(?:은|는|이|가))?\s*말고""")
+}
+
+/** 시각 확인에 쓰는 발화. 정오를 12시로 바꾸고 바꿔 말하기에서 버린 시각을 지운다. */
+private fun timeText(userText: String) = userText.replace(NOON, "12시").replace(TIME_DROPPED, " ")
 
 /** 시각 없이 시간대만 말한 unresolved 항목('오후쯤'). */
 private val VAGUE_TIME = Regex("""(?:오전|오후|아침|낮|저녁|밤|새벽)\s*(?:쯤|경|께)""")
@@ -505,32 +591,38 @@ private fun clockTime(m: MatchResult): String? {
  * 해석의 출발 시각을 발화 근거로 확인한다. 시각 표현이 하나뿐일 때:
  * 하한('12시 열차', '오후 4시 이후')이면 코드로 계산한 값으로 확정하고, 하한이 아니면('3시 전에') null로 두고 원문을 unresolved에 남긴다.
  * 시각 표현이 없으면 '시간 상관없어' 등은 00:00, 그 밖에 이전과 다른 시각이 나왔으면 이전 값으로 되돌린다.
- * 시각이 정해지면 unresolved의 시각 표현을 지워 같은 질문이 반복되지 않게 한다. 시각 표현이 여러 개이거나 계산할 수 없으면 그대로 둔다.
+ * '정오'는 12시로 읽고, 'A 말고 B'로 바꿔 말하면 A를 지운 나머지로 정한다.
+ * 시각이 정해지면 unresolved의 시각·시간 무관 표현을 지워 같은 질문이 반복되지 않게 한다. 시각 표현이 여러 개이거나 계산할 수 없으면 그대로 둔다.
  * org.json을 쓰지 않아 JVM 단위 테스트에서 검사한다.
  */
 internal fun checkDepartureTime(userText: String, previousTime: String?, interpretation: TripInterpretation): TripInterpretation {
-    val phrases = TIME_PHRASE.findAll(userText).toList()
+    val text = timeText(userText)
+    val phrases = TIME_PHRASE.findAll(text).toList()
     val current = interpretation.conditions.departureAfter
     var unresolved = interpretation.unresolved
     val time: String?
     when {
         phrases.size == 1 -> {
             val m = phrases[0]
-            val bound = NOT_LOWER_BOUND.find(userText.substring(m.range.last + 1))
+            val bound = NOT_LOWER_BOUND.find(text.substring(m.range.last + 1))
             if (bound != null) {
                 time = null
                 if (unresolved.none { TIME_PHRASE.containsMatchIn(it) }) {
-                    unresolved = unresolved + userText.substring(m.range.first, m.range.last + 1 + bound.range.last + 1).trim()
+                    unresolved = unresolved + text.substring(m.range.first, m.range.last + 1 + bound.range.last + 1).trim()
                 }
             } else {
                 time = clockTime(m) ?: return interpretation
             }
         }
-        phrases.isEmpty() && TIME_DONT_CARE.containsMatchIn(userText) -> time = "00:00"
+        phrases.isEmpty() && TIME_DONT_CARE.containsMatchIn(text) -> time = "00:00"
         phrases.isEmpty() -> time = if (current != previousTime) previousTime else current
         else -> return interpretation
     }
-    if (time != null) unresolved = unresolved.filterNot { TIME_PHRASE.containsMatchIn(it) || VAGUE_TIME.containsMatchIn(it) }
+    if (time != null) {
+        unresolved = unresolved.filterNot {
+            TIME_PHRASE.containsMatchIn(it) || VAGUE_TIME.containsMatchIn(it) || NOON.containsMatchIn(it) || TIME_DONT_CARE.containsMatchIn(it)
+        }
+    }
     if (time == current && unresolved == interpretation.unresolved) return interpretation
     return TripInterpretation(interpretation.conditions.copy(departureAfter = time), unresolved)
 }
