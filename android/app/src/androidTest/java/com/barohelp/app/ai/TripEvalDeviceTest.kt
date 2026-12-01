@@ -38,6 +38,7 @@ class TripEvalDeviceTest {
             "holdout" -> TripHoldoutSet.cases
             "fresh" -> TripFreshSet.cases
             "sealed" -> TripSealedSet.cases
+            "blind2" -> TripBlind2Set.cases
             else -> TripEvalSet.cases
         }
         val cases = set.filter { only == null || it.id in only }
