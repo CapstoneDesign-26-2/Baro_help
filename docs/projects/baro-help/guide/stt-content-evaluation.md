@@ -70,6 +70,8 @@ Unit은 정규화의 의미 훼손 방지를 확인한다. 빌드·androidTest A
 
 rail-vocab-v1의 UTF-8 SHA-256은 `139fc8861bf6495a589da6c965097032a21e171974a3c3b56b64e706726d5fec`다. 고정 문자열은 SttContentProbe.RAIL_PROMPT와 계획에 기록했다. 힌트 내용/순서가 바뀌면 새 후보로 구분한다. native는 호출 동안 문자열 수명을 유지하며, Beam과 힌트를 동시에 쓰는 요청은 거부한다. 제품 transcribe에는 적용하지 않는다.
 
+#43의 `comparison='ticket-vocab-v1'`은 기존 동일 PCM Greedy 평가에서 `승차권, 기차표, 예약, 결제, 취소, 환불, 반환, 티켓`을 고정 힌트로 사용한다. UTF-8 SHA-256은 `90783ed9f5b78a356caf53215771422ed8a5901cfa0df76723478e542d01b553`이다. [승차권 평가 계획](../../../plan/stt-ticket-phrases.md#승차권-어휘-힌트-선별-비교)의 두 목표·네 대조·무발화 회차를 실행한다. 두 방식의 전사 판정과 무발화 `unexpectedText`를 비교하며 결과는 회차별로 남긴다.
+
 기존 발화 spec에 다음 필드를 추가한다. accepted의 명시적 숫자 대안과 판정은 기존과 같다.
 
 ```powershell
@@ -103,3 +105,13 @@ $spec.inputKind = 'speech'
 ## 고정 정답 구간 진단
 
 spec에 referenceSet='fixed-eight-v1'을 명시하면 기존 status/accepted/checks 결과를 보존하고 mode별 fieldErrors를 함께 출력한다. 고정 8회의 caseId·inputKind·정답 대안을 녹음 전에 검사하며 생략 시 기존 임의 평가와 결과 형식은 유지한다. 무발화·모호함·분류 상한 밖 입력은 별도로 구분한다. 구간 정의와 실행·해석은 [연결 안내](stt-field-evaluation.md)를 따른다.
+
+## 승차권 문장의 앱 엔진 확인
+
+[이슈 #43의 07·08·11](../../../plan/stt-ticket-phrases.md#stt-고정-문장-세트-v1)은 실제 앱과 같은 `WhisperSpeechRecognitionEngine`의 녹음·종료·전사 경로에서 별도 발화로 확인한다. 도움 패널을 닫고 원문 기록을 끈 상태에서 Whisper 포함 Debug 앱과 계측 APK를 설치해 실행한다.
+
+```powershell
+adb -s <기기> shell am instrument -w -r -e ticketSpeechProbe true -e class 'com.barohelp.app.speech.TicketSpeechEngineDeviceTest#checkTicketPhrasesThroughAppEngine' com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+‘준비됐어요’ → ‘지금 말하세요’에 맞춰 화면의 지정 문장만 한 번 말한 뒤 ‘다 말했어요’를 누른다. 전사 화면에서는 ‘다음’ 또는 ‘마치기’를 누른다. 전사와 녹음을 저장하지 않으며 화면을 닫으면 전사를 다시 읽을 수 없다. `ticketSpeechResult`는 확정·실패 상태와 허용 전사 일치, 지정 표현 포함 여부만 출력한다. 이 시험은 실제 앱의 전사 엔진을 호출하지만 앱 세션의 요청 분류·화면 조작과 기존 평가기의 동일 PCM A/B는 별도다.

@@ -20,6 +20,13 @@ class SttContentProbeTest {
     @Test(expected = IllegalArgumentException::class) fun rejectsUnknownComparison() {
         SttContentProbe.comparisonModes("typo", false)
     }
+    @Test fun ticketHintUsesItsOwnFixedVocabularyAgainstGreedy() {
+        val id = SttContentProbe.TICKET_PROMPT_ID
+        assertEquals(listOf("greedy", id), SttContentProbe.comparisonModes(id, false))
+        assertEquals(listOf(id, "greedy"), SttContentProbe.comparisonModes(id, true))
+        assertEquals("승차권, 기차표, 예약, 결제, 취소, 환불, 반환, 티켓", SttContentProbe.promptFor(id))
+        assertNull(SttContentProbe.promptFor("greedy"))
+    }
     @Test fun noFallbackComparisonKeepsBaselineAndPromptIsolation() {
         val id = SttContentProbe.NO_FALLBACK_ID
         assertEquals(listOf("greedy", id), SttContentProbe.comparisonModes(id, false))

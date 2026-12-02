@@ -182,6 +182,7 @@
 
 - main/.../speech/AndroidSpeechOutputEngine.kt: speak. 기본 플랫폼 서비스의 설치된 오프라인 한국어 voice 선택, 요청별 초기화/onDone 완료/onError 실패/취소 stop·shutdown을 처리한다. 빌드 팩토리 연결은 후속이다.
 - androidTest/.../speech/AndroidSpeechOutputEngineTest.kt: ttsProbe 명시 실행 전용. 입력 실패, 초기화 취소·재요청, 완료·취소·대기 요청 격리 점검. 물리적 재생/중단은 사용자 청취로 확인한다.
+- `AndroidSpeechOutputEngineTest.speaksSyntheticReservationCancellationPrompts`는 `ticketTtsProbe`를 추가로 지정할 때 합성 화면 관찰에서 얻은 해당 안내 3개를 기기 TTS로 재생한다. 결과에는 회차별 완료 ID만 기록한다.
 - main/.../speech/AndroidSpeechOutputEngine.kt의 isKoreanTtsLocale와 test/.../speech/KoreanTtsLocaleTest.kt: ko/kor 언어 코드 허용과 다른 언어 거부를 확인한다. Samsung kor/KOR 실기기 진단에 근거한 회귀 테스트다.
 - 코드 → 문서 역방향 매핑: 위 엔진/테스트 및 Manifest의 TTS queries → guide/android-tts.md, 이 코드맵, 엣지맵, verification/verification.md, guide/ocr-speech-integration.md.
 
@@ -208,10 +209,12 @@ main/cpp/whisper_jni.cpp의 NDEBUG 제외 영역은 모델 옆 ggml-silero-v6.2.
 - 코드 → 문서 매핑: 위 평가 소스와 CMake Debug 연결 → guide/stt-content-evaluation.md, 이 코드맵, 엣지맵, 검증 지침, README, 기술 방향. 공개 제품 계약 변경은 없다.
 
 - SttContentProbeDeviceTest는 Activity 위 테스트 전용 안내 창에서 준비→실제 녹음 시작 후 발화 안내→처리 중을 표시한다. 창의 화면 켜짐 플래그와 finally 정리는 평가 테스트가 소유하며 일반 세션·UI에 추가하지 않는다.
+- `androidTest/.../speech/TicketSpeechEngineDeviceTest.kt`의 `checkTicketPhrasesThroughAppEngine`은 #43 세 문장을 `WhisperSpeechRecognitionEngine`의 Ready/Processing/Final 경로로 확인한다. 전사는 계측 창에서만 표시하고 결과에는 회차·상태·일치·표현 포함 여부만 쓴다. 코드 → 문서: 이 항목, guide/stt-content-evaluation.md, edges, verification.
 
 - compareSameRecording은 준비 창에서 합성 정답을 표시하고 CountDownLatch로 사용자 시작 버튼을 기다린다(120초). 준비 버튼을 누르면 COUNTDOWN으로 넘어가며 취소하거나 창이 포커스를 잃으면 CANCELLED로 끝낸다. 녹음 직전 메인 스레드에서 창의 포커스와 Idle 상태를 확인한다. AudioRecord 시작 후에만 RECORDING을 보낸다. 결과의 startTrigger/startWaitMs는 준비 시점만 설명하며 decoder 시간에 합산하지 않는다. legacyModesDecodeSyntheticPcm은 별도 명시 sttLegacyProbe 실행으로 마이크 없는 기존 JNI 호출·버퍼 불변·복합 설정 거부를 확인한다. 두 테스트는 메서드 이름으로 선택 실행한다.
 
 - 어휘 힌트 후보는 SttContentProbe.RAIL_PROMPT_ID/RAIL_PROMPT, comparisonModes/promptFor/validateInput이 고정 설정과 입력 종류를 검증한다. decode의 nullable prompt는 Debug JNI에서 호출 동안 보존하고 initial_prompt에만 연결한다. comparison 생략 시 기존 beam5 비교를 유지한다. SttContentProbeDeviceTest는 설정 ID/힌트 해시와 무발화 unexpectedText를 별도 출력한다. 세부 spec은 기존 평가 guide를 따른다. 위 역방향 매핑을 그대로 적용하며 CMake·제품 경로는 변경하지 않는다.
+- `SttContentProbe.TICKET_PROMPT_ID`는 #43 승차권 어휘의 고정 힌트다. 기존 `promptFor`·`comparisonModes`와 동일 PCM 평가를 사용한다. 문서 매핑은 위 어휘 평가와 같다.
 
 - 재시도 비교 후보는 SttContentProbe.NO_FALLBACK_ID(`greedy-no-fallback-v1`)다. 기기 테스트가 해당 모드에서만 decode의 noFallback을 켜고 Debug JNI가 temperature_inc=0을 지정한다. 기본 호출은 false로 기존 설정을 유지한다. native는 이 후보와 Beam/힌트의 동시 적용을 거부한다. 동일 평가 소스의 역방향 매핑을 적용하며 제품 transcribe는 바꾸지 않는다.
 

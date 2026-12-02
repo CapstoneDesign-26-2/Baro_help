@@ -30,7 +30,7 @@ android 폴더에서 실행한다. Windows는 `gradlew.bat`을 쓴다.
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest
 ```
 
-AndroidSpeechOutputEngineTest는 실제 소리가 나는 명시 실행 전용이다. 기본 기기 테스트에서는 ttsProbe 플래그가 없어 3개가 생략된다. 이는 지원/재생 성공이 아니다. 플래그로 실행했을 때 한국어 엔진이 없으면 실패한다.
+AndroidSpeechOutputEngineTest는 실제 소리가 나는 명시 실행 전용이다. 기본 기기 테스트에서는 `ttsProbe` 플래그가 없어 생략된다. 이는 지원/재생 성공이 아니다. 플래그로 실행했을 때 한국어 엔진이 없으면 실패한다.
 
 기기 설치 전에 활성 세션을 종료한다. `install -r`로 앱/테스트 APK를 설치하고 앱 삭제/데이터 초기화를 하지 않는다.
 
@@ -41,6 +41,16 @@ adb -s <serial> shell am instrument -w -r -e class com.barohelp.app.speech.Andro
 자동 점검: 빈/긴 입력 실패, 초기화 전/중 취소 후 재요청, 한국어 onDone 완료, 시간 기반 긴 요청 취소·대기 요청 취소 격리·후속 재생 성공. 초기화 단계 정확한 취소 타이밍이나 실제 스피커 음량/발음·물리적 중단은 자동 테스트로 확정하지 않는다.
 
 사용자 수동 확인: 한국어가 실제로 들림, 긴 안내가 약 3초 후 끊김, '이 대기 문장은…'이 들리지 않음, 중단 후 새 안내가 들림. 앱 통합 후에는 세션 종료/음성 입력 시작 시 발화 중단도 별도 확인한다. S23+와 기준 S23을 구분한다.
+
+### 승차권 취소 안내 청취 (#43)
+
+테스트용 실제 예약이 없을 때는 합성 예약 카드·확인창·취소 후 빈 목록을 `KorailFlowRules`에 전달해 T03~T05 안내를 얻는다. Android TTS가 세 문장을 재생하고 완료 콜백을 확인한다. 코레일톡 앱 화면이나 실제 예약 데이터는 읽지 않는다.
+
+```text
+adb -s <serial> shell am instrument -w -r -e ttsProbe true -e ticketTtsProbe true -e class com.barohelp.app.speech.AndroidSpeechOutputEngineTest#speaksSyntheticReservationCancellationPrompts com.barohelp.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+도움 세션을 닫은 뒤 기기의 ‘안내 듣기’를 누르고 숫자·따옴표 읽기와 문장 끝의 끊김을 청취한다. `ticketTtsCompleted`는 엔진 완료 콜백이며, 자연스러움은 청취 결과로 판단한다. 실제 코레일톡 예약 취소 경로와는 별도 검증이다.
 
 ## 검증 상태 (2026-11-09)
 
